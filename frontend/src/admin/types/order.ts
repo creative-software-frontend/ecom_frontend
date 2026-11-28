@@ -40,7 +40,9 @@ export type DispatchOrderPayload = {
 
 export type BulkDispatchPayload = {
   orderIds: number[]
-  courierSlug: "steadfast"
+  courierSlug: "steadfast" | "pathao" | "carrybee"
+  itemWeight?: number
+  note?: string
   confirmFirst?: boolean
 }
 
@@ -67,6 +69,7 @@ export type OrderListItem = {
   deliveryArea: string
   customerAddress: string
   total: number
+  advance?: number
   currentPrice?: number
   buyingPrice?: number
   orderStatus: OrderStatus

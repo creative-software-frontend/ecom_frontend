@@ -2,10 +2,14 @@ import type { Request, Response } from "express";
 import { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import {
+  dispatchSteadfastBulk,
+  ensurePathaoAccessToken,
   fetchCourierAreas,
   fetchCourierCities,
   fetchCourierZones,
   dispatchToCourier,
+  type DispatchOrder,
+  type DispatchResult,
 } from "../lib/courierDispatcher.js";
 import { sanitizeMessage } from "../lib/courierTester.js";
 import { prisma } from "../lib/prisma.js";
@@ -177,6 +181,159 @@ async function confirmPendingOrder(
   return true;
 }
 
+type DispatchPayload = {
+  courierSlug: CourierSlug;
+  cityId?: number;
+  zoneId?: number;
+  areaId?: number;
+  areaName?: string;
+};
+
+type BulkResultItem = {
+  orderId: number;
+  orderNumber: string;
+  ok: boolean;
+  consignmentId?: string | null;
+  trackingCode?: string | null;
+  error?: string;
+};
+
+type DispatchOutcome = {
+  ok: boolean;
+  message: string;
+  shipment: Awaited<ReturnType<typeof prisma.courierShipment.create>>;
+  consignmentId: string | null;
+  trackingCode: string | null;
+};
+
+function toDispatchOrder(order: DispatchableOrder): DispatchOrder {
+  return {
+    orderNumber: order.orderNumber,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    customerAddress: order.customerAddress,
+    notes: order.notes,
+    courierNote: order.courierNote,
+    total: order.total,
+    advance: order.advance,
+    paymentStatus: order.paymentStatus,
+    items: order.items,
+  };
+}
+
+/** Bounded worker pool — no more than `limit` upstream calls at once. */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  async function run() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      const item = items[index];
+      if (item === undefined) continue;
+      results[index] = await worker(item);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => run()),
+  );
+  return results;
+}
+
+/** Persists one attempt (single or bulk) and audits the outcome. */
+async function persistDispatchResult({
+  req,
+  shopId,
+  order,
+  account,
+  payload,
+  result,
+}: {
+  req: Request;
+  shopId: number;
+  order: DispatchableOrder;
+  account: CourierAccountRow;
+  payload: DispatchPayload;
+  result: DispatchResult;
+}): Promise<DispatchOutcome> {
+  const shipment = await prisma.courierShipment.create({
+    data: {
+      orderId: order.id,
+      shopId,
+      courierSlug: payload.courierSlug,
+      isSandbox: account.isSandbox,
+      consignmentId: result.consignmentId,
+      trackingCode: result.trackingCode,
+      courierStatus: result.courierStatus,
+      deliveryFee: result.deliveryFee,
+      // Auto-resolved Carrybee locations are returned by the dispatcher.
+      cityId: result.cityId ?? payload.cityId ?? null,
+      zoneId: result.zoneId ?? payload.zoneId ?? null,
+      areaId: result.areaId ?? payload.areaId ?? null,
+      areaName: payload.areaName ?? null,
+      errorMessage: result.ok
+        ? null
+        : sanitizeMessage(result.message).slice(0, 255) || "Dispatch failed.",
+      rawResponse: result.rawResponse ?? Prisma.DbNull,
+      dispatchedAt: result.ok ? new Date() : null,
+    },
+  });
+
+  if (result.ok) {
+    // Per Decision 4: keep the current order status; only assign the courier.
+    await prisma.order.update({
+      where: { id: order.id, shopId },
+      data: { courier: payload.courierSlug },
+    });
+  }
+
+  void logAudit({
+    req,
+    action: "order.courier_dispatch",
+    entityType: "courier_shipment",
+    entityId: shipment.id,
+    metadata: {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      courierSlug: payload.courierSlug,
+      isSandbox: account.isSandbox,
+      ok: result.ok,
+    },
+    targetShopId: shopId,
+  });
+
+  return {
+    ok: result.ok,
+    message: result.message,
+    shipment,
+    consignmentId: result.consignmentId,
+    trackingCode: result.trackingCode,
+  };
+}
+
+function bulkItemFromOutcome(
+  order: DispatchableOrder,
+  outcome: DispatchOutcome,
+): BulkResultItem {
+  return {
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    ok: outcome.ok,
+    ...(outcome.ok
+      ? {
+          ...(outcome.consignmentId
+            ? { consignmentId: outcome.consignmentId }
+            : {}),
+          ...(outcome.trackingCode ? { trackingCode: outcome.trackingCode } : {}),
+        }
+      : { error: outcome.message }),
+  };
+}
+
 /** Runs the external call, persists the attempt and audits the outcome. */
 async function dispatchPreparedOrder({
   req,
@@ -205,90 +362,11 @@ async function dispatchPreparedOrder({
 
   const result = await dispatchToCourier(
     account,
-    {
-      orderNumber: order.orderNumber,
-      customerName: order.customerName,
-      customerPhone: order.customerPhone,
-      customerAddress: order.customerAddress,
-      notes: order.notes,
-      courierNote: order.courierNote,
-      total: order.total,
-      advance: order.advance,
-      paymentStatus: order.paymentStatus,
-      items: order.items,
-    },
+    toDispatchOrder(order),
     payload,
   );
-
   await persistRefreshedToken(account, result.encryptedAccessToken);
-
-  const shipment = await prisma.courierShipment.create({
-    data: {
-      orderId: order.id,
-      shopId,
-      courierSlug: payload.courierSlug,
-      isSandbox: account.isSandbox,
-      consignmentId: result.consignmentId,
-      trackingCode: result.trackingCode,
-      courierStatus: result.courierStatus,
-      deliveryFee: result.deliveryFee,
-      cityId: payload.cityId ?? null,
-      zoneId: payload.zoneId ?? null,
-      areaId: payload.areaId ?? null,
-      areaName: payload.areaName ?? null,
-      errorMessage: result.ok
-        ? null
-        : sanitizeMessage(result.message).slice(0, 255) || "Dispatch failed.",
-      rawResponse: result.rawResponse ?? Prisma.DbNull,
-      dispatchedAt: result.ok ? new Date() : null,
-    },
-  });
-
-  if (result.ok) {
-    // Per Decision 4: keep the current order status; only assign the courier.
-    await prisma.order.update({
-      where: { id: order.id, shopId },
-      data: { courier: payload.courierSlug },
-    });
-
-    void logAudit({
-      req,
-      action: "order.courier_dispatch",
-      entityType: "courier_shipment",
-      entityId: shipment.id,
-      metadata: {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        courierSlug: payload.courierSlug,
-        isSandbox: account.isSandbox,
-        ok: true,
-      },
-      targetShopId: shopId,
-    });
-  } else {
-    void logAudit({
-      req,
-      action: "order.courier_dispatch",
-      entityType: "courier_shipment",
-      entityId: shipment.id,
-      metadata: {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        courierSlug: payload.courierSlug,
-        isSandbox: account.isSandbox,
-        ok: false,
-      },
-      targetShopId: shopId,
-    });
-  }
-
-  return {
-    ok: result.ok,
-    message: result.message,
-    shipment,
-    consignmentId: result.consignmentId,
-    trackingCode: result.trackingCode,
-  };
+  return persistDispatchResult({ req, shopId, order, account, payload, result });
 }
 
 /* ---------------------------------------------------------------- */
@@ -488,30 +566,11 @@ export async function bulkDispatchOrders(req: Request, res: Response) {
       },
     });
     const byId = new Map(orders.map((order) => [order.id, order]));
+    const results: BulkResultItem[] = [];
+    const eligible: DispatchableOrder[] = [];
 
-    if (!parsed.data.confirmFirst) {
-      const hasPending = orders.some((order) => order.status === "pending");
-      if (hasPending) {
-        return res.status(422).json({
-          success: false,
-          message: PENDING_MESSAGE,
-          errors: { confirmFirst: PENDING_FIELD_ERROR },
-        });
-      }
-    }
-
-    const account = await findUsableAccount(shopId, slug);
-    if (!account) return notConfigured(res, slug);
-
-    const results: {
-      orderId: number;
-      orderNumber: string;
-      ok: boolean;
-      consignmentId?: string | null;
-      trackingCode?: string | null;
-      error?: string;
-    }[] = [];
-
+    // Separate ineligible orders first, so confirmation checks only apply
+    // to orders that can actually be dispatched.
     for (const orderId of orderIds) {
       const order = byId.get(orderId);
       if (!order) {
@@ -541,30 +600,118 @@ export async function bulkDispatchOrders(req: Request, res: Response) {
         });
         continue;
       }
+      eligible.push(order);
+    }
 
-      const outcome = await dispatchPreparedOrder({
-        req,
-        shopId,
-        order,
-        account,
-        payload: { courierSlug: slug, confirmFirst: parsed.data.confirmFirst },
+    if (
+      !parsed.data.confirmFirst &&
+      eligible.some((order) => order.status === "pending")
+    ) {
+      return res.status(422).json({
+        success: false,
+        message: PENDING_MESSAGE,
+        errors: { confirmFirst: PENDING_FIELD_ERROR },
       });
-      if (!outcome.ok || !outcome.shipment) {
+    }
+
+    const account = await findUsableAccount(shopId, slug);
+    if (!account) return notConfigured(res, slug);
+
+    // Confirm pending orders before any external courier API call.
+    for (const order of eligible) {
+      if (order.status !== "pending") continue;
+      const confirmed = await confirmPendingOrder(req, order, shopId);
+      if (!confirmed) {
         results.push({
-          orderId,
+          orderId: order.id,
           orderNumber: order.orderNumber,
           ok: false,
-          error: outcome.message,
+          error: "Order status changed. Please retry the dispatch.",
         });
         continue;
       }
-      results.push({
-        orderId,
-        orderNumber: order.orderNumber,
-        ok: true,
-        consignmentId: outcome.consignmentId,
-        trackingCode: outcome.trackingCode,
-      });
+      order.status = "confirmed";
+    }
+
+    let dispatchable = eligible.filter((order) => order.status !== "pending");
+
+    if (slug === "steadfast") {
+      // Native bulk: one request for the whole eligible batch.
+      const bulkResults = await dispatchSteadfastBulk(
+        account,
+        dispatchable.map((order) => ({
+          order: toDispatchOrder(order),
+          params: parsed.data,
+        })),
+      );
+      for (const [index, order] of dispatchable.entries()) {
+        const result = bulkResults[index];
+        if (!result) continue;
+        const outcome = await persistDispatchResult({
+          req,
+          shopId,
+          order,
+          account,
+          payload: parsed.data,
+          result,
+        });
+        results.push(bulkItemFromOutcome(order, outcome));
+      }
+    } else {
+      if (slug === "pathao" && !account.accessToken) {
+        // One token request up front; the workers below reuse the stored token.
+        const prewarmed = await ensurePathaoAccessToken(account);
+        await persistRefreshedToken(account, prewarmed.encryptedAccessToken);
+        if (prewarmed.encryptedAccessToken) {
+          account.accessToken = prewarmed.encryptedAccessToken;
+        }
+        if (!prewarmed.token) {
+          const tokenFailure: DispatchResult = {
+            ok: false,
+            message: "Pathao access token is unavailable.",
+            consignmentId: null,
+            trackingCode: null,
+            courierStatus: null,
+            deliveryFee: null,
+            rawResponse: null,
+          };
+          for (const order of dispatchable) {
+            const outcome = await persistDispatchResult({
+              req,
+              shopId,
+              order,
+              account,
+              payload: parsed.data,
+              result: tokenFailure,
+            });
+            results.push(bulkItemFromOutcome(order, outcome));
+          }
+          dispatchable = [];
+        }
+      }
+
+      if (dispatchable.length > 0) {
+        const runOne = async (
+          order: DispatchableOrder,
+        ): Promise<BulkResultItem> => {
+          const result = await dispatchToCourier(
+            account,
+            toDispatchOrder(order),
+            parsed.data,
+          );
+          await persistRefreshedToken(account, result.encryptedAccessToken);
+          const outcome = await persistDispatchResult({
+            req,
+            shopId,
+            order,
+            account,
+            payload: parsed.data,
+            result,
+          });
+          return bulkItemFromOutcome(order, outcome);
+        };
+        results.push(...(await mapWithConcurrency(dispatchable, 5, runOne)));
+      }
     }
 
     const succeededCount = results.filter((result) => result.ok).length;

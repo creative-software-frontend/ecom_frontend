@@ -35,18 +35,27 @@ export const dispatchOrderSchema = z
         });
       }
     };
-    if (value.courierSlug === "pathao") {
-      require("cityId", "City is required for Pathao.");
-      require("zoneId", "Zone is required for Pathao.");
+    // Pathao and Carrybee can auto-detect locations from the delivery address.
+    // When a manual location is supplied, keep the hierarchy consistent.
+    if (value.courierSlug === "pathao" || value.courierSlug === "carrybee") {
+      if (value.zoneId !== undefined && value.cityId === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["cityId"],
+          message: "City is required when specifying a zone.",
+        });
+      }
+      if (value.areaId !== undefined && value.zoneId === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["zoneId"],
+          message: "Zone is required when specifying an area.",
+        });
+      }
     }
     if (value.courierSlug === "redx") {
       require("areaId", "Delivery area is required for RedX.");
       require("areaName", "Delivery area name is required for RedX.");
-    }
-    if (value.courierSlug === "carrybee") {
-      require("cityId", "City is required for Carrybee.");
-      require("zoneId", "Zone is required for Carrybee.");
-      require("areaId", "Area is required for Carrybee.");
     }
   });
 
@@ -57,8 +66,16 @@ export const bulkDispatchSchema = z.object({
   orderIds: z
     .array(z.number({ error: "Enter a valid order ID" }).int().positive())
     .min(1, "Select at least one order")
-    .max(50, "Select up to 50 orders at a time"),
-  courierSlug: z.literal("steadfast"),
+    .max(25, "Select up to 25 orders per bulk dispatch")
+    .transform((ids) => [...new Set(ids)]),
+  courierSlug: z.enum(["steadfast", "pathao", "carrybee"], {
+    error: (issue) =>
+      issue.input === "redx"
+        ? "RedX supports single-order dispatch only (Area ID required)."
+        : "Bulk dispatch is available for Steadfast, Pathao and Carrybee only.",
+  }),
+  itemWeight: optionalWeight,
+  note: optionalNote,
   confirmFirst: z.boolean().default(false),
 });
 

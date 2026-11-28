@@ -85,6 +85,10 @@ export type DispatchResult = {
   courierStatus: string | null;
   deliveryFee: number | null;
   rawResponse: Prisma.InputJsonValue | null;
+  /** Resolved by the courier (e.g. Carrybee address lookup) or supplied by the caller. */
+  cityId?: number;
+  zoneId?: number;
+  areaId?: number;
   /** Set only when a Pathao token was issued/refreshed; already encrypted. */
   encryptedAccessToken?: string | null;
 };
@@ -337,7 +341,11 @@ function optionFrom(value: unknown): CourierLocationOption | null {
     ["label"],
   ]);
   if (id === null || !name) return null;
-  const district = readString(value, [["districtName"], ["district_name"]]);
+  const district = readString(value, [
+    ["districtName"],
+    ["district_name"],
+    ["division_name"],
+  ]);
   return {
     id,
     name: name.slice(0, 150),
@@ -449,6 +457,45 @@ async function pathaoCall(
     payload = await send(token);
   }
   return { payload, newToken };
+}
+
+/**
+ * Issues a Pathao token ONCE when none is stored. Bulk dispatch calls this
+ * before starting concurrent workers so they cannot stampede /issue-token.
+ */
+export async function ensurePathaoAccessToken(
+  account: DispatchAccount,
+): Promise<{ token: string | null; encryptedAccessToken: string | null }> {
+  const secrets: string[] = [];
+  try {
+    if (!isSupportedSlug(account.slug)) {
+      return { token: null, encryptedAccessToken: null };
+    }
+    const baseUrl = assertOfficialCourierBaseUrl("pathao", account.isSandbox);
+
+    if (account.accessToken) {
+      const existing = decryptField(account.accessToken, secrets);
+      if (existing) return { token: existing, encryptedAccessToken: null };
+    }
+
+    const clientSecret = decryptField(account.clientSecret, secrets);
+    const password = decryptField(account.password, secrets);
+    if (!account.clientId || !clientSecret || !password) {
+      return { token: null, encryptedAccessToken: null };
+    }
+    const token = await issuePathaoToken(
+      account,
+      baseUrl,
+      clientSecret,
+      password,
+      secrets,
+    );
+    return token
+      ? { token, encryptedAccessToken: encryptSecret(token) }
+      : { token: null, encryptedAccessToken: null };
+  } catch {
+    return { token: null, encryptedAccessToken: null };
+  }
 }
 
 /* ---------------------------------------------------------------- */
@@ -811,8 +858,8 @@ async function dispatchPathao(
   params: DispatchParams,
   secrets: string[],
 ): Promise<DispatchResult> {
-  if (!account.storeId || !params.cityId || !params.zoneId) {
-    return dispatchFailure("Store, city and zone are required for Pathao.");
+  if (!account.storeId) {
+    return dispatchFailure("Store is required for Pathao.");
   }
 
   const token = decryptField(account.accessToken, secrets);
@@ -827,14 +874,20 @@ async function dispatchPathao(
       recipient_name: order.customerName,
       recipient_phone: order.customerPhone,
       recipient_address: order.customerAddress,
-      recipient_city: params.cityId,
-      recipient_zone: params.zoneId,
-      ...(params.areaId ? { recipient_area: params.areaId } : {}),
+      ...(params.cityId && params.cityId > 0
+        ? { recipient_city: params.cityId }
+        : {}),
+      ...(params.zoneId && params.zoneId > 0
+        ? { recipient_zone: params.zoneId }
+        : {}),
+      ...(params.areaId && params.areaId > 0
+        ? { recipient_area: params.areaId }
+        : {}),
       delivery_type: 48,
       item_type: 2,
       special_instruction: params.note || order.courierNote || "",
       item_quantity: itemCount(order),
-      item_weight: params.itemWeight ?? 0.5,
+      item_weight: Math.min(10, Math.max(0.5, params.itemWeight ?? 0.5)),
       amount_to_collect: codAmount(order),
       item_description: itemDescription(order),
     },
@@ -907,6 +960,13 @@ async function dispatchRedx(
       delivery_area_id: params.areaId,
       customer_address: order.customerAddress,
       merchant_invoice_id: order.orderNumber,
+      ...(account.storeId
+        ? {
+            pickup_store_id: /^\d+$/.test(account.storeId.trim())
+              ? Number(account.storeId.trim())
+              : account.storeId.trim(),
+          }
+        : {}),
       cash_collection_amount: codAmount(order),
       parcel_weight: Math.round((params.itemWeight ?? 0.5) * 1000),
       instruction: params.note || order.courierNote || "",
@@ -939,6 +999,50 @@ async function dispatchRedx(
   };
 }
 
+/** Best-effort auto-resolution. An unresolved lookup never blocks booking. */
+export async function lookupCarrybeeAddress(
+  account: DispatchAccount,
+  address: string,
+): Promise<{ cityId?: number; zoneId?: number }> {
+  const query = address.trim();
+  if (query.length < 10) return {};
+  const secrets: string[] = [];
+  try {
+    const baseUrl = assertOfficialCourierBaseUrl("carrybee", account.isSandbox);
+    const clientSecret = decryptField(account.clientSecret, secrets);
+    if (!account.clientId || !clientSecret || !account.clientContext) return {};
+
+    const payload = await request(`${baseUrl}/api/v2/address-details`, {
+      method: "POST",
+      headers: {
+        "Client-ID": account.clientId,
+        "Client-Secret": clientSecret,
+        "Client-Context": account.clientContext,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query }),
+    });
+    if (!payload.ok) return {};
+
+    const cityId = readId(payload.json, [
+      ["city_id"],
+      ["data", "city_id"],
+      ["data", "data", "city_id"],
+    ]);
+    const zoneId = readId(payload.json, [
+      ["zone_id"],
+      ["data", "zone_id"],
+      ["data", "data", "zone_id"],
+    ]);
+    return {
+      ...(cityId ? { cityId } : {}),
+      ...(zoneId ? { zoneId } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
 async function dispatchCarrybee(
   account: DispatchAccount,
   baseUrl: string,
@@ -950,9 +1054,23 @@ async function dispatchCarrybee(
   if (!account.clientId || !clientSecret || !account.clientContext) {
     return dispatchFailure("Carrybee credentials are unavailable.");
   }
-  if (!account.storeId || !params.cityId || !params.zoneId || !params.areaId) {
-    return dispatchFailure("Store, city, zone and area are required for Carrybee.");
+  if (!account.storeId) {
+    return dispatchFailure("Store is required for Carrybee.");
   }
+
+  let cityId = params.cityId;
+  let zoneId = params.zoneId;
+  const areaId = params.areaId;
+  if (!cityId && !zoneId) {
+    const resolved = await lookupCarrybeeAddress(account, order.customerAddress);
+    cityId = resolved.cityId;
+    zoneId = resolved.zoneId;
+  }
+  const location = {
+    ...(cityId && cityId > 0 ? { cityId } : {}),
+    ...(zoneId && zoneId > 0 ? { zoneId } : {}),
+    ...(areaId && areaId > 0 ? { areaId } : {}),
+  };
 
   const payload = await request(`${baseUrl}/api/v2/orders`, {
     method: "POST",
@@ -964,25 +1082,31 @@ async function dispatchCarrybee(
     },
     body: JSON.stringify({
       store_id: account.storeId,
-      merchant_order_id: order.orderNumber,
+      merchant_order_id: order.orderNumber.slice(0, 49),
       delivery_type: 1,
       product_type: 1,
       recipient_phone: order.customerPhone,
-      recipient_name: order.customerName,
-      recipient_address: order.customerAddress,
-      city_id: params.cityId,
-      zone_id: params.zoneId,
-      area_id: params.areaId,
-      special_instruction: params.note || order.courierNote || "",
-      product_description: itemDescription(order),
-      item_weight: Math.round((params.itemWeight ?? 0.5) * 1000),
-      item_quantity: itemCount(order),
-      collectable_amount: codAmount(order),
+      recipient_name: order.customerName.slice(0, 99),
+      recipient_address: order.customerAddress.slice(0, 200),
+      ...(cityId && cityId > 0 ? { city_id: cityId } : {}),
+      ...(zoneId && zoneId > 0 ? { zone_id: zoneId } : {}),
+      ...(areaId && areaId > 0 ? { area_id: areaId } : {}),
+      item_weight: Math.min(
+        25000,
+        Math.max(1, Math.round((params.itemWeight ?? 0.5) * 1000)),
+      ),
+      item_quantity: Math.min(200, itemCount(order)),
+      collectable_amount: Math.min(100000, codAmount(order)),
+      special_instruction: noteFor(order, params).slice(0, 250),
+      product_description: itemDescription(order).slice(0, 250),
     }),
   });
   const rawResponse = redactJson(payload.json, secrets);
   if (!payload.ok) {
-    return dispatchFailure(upstreamError(payload, secrets), rawResponse);
+    return {
+      ...dispatchFailure(upstreamError(payload, secrets), rawResponse),
+      ...location,
+    };
   }
 
   const consignmentId =
@@ -1024,7 +1148,146 @@ async function dispatchCarrybee(
         ["data", "delivery_fee"],
       ]) ?? null,
     rawResponse,
+    ...location,
   };
+}
+
+export type SteadfastBulkEntry = {
+  order: DispatchOrder;
+  params: DispatchParams;
+};
+
+export type SteadfastBulkResult = DispatchResult & { invoice: string };
+
+/**
+ * Steadfast's native synchronous bulk endpoint. A transport-level failure
+ * (401, timeout, ...) fails every entry; a per-item `error` fails only that
+ * order. There is deliberately no 401 retry.
+ */
+export async function dispatchSteadfastBulk(
+  account: DispatchAccount,
+  entries: SteadfastBulkEntry[],
+): Promise<SteadfastBulkResult[]> {
+  const secrets: string[] = [];
+  const failure = (
+    entry: SteadfastBulkEntry,
+    message: string,
+    rawResponse: Prisma.InputJsonValue | null = null,
+  ): SteadfastBulkResult => ({
+    ...dispatchFailure(message, rawResponse),
+    invoice: entry.order.orderNumber,
+  });
+
+  if (entries.length === 0) return [];
+
+  try {
+    const apiKey = decryptField(account.apiKey, secrets);
+    const secretKey = decryptField(account.secretKey, secrets);
+    if (!apiKey || !secretKey) {
+      return entries.map((entry) =>
+        failure(entry, "Steadfast credentials are unavailable."),
+      );
+    }
+    const baseUrl = assertOfficialCourierBaseUrl("steadfast", account.isSandbox);
+    const invoices = entries.map((entry) =>
+      entry.order.orderNumber.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100),
+    );
+
+    const payload = await request(`${baseUrl}/create_order/bulk-order/extended`, {
+      method: "POST",
+      headers: {
+        "Api-Key": apiKey,
+        "Secret-Key": secretKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        data: entries.map((entry, index) => ({
+          invoice: invoices[index],
+          recipient_name: entry.order.customerName.slice(0, 100),
+          recipient_phone: entry.order.customerPhone,
+          recipient_address: entry.order.customerAddress.slice(0, 490),
+          cod_amount: codAmount(entry.order),
+          note: noteFor(entry.order, entry.params).slice(0, 480),
+          item_description: itemDescription(entry.order).slice(0, 255),
+        })),
+      }),
+    });
+    const rawResponse = redactJson(payload.json, secrets);
+    if (!payload.ok) {
+      return entries.map((entry) =>
+        failure(entry, upstreamError(payload, secrets), rawResponse),
+      );
+    }
+    const responseStatus = isRecord(payload.json)
+      ? payload.json.status
+      : undefined;
+    if (
+      responseStatus !== undefined &&
+      responseStatus !== 200 &&
+      responseStatus !== "200"
+    ) {
+      return entries.map((entry) =>
+        failure(entry, upstreamError(payload, secrets), rawResponse),
+      );
+    }
+
+    const rows =
+      firstArray(payload.json, [
+        ["data"],
+        ["data", "orders"],
+        ["orders"],
+      ]) ?? [];
+
+    return entries.map((entry, index) => {
+      const invoice = invoices[index] ?? entry.order.orderNumber;
+      const row =
+        rows.find(
+          (candidate) =>
+            isRecord(candidate) &&
+            readTrackingValue(candidate, [["invoice"]]) === invoice,
+        ) ?? rows[index];
+      const itemRaw = isRecord(row) ? redactJson(row, secrets) : rawResponse;
+      const status = readString(row, [["status"]])?.toLowerCase() ?? "";
+      if (status !== "success") {
+        return failure(
+          entry,
+          readString(row, [["error"], ["message"]]) ??
+            "Steadfast rejected this order.",
+          itemRaw,
+        );
+      }
+      const consignmentId = readTrackingValue(row, [
+        ["consignment_id"],
+        ["data", "consignment_id"],
+        ["consignmentId"],
+      ]);
+      if (!consignmentId) {
+        return failure(
+          entry,
+          "Steadfast did not return a consignment ID for this invoice.",
+          itemRaw,
+        );
+      }
+      return {
+        ok: true,
+        message: "Parcel booked with Steadfast.",
+        consignmentId,
+        trackingCode:
+          readTrackingValue(row, [
+            ["tracking_code"],
+            ["data", "tracking_code"],
+          ]) ?? consignmentId,
+        courierStatus: status || null,
+        deliveryFee:
+          readId(row, [["delivery_fee"], ["data", "delivery_fee"]]) ?? null,
+        rawResponse: itemRaw,
+        invoice,
+      };
+    });
+  } catch (error) {
+    const message = safeError(error, secrets);
+    return entries.map((entry) => failure(entry, message));
+  }
 }
 
 /** Never throws and never returns decrypted credentials. */

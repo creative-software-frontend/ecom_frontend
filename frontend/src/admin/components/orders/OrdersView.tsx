@@ -164,7 +164,9 @@ export function OrdersView({
   const searchScheduledRef = useRef(false)
 
   const queryClient = useQueryClient()
-  const [selectedOrders, setSelectedOrders] = useState<OrderListItem[]>([])
+  // Selection survives pagination: keep rows keyed by id, not by page.
+  const [selectedById, setSelectedById] = useState<Record<number, OrderListItem>>({})
+  const selectedOrders = useMemo(() => Object.values(selectedById), [selectedById])
   const [clearSelectedRows, setClearSelectedRows] = useState(false)
   const [bulkStatus, setBulkStatus] = useState<OrderStatus | "">("")
   const [courierSelection, setCourierSelection] = useState("")
@@ -234,7 +236,7 @@ export function OrdersView({
   const bulkUpdating = bulkStatusMutation.isPending
 
   function resetSelectedOrders() {
-    setSelectedOrders([])
+    setSelectedById({})
     setClearSelectedRows((previous) => !previous)
     setBulkNotice(null)
     setCourierSelection("")
@@ -550,6 +552,13 @@ export function OrdersView({
     rows: data?.items ?? [],
   })
 
+  // Selection changes are scoped to the visible page so rows picked on
+  // other pages are never wiped by a page-local "select all"/deselect event.
+  const currentPageIds = useMemo(
+    () => new Set((data?.items ?? []).map((item) => item.id)),
+    [data?.items]
+  )
+
   return (
     <div className="admin-dashboard-content min-w-0 space-y-6 p-6">
       {/* Header Section */}
@@ -719,9 +728,18 @@ export function OrdersView({
 
         {/* Bulk Actions Toolbar */}
         <div className="flex flex-wrap items-center gap-2 border-b border-(--border-light) bg-white px-3 py-2.5">
-          <span className="inline-flex h-9 shrink-0 items-center rounded-full bg-rose-100 px-3 text-xs font-semibold text-red-800">
+          <span className="inline-flex h-9 shrink-0 items-center rounded-full bg-(--bg-app) px-3 text-xs font-semibold text-(--text-primary)">
             Selected ({selectedOrders.length})
           </span>
+          {selectedOrders.length > 0 ? (
+            <button
+              type="button"
+              onClick={resetSelectedOrders}
+              className="admin-template-button admin-template-button--secondary h-9 px-3 text-xs"
+            >
+              Clear
+            </button>
+          ) : null}
           <button
             type="button"
             disabled
@@ -865,10 +883,23 @@ export function OrdersView({
             customStyles={adminDataTableStyles}
             selectableRows
             selectableRowsHighlight
+            selectableRowSelected={(row) => row.id in selectedById}
             clearSelectedRows={clearSelectedRows}
-            onSelectedRowsChange={({ selectedRows }) =>
-              setSelectedOrders(selectedRows)
-            }
+            onSelectedRowsChange={({ selectedRows }) => {
+              const selectedOnPage = new Set(selectedRows.map((row) => row.id))
+              setSelectedById((previous) => {
+                const next = { ...previous }
+                for (const id of currentPageIds) {
+                  if (!selectedOnPage.has(id)) {
+                    delete next[id]
+                    continue
+                  }
+                  const row = selectedRows.find((candidate) => candidate.id === id)
+                  if (row) next[id] = row
+                }
+                return next
+              })
+            }}
             pagination
             paginationServer
             paginationTotalRows={total}
@@ -876,7 +907,6 @@ export function OrdersView({
             paginationPerPage={PAGE_LIMIT}
             paginationRowsPerPageOptions={[10, 20, 50]}
             onChangePage={(newPage) => {
-              resetSelectedOrders()
               setSearchParams((prev) => {
                 const next = new URLSearchParams(prev)
                 next.set("page", String(newPage))
@@ -899,6 +929,7 @@ export function OrdersView({
             id: order.id,
             orderNumber: order.orderNumber,
             total: order.total,
+            advance: order.advance ?? 0,
             paymentStatus: order.paymentStatus,
             orderStatus: order.orderStatus,
           }))}

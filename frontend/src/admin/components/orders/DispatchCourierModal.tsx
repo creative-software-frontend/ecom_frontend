@@ -104,6 +104,10 @@ export function DispatchCourierModal({
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [locationError, setLocationError] = useState<string | null>(null)
+  const [bulkFailures, setBulkFailures] = useState<
+    { orderNumber: string; error: string }[]
+  >([])
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   useEscapeKey(onClose, open && !busy && !confirmOpen)
@@ -120,6 +124,8 @@ export function DispatchCourierModal({
     setNote("")
     setBusy(false)
     setError(null)
+    setLocationError(null)
+    setBulkFailures([])
     setConfirmOpen(false)
   }, [open, initialSlug])
 
@@ -131,7 +137,11 @@ export function DispatchCourierModal({
   )
   const selectedAccount = dispatchable.find((account) => account.slug === slug)
   const needsLocation = slug === "pathao" || slug === "carrybee"
-  const bulkUnsupported = isBulk && slug !== null && slug !== "steadfast"
+  const bulkSlug: "steadfast" | "pathao" | "carrybee" | null =
+    slug === "redx" ? null : slug
+  const bulkUnsupported = isBulk && slug === "redx"
+  const tooManyBulk = isBulk && targets.length > 25
+  const dispatchBlocked = bulkUnsupported || tooManyBulk
   const hasPending = targets.some((target) => target.orderStatus === "pending")
   const totalCod = targets.reduce((sum, target) => sum + codFor(target), 0)
 
@@ -205,38 +215,77 @@ export function DispatchCourierModal({
     setAreaName("")
     setAreaSearch("")
     setError(null)
+    setLocationError(null)
+    setBulkFailures([])
+  }
+
+  function validateLocation(): string | null {
+    if (!needsLocation || isBulk) return null
+    if (slug === "pathao" && cityId && !zoneId) {
+      return "Select a Zone for the chosen City, or clear the City to auto-detect."
+    }
+    if (slug === "carrybee" && (cityId || zoneId || areaId)) {
+      if (!cityId || !zoneId || !areaId) {
+        return "Select City, Zone and Area for a manual override, or clear the manual location."
+      }
+    }
+    return null
+  }
+
+  function clearManualLocation() {
+    setCityId(undefined)
+    setZoneId(undefined)
+    setAreaId(undefined)
+    setAreaName("")
+    setLocationError(null)
   }
 
   async function runDispatch(confirmFirst: boolean) {
-    if (!slug || bulkUnsupported || targets.length === 0 || busy) return
+    if (!slug || dispatchBlocked || targets.length === 0 || busy) return
+    const locationProblem = validateLocation()
+    if (locationProblem) {
+      setLocationError(locationProblem)
+      return
+    }
+    setLocationError(null)
+    setBulkFailures([])
     setBusy(true)
     setError(null)
-    const payload: DispatchOrderPayload = {
-      courierSlug: slug,
-      ...(cityId ? { cityId } : {}),
-      ...(zoneId ? { zoneId } : {}),
-      ...(areaId ? { areaId } : {}),
-      ...(areaName ? { areaName } : {}),
-      ...(itemWeight.trim() ? { itemWeight: Number(itemWeight) } : {}),
-      ...(note.trim() ? { note: note.trim() } : {}),
-      confirmFirst,
-    }
     try {
       if (isBulk) {
+        if (!bulkSlug) return
         const result = await ordersApi.bulkDispatch({
           orderIds: targets.map((target) => target.id),
-          courierSlug: "steadfast",
+          courierSlug: bulkSlug,
+          ...(itemWeight.trim() ? { itemWeight: Number(itemWeight) } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
           confirmFirst,
         })
         await onDispatched?.()
         if (result.failedCount > 0) {
-          const firstError = result.results.find((item) => !item.ok)?.error
+          const failures = result.results
+            .filter((item) => !item.ok)
+            .map((item) => ({
+              orderNumber: item.orderNumber,
+              error: item.error ?? "Dispatch failed.",
+            }))
+          setBulkFailures(failures)
           setError(
-            `${result.succeededCount} order(s) dispatched; ${result.failedCount} failed. ${firstError ?? ""}`.trim()
+            `${result.succeededCount} order(s) dispatched; ${result.failedCount} failed. ${failures[0]?.error ?? ""}`.trim()
           )
           return
         }
       } else if (primaryTarget) {
+        const payload: DispatchOrderPayload = {
+          courierSlug: slug,
+          ...(cityId ? { cityId } : {}),
+          ...(zoneId ? { zoneId } : {}),
+          ...(areaId ? { areaId } : {}),
+          ...(areaName ? { areaName } : {}),
+          ...(itemWeight.trim() ? { itemWeight: Number(itemWeight) } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+          confirmFirst,
+        }
         await ordersApi.dispatch(primaryTarget.id, payload)
         await onDispatched?.()
       }
@@ -250,7 +299,7 @@ export function DispatchCourierModal({
   }
 
   function handleSendClick() {
-    if (!slug || bulkUnsupported || targets.length === 0 || busy) return
+    if (!slug || dispatchBlocked || targets.length === 0 || busy) return
     if (hasPending) {
       setConfirmOpen(true)
       return
@@ -339,13 +388,34 @@ export function DispatchCourierModal({
           {bulkUnsupported ? (
             <InlineNotice
               variant="error"
-              message="Bulk dispatch supports Steadfast only. Select one order at a time for Pathao, RedX or Carrybee."
+              message="RedX supports single-order dispatch only (Area ID required)."
               ariaLive="polite"
               dismissLabel="Dismiss"
               onDismiss={() => setError(null)}
               className="flex items-center justify-between gap-3 rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-primary)"
               dismissClassName="rounded px-1.5 py-0.5 text-(--text-muted)"
             />
+          ) : null}
+
+          {tooManyBulk ? (
+            <InlineNotice
+              variant="error"
+              message="Select up to 25 orders per bulk dispatch."
+              ariaLive="polite"
+              dismissLabel="Dismiss"
+              onDismiss={() => setError(null)}
+              className="flex items-center justify-between gap-3 rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-primary)"
+              dismissClassName="rounded px-1.5 py-0.5 text-(--text-muted)"
+            />
+          ) : null}
+
+          {isBulk && !dispatchBlocked && (slug === "pathao" || slug === "carrybee") ? (
+            <p className="rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-muted)">
+              Locations will be auto-resolved from each order's delivery address.
+              {slug === "carrybee"
+                ? " Unmatched addresses are reported individually — dispatch those singly with a manual location."
+                : ""}
+            </p>
           ) : null}
 
           {needsLocation && !isBulk ? (
@@ -366,6 +436,7 @@ export function DispatchCourierModal({
                     setZoneId(undefined)
                     setAreaId(undefined)
                     setAreaName("")
+                    setLocationError(null)
                   }}
                   placeholder="Select city"
                   searchPlaceholder="Search city"
@@ -387,11 +458,12 @@ export function DispatchCourierModal({
                     setZoneId(event.target.value ? Number(event.target.value) : undefined)
                     setAreaId(undefined)
                     setAreaName("")
+                    setLocationError(null)
                   }}
                   disabled={busy || !cityId || zonesQuery.isPending}
                   className={inputClass}
                 >
-                  <option value="">Select zone</option>
+                  <option value="">No zone (auto-detect)</option>
                   {(zonesQuery.data ?? []).map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.name}
@@ -425,6 +497,38 @@ export function DispatchCourierModal({
                 </select>
               </div>
             </div>
+          ) : null}
+
+          {needsLocation && !isBulk ? (
+            <div className="space-y-1">
+              <p className="text-[11px] text-(--text-muted)">
+                {slug === "pathao"
+                  ? "Optional — leave blank to auto-detect from customer address."
+                  : "Optional — leave blank to auto-detect via Carrybee address lookup, or select manually to override."}
+              </p>
+              {slug === "carrybee" && (cityId || zoneId || areaId) ? (
+                <button
+                  type="button"
+                  onClick={clearManualLocation}
+                  disabled={busy}
+                  className="text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Clear manual location
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {locationError ? (
+            <InlineNotice
+              variant="error"
+              message={locationError}
+              ariaLive="polite"
+              dismissLabel="Dismiss"
+              onDismiss={() => setLocationError(null)}
+              className="flex items-center justify-between gap-3 rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-primary)"
+              dismissClassName="rounded px-1.5 py-0.5 text-(--text-muted)"
+            />
           ) : null}
 
           {slug === "redx" && !isBulk ? (
@@ -526,6 +630,23 @@ export function DispatchCourierModal({
               dismissClassName="rounded px-1.5 py-0.5 text-(--text-muted)"
             />
           ) : null}
+
+          {bulkFailures.length > 0 ? (
+            <div className="rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-primary)">
+              <p className="font-semibold">Failed orders</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {bulkFailures.slice(0, 10).map((failure) => (
+                  <li key={failure.orderNumber}>
+                    <span className="font-medium">{failure.orderNumber}</span>:{" "}
+                    {failure.error}
+                  </li>
+                ))}
+                {bulkFailures.length > 10 ? (
+                  <li>…and {bulkFailures.length - 10} more.</li>
+                ) : null}
+              </ul>
+            </div>
+          ) : null}
         </form>
 
         <div className="flex justify-end gap-2 border-t border-(--border-light) bg-(--bg-app) px-5 py-3">
@@ -540,7 +661,7 @@ export function DispatchCourierModal({
           <button
             type="button"
             onClick={handleSendClick}
-            disabled={busy || !slug || bulkUnsupported || dispatchable.length === 0}
+            disabled={busy || !slug || dispatchBlocked || dispatchable.length === 0}
             className="admin-template-button admin-template-button--primary disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Sending…" : "Send to Courier"}

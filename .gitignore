@@ -63,3 +63,18 @@ session-ses_e7e9.md
 config.bat
 docs/*
 api-tests/*
+.codegraph/*
+.vscode/mcp.json
+.gemini/settings.json
+.codegraph/.gitignore
+opencode.jsonc
+GEMINI.md
+AGENTS.md
+.gitignore
+.codegraph/*
+repomix-output.xml
+backend/docs/*
+
+# --- Local image uploads (never commit uploaded images) ---
+backend/uploads/*
+!backend/uploads/.gitkeep
