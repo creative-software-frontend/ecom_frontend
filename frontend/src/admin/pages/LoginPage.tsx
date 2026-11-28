@@ -37,16 +37,16 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
-    // setError,
     clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    // TODO:remove for production
-    defaultValues: {
-      email: "test-admin@powerzenox.com",
-      password: "TestPassword123",
-    },
+    defaultValues: import.meta.env.DEV
+      ? {
+          email: "test-admin@powerzenox.com",
+          password: "TestPassword123",
+        }
+      : { email: "", password: "" },
     mode: "onSubmit",
   })
   if (state.status === "authenticated") {

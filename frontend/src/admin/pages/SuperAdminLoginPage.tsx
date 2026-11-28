@@ -36,8 +36,9 @@ export function SuperAdminLoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    // TODO:remove for production
-    defaultValues: { email: "admin@email.com", password: "adminpassword" },
+    defaultValues: import.meta.env.DEV
+      ? { email: "admin@email.com", password: "adminpassword" }
+      : { email: "", password: "" },
     mode: "onSubmit",
   })
 
