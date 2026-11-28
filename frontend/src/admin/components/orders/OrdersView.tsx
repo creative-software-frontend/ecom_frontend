@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import DataTable, {
   useTableExport,
   type TableColumn,
@@ -11,6 +16,9 @@ import { EmptyState } from "../../components/common/EmptyState"
 import { ErrorState } from "../../components/common/ErrorState"
 import { LoadingState } from "../../components/common/LoadingState"
 import { StatusBadge } from "../../components/common/StatusBadge"
+import { PortalActionMenu } from "../common/PortalActionMenu"
+import { createSelectionColumn } from "../common/selectionColumn"
+import { useCrossPageSelection } from "../../hooks/useCrossPageSelection"
 import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import type {
   OrderStatus,
@@ -29,12 +37,16 @@ import {
   CalendarDays,
   Check,
   Download,
+  Eye,
+  MoreVertical,
   Plus,
   Printer,
   Search,
+  Truck,
 } from "lucide-react"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { InlineNotice } from "../common/InlineNotice"
+import { OrdersMetricsCards } from "./OrdersMetricsCards"
 import { useCourierAccountsQuery } from "../../hooks/useCourierQuery"
 import type { CourierSlug } from "../../types/courier"
 import {
@@ -51,6 +63,17 @@ const COURIER_ABBR: Record<string, string> = {
   redx: "RX",
   carrybee: "CB",
 }
+
+function cannotDispatchOrder(row: OrderListItem): boolean {
+  return (
+    ["delivered", "returned", "cancelled"].includes(row.orderStatus) ||
+    Boolean(
+      row.latestShipment?.consignmentId || row.latestShipment?.trackingCode
+    )
+  )
+}
+
+const DISPATCH_BLOCKED_TITLE = "Already dispatched or in a terminal status"
 
 const PAGE_LIMIT = 10
 const STATUS_TABS: { value: "" | OrderStatus; label: string }[] = [
@@ -164,20 +187,13 @@ export function OrdersView({
   const searchScheduledRef = useRef(false)
 
   const queryClient = useQueryClient()
-  // Selection survives pagination: keep rows keyed by id, not by page.
-  const [selectedById, setSelectedById] = useState<
-    Record<number, OrderListItem>
-  >({})
-  const selectedOrders = useMemo(
-    () => Object.values(selectedById),
-    [selectedById]
-  )
-  const [clearSelectedRows, setClearSelectedRows] = useState(false)
   const [bulkStatus, setBulkStatus] = useState<OrderStatus | "">("")
   const [courierSelection, setCourierSelection] = useState("")
   const [dispatchOpen, setDispatchOpen] = useState(false)
   const [dispatchInitialSlug, setDispatchInitialSlug] =
     useState<CourierSlug | null>(null)
+  const [singleDispatchTarget, setSingleDispatchTarget] =
+    useState<OrderListItem | null>(null)
   const [bulkNotice, setBulkNotice] = useState<{
     tone: "success" | "warning" | "error"
     message: string
@@ -218,12 +234,20 @@ export function OrdersView({
   } = useQuery({
     queryKey: queryKeys.list(params),
     queryFn: ({ signal }) => api.list(params, signal),
+    placeholderData: keepPreviousData,
     staleTime: 15 * 1000,
     refetchOnWindowFocus: true,
     retry: (failureCount, queryError) =>
       !(queryError instanceof ApiError && queryError.status >= 400) &&
       failureCount < 2,
   })
+
+  const tableRows = useMemo(() => data?.items ?? [], [data?.items])
+  const selection = useCrossPageSelection<OrderListItem>(tableRows)
+  const { selectedItems: selectedOrders, clearSelection } = selection
+  const dispatchTargets = singleDispatchTarget
+    ? [singleDispatchTarget]
+    : selectedOrders
 
   const bulkStatusMutation = useMutation({
     mutationFn: ({
@@ -241,8 +265,7 @@ export function OrdersView({
   const bulkUpdating = bulkStatusMutation.isPending
 
   function resetSelectedOrders() {
-    setSelectedById({})
-    setClearSelectedRows((previous) => !previous)
+    clearSelection()
     setBulkNotice(null)
     setCourierSelection("")
   }
@@ -384,8 +407,14 @@ export function OrdersView({
     cancelled: { count: 0, totalPrice: 0 },
   }
   // React Data Table Column Definitions
-  const columns: TableColumn<OrderListItem>[] = useMemo(
+  const selectionColumn = createSelectionColumn({
+    selection,
+    getRowLabel: (order) => order.orderNumber,
+  })
+
+  const columns = useMemo<TableColumn<OrderListItem>[]>(
     () => [
+      selectionColumn,
       {
         name: "Order",
         selector: (row) => row.orderNumber,
@@ -548,21 +577,91 @@ export function OrdersView({
           )
         },
       },
+      {
+        id: "actions",
+        name: "Actions",
+        width: "90px",
+        right: true,
+        ignoreRowClick: true,
+        cell: (row) => (
+          <PortalActionMenu
+            label={`Actions for ${row.orderNumber}`}
+            trigger={<MoreVertical className="size-4" />}
+            triggerClassName="rounded p-1 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+            menuClassName="w-44"
+          >
+            {(closeMenu) => (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeMenu()
+                    void navigate(`${basePath}/${row.id}`)
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                >
+                  <Eye className="size-3.5" /> View Details
+                </button>
+                {courierDispatchEnabled && canDispatchCourier ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={cannotDispatchOrder(row)}
+                    title={
+                      cannotDispatchOrder(row)
+                        ? DISPATCH_BLOCKED_TITLE
+                        : undefined
+                    }
+                    onClick={() => {
+                      closeMenu()
+                      setDispatchInitialSlug(null)
+                      setSingleDispatchTarget(row)
+                      setDispatchOpen(true)
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:text-(--text-muted) disabled:hover:bg-transparent"
+                  >
+                    <Truck className="size-3.5" /> Send to Courier
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeMenu()
+                    void navigate(`${basePath}/invoice?ids=${row.id}`)
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                >
+                  <Printer className="size-3.5" /> Print Invoice
+                </button>
+              </>
+            )}
+          </PortalActionMenu>
+        ),
+      },
     ],
-    [basePath, showShopColumn]
+    [
+      basePath,
+      selectionColumn,
+      showShopColumn,
+      canDispatchCourier,
+      courierDispatchEnabled,
+      navigate,
+    ]
   )
 
+  const exportColumns = useMemo(
+    () =>
+      columns.filter(
+        (column) => column.id !== "selection" && column.id !== "actions"
+      ),
+    [columns]
+  )
   const { download } = useTableExport<OrderListItem>({
-    columns,
+    columns: exportColumns,
     rows: data?.items ?? [],
   })
-
-  // Selection changes are scoped to the visible page so rows picked on
-  // other pages are never wiped by a page-local "select all"/deselect event.
-  const currentPageIds = useMemo(
-    () => new Set((data?.items ?? []).map((item) => item.id)),
-    [data?.items]
-  )
 
   return (
     <div className="admin-dashboard-content min-w-0 space-y-6 p-6">
@@ -596,6 +695,10 @@ export function OrdersView({
             </Link>
           ) : null}
         </div>
+      </div>
+
+      <div className="print:hidden">
+        <OrdersMetricsCards counts={counts} />
       </div>
 
       {/* Main Container Card */}
@@ -886,27 +989,6 @@ export function OrdersView({
             columns={columns}
             data={data?.items ?? []}
             customStyles={adminDataTableStyles}
-            selectableRows
-            selectableRowsHighlight
-            selectableRowSelected={(row) => row.id in selectedById}
-            clearSelectedRows={clearSelectedRows}
-            onSelectedRowsChange={({ selectedRows }) => {
-              const selectedOnPage = new Set(selectedRows.map((row) => row.id))
-              setSelectedById((previous) => {
-                const next = { ...previous }
-                for (const id of currentPageIds) {
-                  if (!selectedOnPage.has(id)) {
-                    delete next[id]
-                    continue
-                  }
-                  const row = selectedRows.find(
-                    (candidate) => candidate.id === id
-                  )
-                  if (row) next[id] = row
-                }
-                return next
-              })
-            }}
             pagination
             paginationServer
             paginationTotalRows={total}
@@ -932,22 +1014,28 @@ export function OrdersView({
       {courierDispatchEnabled && canDispatchCourier && dispatchOpen ? (
         <DispatchCourierModal
           open={dispatchOpen}
-          targets={selectedOrders.map((order) => ({
+          targets={dispatchTargets.map((order) => ({
             id: order.id,
             orderNumber: order.orderNumber,
             total: order.total,
             advance: order.advance ?? 0,
             paymentStatus: order.paymentStatus,
             orderStatus: order.orderStatus,
+            customerName: order.customerName,
+            customerPhone: order.customerPhone,
+            customerAddress: order.customerAddress,
+            deliveryArea: order.deliveryArea,
           }))}
-          initialSlug={dispatchInitialSlug}
+          initialSlug={singleDispatchTarget ? null : dispatchInitialSlug}
           onClose={() => {
             setDispatchOpen(false)
             setCourierSelection("")
+            setSingleDispatchTarget(null)
           }}
           onDispatched={async () => {
             await queryClient.invalidateQueries({ queryKey: queryKeys.all })
-            resetSelectedOrders()
+            if (singleDispatchTarget) setSingleDispatchTarget(null)
+            else resetSelectedOrders()
           }}
         />
       ) : null}

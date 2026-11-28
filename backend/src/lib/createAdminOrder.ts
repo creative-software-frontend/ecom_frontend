@@ -2,6 +2,7 @@ import type { Request } from "express";
 import type { Prisma } from "../../generated/prisma/client.js";
 import {
   createAdminOrderSchema,
+  DELIVERY_AREAS,
   formatOrderValidationErrors,
 } from "../schemas/order.schema.js";
 import { prisma } from "./prisma.js";
@@ -114,9 +115,15 @@ export async function createAdminOrder(
       deliveryArea: "Outside Dhaka",
       deliveryCharge: fees.outsideDhakaFee,
     },
-    free: { deliveryArea: "Free Delivery", deliveryCharge: 0 },
+    free: { deliveryArea: DELIVERY_AREAS[0], deliveryCharge: 0 },
   };
-  const { deliveryArea, deliveryCharge } = zones[data.shippingZoneId];
+  const { deliveryCharge } = zones[data.shippingZoneId];
+  // Free shipping is a pricing choice, not a geographical area. Preserve the
+  // real area so courier dispatch can still resolve a location later.
+  const deliveryArea =
+    data.shippingZoneId === "free"
+      ? (data.deliveryArea ?? DELIVERY_AREAS[0])
+      : zones[data.shippingZoneId].deliveryArea;
 
   try {
     const result = await prisma.$transaction(async (tx) => {

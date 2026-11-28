@@ -561,6 +561,10 @@ export function OrderDetailView({
     advance: order.advance,
     paymentStatus: order.paymentStatus,
     orderStatus: order.orderStatus,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    customerAddress: order.customerAddress,
+    deliveryArea: order.deliveryArea,
   }
 
   async function handleCopyTracking() {

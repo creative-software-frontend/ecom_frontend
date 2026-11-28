@@ -3,6 +3,8 @@ import { MoreVertical, Pencil, Trash2, Lock, Globe, Store } from "lucide-react"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import type { SuperAdminRole } from "../../types/superAdmin"
 import { PortalActionMenu } from "../common/PortalActionMenu"
+import { createSelectionColumn } from "../common/selectionColumn"
+import { useCrossPageSelection } from "../../hooks/useCrossPageSelection"
 
 type RolesTableProps = {
   items: SuperAdminRole[]
@@ -30,7 +32,14 @@ export function RolesTable({
   onEdit,
   onDelete,
 }: RolesTableProps) {
+  const selection = useCrossPageSelection<SuperAdminRole>(items)
+  const selectionColumn = createSelectionColumn({
+    selection,
+    getRowLabel: (role) => role.displayName,
+  })
+
   const columns: TableColumn<SuperAdminRole>[] = [
+    selectionColumn,
     {
       name: "ROLE NAME",
       minWidth: "280px",
@@ -238,7 +247,6 @@ export function RolesTable({
       progressPending={isLoading}
       customStyles={adminDataTableStyles}
       pagination
-      selectableRows
       paginationRowsPerPageOptions={[10, 20, 50]}
       noDataComponent={
         <p className="py-10 text-center text-sm text-(--text-muted)">

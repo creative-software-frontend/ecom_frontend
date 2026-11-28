@@ -57,9 +57,9 @@ function publishedDateParts(iso: string) {
 
 export default function NewsPage() {
   const [search, setSearch] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState<NewsCategory | "all">(
-    "all"
-  )
+  const [selectedCategory, setSelectedCategory] = useState<
+    NewsCategory | "all"
+  >("all")
   const debouncedSearch = useDebouncedValue(search, 200)
 
   const newsQuery = useQuery({
@@ -101,7 +101,10 @@ export default function NewsPage() {
         className="m-6 rounded-md border border-(--border-light) bg-(--bg-surface) p-6 text-center"
         messageClassName="mb-3 text-sm text-(--text-muted)"
         buttonClassName="h-8 rounded-md bg-(--primary) px-3 text-sm font-medium text-white"
-        message={getErrorMessage(newsQuery.error, "Could not load announcements.")}
+        message={getErrorMessage(
+          newsQuery.error,
+          "Could not load announcements."
+        )}
         onRetry={() => void newsQuery.refetch()}
       />
     )
@@ -132,7 +135,7 @@ export default function NewsPage() {
             placeholder="Search news & notices..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="h-9 w-full rounded-lg border border-(--border-light) bg-(--bg-surface) pr-3 pl-9 text-xs text-(--text-primary) shadow-xs outline-none placeholder:text-(--text-muted) focus:border-(--primary) focus:ring-1 focus:ring-(--primary)"
+            className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) pr-3 pl-9 text-xs text-(--text-primary) shadow-xs outline-none placeholder:text-(--text-muted) focus:border-(--primary) focus:ring-1 focus:ring-(--primary)"
           />
         </div>
       </div>

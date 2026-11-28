@@ -40,6 +40,7 @@ import { useAuth } from "../../auth/AuthProvider"
 import type {
   CreateOrderItem,
   CreateOrderPayload,
+  DeliveryArea,
   PickerProduct,
   TeamMember,
 } from "../../types/order"
@@ -56,6 +57,7 @@ type CreateOrderField =
   | "customerAddress"
   | "items"
   | "shippingZoneId"
+  | "deliveryArea"
   | "discount"
   | "advance"
   | "assignedToId"
@@ -82,6 +84,7 @@ export function CreateOrderForm({
 
   // Pricing
   const [shippingZoneId, setShippingZoneId] = useState("")
+  const [deliveryArea, setDeliveryArea] = useState<DeliveryArea | "">("")
   const [advance, setAdvance] = useState(0)
   const [discount, setDiscount] = useState(0)
 
@@ -245,6 +248,9 @@ export function CreateOrderForm({
     if (!customerAddress.trim()) nextErrors.customerAddress = "Address is required"
     if (items.length === 0) nextErrors.items = "Add at least one product"
     if (!shippingZoneId) nextErrors.shippingZoneId = "Select a shipping zone"
+    if (shippingZoneId === "free" && !deliveryArea) {
+      nextErrors.deliveryArea = "Select a delivery area"
+    }
     if (discount < 0) nextErrors.discount = "Discount cannot be negative"
     if (advance < 0) nextErrors.advance = "Advance cannot be negative"
 
@@ -261,6 +267,7 @@ export function CreateOrderForm({
         quantity: item.quantity,
       })),
       shippingZoneId,
+      ...(shippingZoneId === "free" && deliveryArea ? { deliveryArea } : {}),
       advance,
       discount,
       assignedToId: assignTo === "" ? null : Number(assignTo),
@@ -532,6 +539,12 @@ export function CreateOrderForm({
               setShippingZoneId(id)
               clearError("shippingZoneId")
             }}
+            deliveryArea={deliveryArea || undefined}
+            onDeliveryAreaChange={(area) => {
+              setDeliveryArea(area)
+              clearError("deliveryArea")
+            }}
+            deliveryAreaError={errors.deliveryArea}
             advance={advance}
             onAdvanceChange={(value) => {
               setAdvance(value)

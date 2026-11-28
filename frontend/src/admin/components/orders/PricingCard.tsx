@@ -1,11 +1,20 @@
 import { Banknote } from "lucide-react"
 import { formatTaka } from "../../lib/orderStatus"
-import type { ShippingZone } from "../../types/order"
+import type { DeliveryArea, ShippingZone } from "../../types/order"
+
+const DELIVERY_AREA_OPTIONS: DeliveryArea[] = [
+  "Inside Dhaka",
+  "Sub-Dhaka",
+  "Outside Dhaka",
+]
 
 type PricingCardProps = {
   shippingZones: ShippingZone[]
   shippingZoneId: string
   onShippingChange: (id: string) => void
+  deliveryArea?: DeliveryArea
+  onDeliveryAreaChange: (area: DeliveryArea | "") => void
+  deliveryAreaError?: string
   advance: number
   onAdvanceChange: (v: number) => void
   discount: number
@@ -17,6 +26,9 @@ export function PricingCard({
   shippingZones,
   shippingZoneId,
   onShippingChange,
+  deliveryArea,
+  onDeliveryAreaChange,
+  deliveryAreaError,
   advance,
   onAdvanceChange,
   discount,
@@ -55,6 +67,40 @@ export function PricingCard({
             ))}
           </select>
         </div>
+
+        {shippingZoneId === "free" ? (
+          <div>
+            <label
+              htmlFor="pricing-delivery-area"
+              className="mb-1.5 block text-xs font-medium text-(--text-primary)"
+            >
+              Delivery Area <span className="text-(--primary)">*</span>
+            </label>
+            <select
+              id="pricing-delivery-area"
+              value={deliveryArea ?? ""}
+              onChange={(event) =>
+                onDeliveryAreaChange(
+                  event.target.value as DeliveryArea | ""
+                )
+              }
+              aria-invalid={Boolean(deliveryAreaError)}
+              className="h-10 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
+            >
+              <option value="">Select delivery area</option>
+              {DELIVERY_AREA_OPTIONS.map((area) => (
+                <option key={area} value={area}>
+                  {area}
+                </option>
+              ))}
+            </select>
+            {deliveryAreaError ? (
+              <p className="mt-1 text-[11px] text-red-600">
+                {deliveryAreaError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <div>
           <label className="mb-1.5 block text-xs font-medium text-(--text-primary)">

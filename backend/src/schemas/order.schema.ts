@@ -65,6 +65,12 @@ export const SHIPPING_ZONE_IDS = [
   "free",
 ] as const;
 
+export const DELIVERY_AREAS = [
+  "Inside Dhaka",
+  "Sub-Dhaka",
+  "Outside Dhaka",
+] as const;
+
 function blankToNull(value: unknown): unknown {
   return typeof value === "string" && value.trim() === "" ? null : value;
 }
@@ -91,6 +97,7 @@ export const createAdminOrderSchema = z.object({
   shippingZoneId: z.enum(SHIPPING_ZONE_IDS, {
     error: "Select a valid shipping zone",
   }),
+  deliveryArea: z.enum(DELIVERY_AREAS).optional(),
   advance: z.coerce.number().int().min(0).default(0),
   discount: z.coerce.number().int().min(0).default(0),
   assignedToId: z.preprocess(

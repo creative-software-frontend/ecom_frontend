@@ -140,7 +140,7 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
               aria-expanded={walletOpen}
             >
               <Wallet className="size-4 shrink-0 text-primary" />
-              <span className="text-xs font-semibold text-(--text-primary) sm:text-sm">
+              <span className="text-xs font-semibold text-(--text-primary) sm:text-xs">
                 Wallet
               </span>
               <ChevronDown

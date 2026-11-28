@@ -246,7 +246,7 @@ export default function ProductsPage() {
             className="h-8 gap-2 rounded-md bg-card px-3 text-xs hover:border-(--border-hover) disabled:pointer-events-auto disabled:cursor-not-allowed"
           >
             <Download className="size-4" />
-            Export Catalog
+            Export Products
           </Button>
           <Link
             to="/shop/brands"

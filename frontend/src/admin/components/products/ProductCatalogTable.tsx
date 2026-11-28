@@ -8,6 +8,8 @@ import type { Product } from "../../types/product"
 import { getProductStockStatus } from "./productCatalog"
 import { adminDataTableStyles } from "@/admin/lib/dataTableStyles"
 import { PortalActionMenu } from "../common/PortalActionMenu"
+import { createSelectionColumn } from "../common/selectionColumn"
+import { useCrossPageSelection } from "../../hooks/useCrossPageSelection"
 
 type ProductCatalogTableProps = {
   products: Product[]
@@ -58,6 +60,12 @@ export function ProductCatalogTable({
   canUpdate = true,
   canDelete = true,
 }: ProductCatalogTableProps) {
+  const selection = useCrossPageSelection<Product>(products)
+  const selectionColumn = createSelectionColumn({
+    selection,
+    getRowLabel: (product) => product.name,
+  })
+
   const actionColumns: TableColumn<Product>[] =
     canUpdate || canDelete
       ? [
@@ -104,6 +112,7 @@ export function ProductCatalogTable({
       : []
 
   const productColumns: TableColumn<Product>[] = [
+    selectionColumn,
     {
       name: "Product Info & Slug",
       selector: (product) => product.name,
@@ -216,15 +225,13 @@ export function ProductCatalogTable({
         columns={productColumns}
         data={products}
         customStyles={adminDataTableStyles}
-        selectableRows
-        selectableRowsHighlight
         responsive
         pagination
         paginationServer
         paginationTotalRows={total}
         paginationDefaultPage={page}
         paginationPerPage={pageSize}
-        paginationRowsPerPageOptions={[2, 10, 20, 50]}
+        paginationRowsPerPageOptions={[10, 20, 50]}
         onChangePage={onPageChange}
         onChangeRowsPerPage={(nextPageSize) => onPageSizeChange(nextPageSize)}
         noDataComponent={

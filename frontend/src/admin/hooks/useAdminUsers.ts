@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { superAdminApi } from "../api/superAdminApi"
 import type {
   CreateShopInput,
@@ -16,6 +16,7 @@ export function useAdminUsersList(params: UserListParams) {
     queryKey: [...ADMIN_USERS_QUERY_KEY, params],
     queryFn: ({ signal }) => superAdminApi.users.list(params, signal),
     staleTime: 30 * 1000,
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -148,6 +149,7 @@ export function useAdminShopsPaginated(params: ShopListParams = {}) {
     queryKey: [...ADMIN_SHOPS_LIST_QUERY_KEY, params],
     queryFn: ({ signal }) => superAdminApi.shops.getPaginated(params, signal),
     staleTime: 30 * 1000,
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -158,7 +160,7 @@ export function useAdminAuditLogs(params: AuditLogQueryParams) {
     queryKey: [...ADMIN_AUDIT_QUERY_KEY, params],
     queryFn: ({ signal }) => superAdminApi.audit.list(params, signal),
     // ফ্লিকার বন্ধ করার জন্য keepPreviousData (placeholderData) ব্যবহার করা হলো
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousData,
   })
 }
 

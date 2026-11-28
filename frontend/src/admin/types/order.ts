@@ -161,12 +161,15 @@ export type CreateOrderItem = {
   image: string | null
 }
 
+export type DeliveryArea = "Inside Dhaka" | "Sub-Dhaka" | "Outside Dhaka"
+
 export type CreateOrderPayload = {
   customerName: string
   customerPhone: string
   customerAddress: string
   items: { productId: number; quantity: number }[]
   shippingZoneId: string
+  deliveryArea?: DeliveryArea
   advance: number
   discount: number
   assignedToId?: number | null
