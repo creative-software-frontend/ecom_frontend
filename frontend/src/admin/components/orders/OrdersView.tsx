@@ -110,7 +110,7 @@ function CourierAssignSelect({
         className="h-9 min-w-36.25 rounded-md border border-(--border-hover) bg-white px-3 text-xs text-(--text-primary) outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
       >
         <option value="">Assign courier</option>
-        <option value="send">Send to Courier</option>
+        {/* <option value="send">Send to Courier</option> */}
         {accounts.map((account) => (
           <option key={account.slug} value={account.slug}>
             {COURIER_LABELS[account.slug]}
@@ -165,8 +165,13 @@ export function OrdersView({
 
   const queryClient = useQueryClient()
   // Selection survives pagination: keep rows keyed by id, not by page.
-  const [selectedById, setSelectedById] = useState<Record<number, OrderListItem>>({})
-  const selectedOrders = useMemo(() => Object.values(selectedById), [selectedById])
+  const [selectedById, setSelectedById] = useState<
+    Record<number, OrderListItem>
+  >({})
+  const selectedOrders = useMemo(
+    () => Object.values(selectedById),
+    [selectedById]
+  )
   const [clearSelectedRows, setClearSelectedRows] = useState(false)
   const [bulkStatus, setBulkStatus] = useState<OrderStatus | "">("")
   const [courierSelection, setCourierSelection] = useState("")
@@ -894,7 +899,9 @@ export function OrdersView({
                     delete next[id]
                     continue
                   }
-                  const row = selectedRows.find((candidate) => candidate.id === id)
+                  const row = selectedRows.find(
+                    (candidate) => candidate.id === id
+                  )
                   if (row) next[id] = row
                 }
                 return next

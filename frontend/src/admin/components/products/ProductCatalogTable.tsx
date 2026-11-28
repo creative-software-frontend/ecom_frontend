@@ -224,7 +224,7 @@ export function ProductCatalogTable({
         paginationTotalRows={total}
         paginationDefaultPage={page}
         paginationPerPage={pageSize}
-        paginationRowsPerPageOptions={[10, 20, 50]}
+        paginationRowsPerPageOptions={[2, 10, 20, 50]}
         onChangePage={onPageChange}
         onChangeRowsPerPage={(nextPageSize) => onPageSizeChange(nextPageSize)}
         noDataComponent={

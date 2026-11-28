@@ -1,5 +1,9 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import sharp from "sharp";
-import tesseract from "node-tesseract-ocr";
 
 /** Timeout per OCR call — prevents hanging on pathological images. */
 const OCR_TIMEOUT_MS = 15000;
@@ -31,6 +35,65 @@ export async function preprocessForOcr(buffer: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
+type TesseractOptions = {
+  lang: string;
+  oem: number;
+  psm: number;
+};
+
+/**
+ * Safe OCR wrapper replacing the vulnerable npm OCR dependency
+ * (CVE-2026-26832).
+ *
+ * Calls the system `tesseract` binary through execFile with an argument array,
+ * so no shell is involved and no value can be interpreted as a command.
+ * execFile cannot receive stdin, so the image goes to a private temp directory
+ * that is removed once the call settles. Returns raw stdout text, exactly as
+ * the old `tesseract.recognize()` call did.
+ */
+async function recognizeWithTesseract(
+  image: Buffer,
+  options: TesseractOptions,
+): Promise<string> {
+  const tempDir = await mkdtemp(join(tmpdir(), "ocr-"));
+  const imagePath = join(tempDir, `${randomUUID()}.png`);
+
+  try {
+    await writeFile(imagePath, image);
+
+    return await new Promise<string>((resolve, reject) => {
+      execFile(
+        "tesseract",
+        [
+          imagePath,
+          "stdout",
+          "-l",
+          options.lang,
+          "--oem",
+          String(options.oem),
+          "--psm",
+          String(options.psm),
+        ],
+        { shell: false, timeout: OCR_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 },
+        (error, stdout) => {
+          if (error) {
+            // Preserve the timeout contract expected by the controller.
+            reject(
+              error.killed && error.signal === "SIGTERM"
+                ? new Error("OCR timed out")
+                : error,
+            );
+            return;
+          }
+          resolve(stdout);
+        },
+      );
+    });
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+}
+
 /**
  * Run OCR on the preprocessed image.
  * Returns raw text (may contain Bengali noise — parser will filter).
@@ -38,7 +101,7 @@ export async function preprocessForOcr(buffer: Buffer): Promise<Buffer> {
 export async function runOcr(imageBuffer: Buffer): Promise<string> {
   const processed = await preprocessForOcr(imageBuffer);
 
-  const ocrPromise = tesseract.recognize(processed, {
+  const ocrPromise = recognizeWithTesseract(processed, {
     lang: "eng", // English only — Bengali chars ignored
     oem: 1, // LSTM neural net (best for printed text)
     psm: 6, // Assume a single uniform block of text

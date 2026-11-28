@@ -72,7 +72,7 @@ export default function InvoicePrintPage({
   return (
     <div className="min-h-screen bg-gray-100">
       {/* ── Top Control Bar (hidden on print) ── */}
-      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3 shadow-sm print:hidden">
+      <div className="sticky top-14 z-10 flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3 shadow-sm print:hidden">
         <button
           onClick={() => navigate(-1)}
           className="mb-1 flex items-center gap-1 text-xs text-(--text-muted) hover:text-(--primary)"
@@ -316,7 +316,7 @@ function InvoiceSheet({
               </td>
             </tr>
             <tr>
-              <td className="py-1 text-gray-800 font-semibold">Total</td>
+              <td className="py-1 font-semibold text-gray-800">Total</td>
               <td className="py-1 text-right font-semibold text-gray-800">
                 {formatTaka(order.total)}
               </td>
@@ -337,8 +337,7 @@ function InvoiceSheet({
           </span>
           <span className="text-lg font-bold text-emerald-900">
             {formatTaka(
-              order.dueAmount ??
-                Math.max(0, order.total - (order.advance ?? 0))
+              order.dueAmount ?? Math.max(0, order.total - (order.advance ?? 0))
             )}
           </span>
         </div>
@@ -433,8 +432,7 @@ function LabelSheet({
           <span className="text-[10px] font-bold uppercase">COD due</span>
           <span className="font-bold">
             {formatTaka(
-              order.dueAmount ??
-                Math.max(0, order.total - (order.advance ?? 0))
+              order.dueAmount ?? Math.max(0, order.total - (order.advance ?? 0))
             )}
           </span>
         </div>
