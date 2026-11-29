@@ -18,6 +18,7 @@ type AdminSearchSelectProps = {
   emptyMessage?: string
   disabled?: boolean
   required?: boolean
+  maxVisibleOptions?: number
 }
 
 export function AdminSearchSelect({
@@ -31,6 +32,7 @@ export function AdminSearchSelect({
   emptyMessage = "No matching options.",
   disabled = false,
   required = false,
+  maxVisibleOptions,
 }: AdminSearchSelectProps) {
   const [query, setQuery] = useState("")
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
@@ -50,12 +52,32 @@ export function AdminSearchSelect({
       option.label.toLocaleLowerCase().includes(normalizedQuery)
     )
   }, [items, query])
+
+  const visibleItems = useMemo(() => {
+    if (!maxVisibleOptions || filteredItems.length <= maxVisibleOptions) {
+      return filteredItems
+    }
+    const sliced = filteredItems.slice(0, maxVisibleOptions)
+    if (
+      !query.trim() &&
+      value &&
+      !sliced.some((option) => option.value === value)
+    ) {
+      const selected = filteredItems.find((option) => option.value === value)
+      if (selected) {
+        return [selected, ...sliced.slice(0, maxVisibleOptions - 1)]
+      }
+    }
+    return sliced
+  }, [filteredItems, maxVisibleOptions, query, value])
+
+  const hiddenCount = filteredItems.length - visibleItems.length
   const selectedLabel = options.find((option) => option.value === value)?.label
 
   return (
     <Combobox.Root
       items={items}
-      filteredItems={filteredItems}
+      filteredItems={visibleItems}
       value={value || null}
       inputValue={query}
       onInputValueChange={setQuery}
@@ -118,7 +140,7 @@ export function AdminSearchSelect({
               />
             </div>
             <Combobox.List className="min-h-0 overflow-y-auto py-1">
-              {filteredItems.map((option) => (
+              {visibleItems.map((option) => (
                 <Combobox.Item
                   key={option.value}
                   value={option.value}
@@ -136,6 +158,12 @@ export function AdminSearchSelect({
                 </Combobox.Item>
               ))}
             </Combobox.List>
+            {hiddenCount > 0 ? (
+              <p className="border-t border-(--border-light) bg-(--bg-app) px-2.5 py-1.5 text-[11px] text-(--text-muted)">
+                Showing first {visibleItems.length} of {filteredItems.length}{" "}
+                matches — type to narrow
+              </p>
+            ) : null}
             <Combobox.Empty className="px-2.5 py-3 text-xs text-(--text-muted)">
               {emptyMessage}
             </Combobox.Empty>

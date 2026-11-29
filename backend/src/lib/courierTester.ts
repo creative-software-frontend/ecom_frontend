@@ -136,7 +136,12 @@ function success(
   message: string,
   extra: Pick<CourierTestResult, "balance" | "encryptedAccessToken"> = {},
 ): CourierTestResult {
-  return { ok: true, status: "connected", message: sanitizeMessage(message), ...extra };
+  return {
+    ok: true,
+    status: "connected",
+    message: sanitizeMessage(message),
+    ...extra,
+  };
 }
 
 function getAtPath(root: unknown, path: readonly string[]): unknown {
@@ -211,14 +216,12 @@ function apiErrorMessage(
 
   const fallback = text.trim() || `HTTP ${res.status}`;
   return (
-    sanitizeMessage(parts.join(" ") || fallback, secrets) || `HTTP ${res.status}`
+    sanitizeMessage(parts.join(" ") || fallback, secrets) ||
+    `HTTP ${res.status}`
   );
 }
 
-async function request(
-  url: string,
-  init: RequestInit,
-): Promise<ApiResponse> {
+async function request(url: string, init: RequestInit): Promise<ApiResponse> {
   const res = await fetch(url, {
     ...init,
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -250,6 +253,7 @@ function storeIdMatches(
   storeId: string,
   keys: readonly string[],
 ): boolean | null {
+  const expected = storeId.trim();
   const identifiable = stores.filter(
     (entry) =>
       isRecord(entry) &&
@@ -263,9 +267,44 @@ function storeIdMatches(
         (key) =>
           entry[key] !== undefined &&
           entry[key] !== null &&
-          String(entry[key]) === storeId,
+          String(entry[key]).trim() === expected,
       ),
   );
+}
+
+function formatAvailableStores(
+  stores: readonly unknown[],
+  idKeys: readonly string[],
+  nameKeys: readonly string[] = ["name", "store_name"],
+): string {
+  const labels: string[] = [];
+  for (const entry of stores) {
+    if (!isRecord(entry)) continue;
+    let idValue: string | null = null;
+    for (const key of idKeys) {
+      const raw = entry[key];
+      if (typeof raw === "number" || typeof raw === "string") {
+        const text = String(raw).trim();
+        if (text) {
+          idValue = text;
+          break;
+        }
+      }
+    }
+    if (!idValue) continue;
+
+    let nameValue: string | null = null;
+    for (const key of nameKeys) {
+      const raw = entry[key];
+      if (typeof raw === "string" && raw.trim()) {
+        nameValue = raw.trim().slice(0, 30);
+        break;
+      }
+    }
+    labels.push(nameValue ? `${idValue} (${nameValue})` : idValue);
+    if (labels.length >= 5) break;
+  }
+  return labels.join(", ");
 }
 
 async function testSteadfast(
@@ -274,7 +313,8 @@ async function testSteadfast(
 ): Promise<CourierTestResult> {
   const apiKey = decryptField(account.apiKey);
   const secretKey = decryptField(account.secretKey);
-  if (!apiKey || !secretKey) return failure("Steadfast credentials are unavailable.");
+  if (!apiKey || !secretKey)
+    return failure("Steadfast credentials are unavailable.");
 
   const payload = await request(`${baseUrl}/get_balance`, {
     method: "GET",
@@ -324,8 +364,11 @@ async function testPathao(
       grant_type: "password",
     }),
   });
-  const secrets = [clientSecret, password].filter((v): v is string => v !== null);
-  if (!tokenPayload.res.ok) return failure(apiErrorMessage(tokenPayload, secrets));
+  const secrets = [clientSecret, password].filter(
+    (v): v is string => v !== null,
+  );
+  if (!tokenPayload.res.ok)
+    return failure(apiErrorMessage(tokenPayload, secrets));
 
   const accessToken =
     getString(tokenPayload.json, ["access_token"]) ??
@@ -351,7 +394,10 @@ async function testPathao(
       [],
     ]);
     if (stores && stores.length > 0) {
-      const matched = storeIdMatches(stores, account.storeId, ["store_id", "id"]);
+      const matched = storeIdMatches(stores, account.storeId, [
+        "store_id",
+        "id",
+      ]);
       if (matched === false) {
         return failure(
           "Authenticated with Pathao, but Store ID was not found.",
@@ -388,12 +434,19 @@ async function testRedx(
       ["pickup_stores"],
       ["data", "pickup_stores"],
       ["data", "data"],
+      ["data"],
     ]);
     if (stores && stores.length > 0) {
-      const matched = storeIdMatches(stores, account.storeId, ["id", "store_id"]);
+      const matched = storeIdMatches(stores, account.storeId, [
+        "id",
+        "store_id",
+      ]);
       if (matched === false) {
+        const available = formatAvailableStores(stores, ["id", "store_id"]);
         return failure(
-          "Authenticated with RedX, but Store ID was not found.",
+          available
+            ? `Authenticated with RedX, but Store ID was not found. Available Store IDs: ${available}`
+            : "Authenticated with RedX, but Store ID was not found.",
         );
       }
     }
@@ -431,7 +484,10 @@ async function testCarrybee(
       ["stores"],
     ]);
     if (stores && stores.length > 0) {
-      const matched = storeIdMatches(stores, account.storeId, ["id", "store_id"]);
+      const matched = storeIdMatches(stores, account.storeId, [
+        "id",
+        "store_id",
+      ]);
       if (matched === false) {
         return failure(
           "Authenticated with Carrybee, but Store ID was not found.",

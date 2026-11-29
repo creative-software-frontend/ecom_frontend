@@ -23,6 +23,7 @@ import { decryptSecret, encryptSecret } from "./crypto.js";
 
 const TIMEOUT_MS = 15_000;
 const BODY_SCAN_LIMIT = 64_000;
+const JSON_BODY_LIMIT = 5 * 1024 * 1024;
 const MAX_JSON_KEYS = 40;
 const MAX_JSON_ITEMS = 30;
 
@@ -98,6 +99,7 @@ type ApiPayload = {
   status: number;
   json: unknown;
   text: string;
+  truncatedOrInvalidJson: boolean;
 };
 
 type Path = readonly string[];
@@ -127,10 +129,7 @@ function firstArray(root: unknown, paths: readonly Path[]): unknown[] | null {
   return null;
 }
 
-function readString(
-  root: unknown,
-  paths: readonly Path[],
-): string | null {
+function readString(root: unknown, paths: readonly Path[]): string | null {
   for (const path of paths) {
     const value = getAtPath(root, path);
     if (typeof value === "string" && value.trim()) return value.trim();
@@ -152,7 +151,10 @@ function readId(root: unknown, paths: readonly Path[]): number | null {
   return null;
 }
 
-function readTrackingValue(root: unknown, paths: readonly Path[]): string | null {
+function readTrackingValue(
+  root: unknown,
+  paths: readonly Path[],
+): string | null {
   for (const path of paths) {
     const value = getAtPath(root, path);
     if (
@@ -171,16 +173,30 @@ async function request(url: string, init: RequestInit): Promise<ApiPayload> {
     signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { Accept: "application/json", ...init.headers },
   });
-  const text = (await res.text()).slice(0, BODY_SCAN_LIMIT);
+  const fullText = await res.text();
+  const text = fullText.slice(0, BODY_SCAN_LIMIT);
   let json: unknown = null;
-  if (text) {
-    try {
-      json = JSON.parse(text) as unknown;
-    } catch {
-      json = null;
+  let truncatedOrInvalidJson = false;
+
+  if (fullText.trim().length > 0) {
+    if (fullText.length > JSON_BODY_LIMIT) {
+      truncatedOrInvalidJson = true;
+    } else {
+      try {
+        json = JSON.parse(fullText) as unknown;
+      } catch {
+        json = null;
+        truncatedOrInvalidJson = true;
+      }
     }
   }
-  return { ok: res.ok, status: res.status, json, text };
+  return {
+    ok: res.ok,
+    status: res.status,
+    json,
+    text,
+    truncatedOrInvalidJson,
+  };
 }
 
 function addSecret(secrets: string[], value: string | null): string | null {
@@ -379,20 +395,17 @@ async function issuePathaoToken(
   secrets: string[],
 ): Promise<string | null> {
   if (!account.clientId) return null;
-  const payload = await request(
-    `${baseUrl}/aladdin/api/v1/issue-token`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_id: account.clientId,
-        client_secret: clientSecret,
-        username: account.username,
-        password,
-        grant_type: "password",
-      }),
-    },
-  );
+  const payload = await request(`${baseUrl}/aladdin/api/v1/issue-token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: account.clientId,
+      client_secret: clientSecret,
+      username: account.username,
+      password,
+      grant_type: "password",
+    }),
+  });
   if (!payload.ok) return null;
   const token = readString(payload.json, [
     ["access_token"],
@@ -510,7 +523,10 @@ export async function fetchCourierCities(
     if (!isSupportedSlug(account.slug)) {
       return locationFailure("Unsupported courier.");
     }
-    const baseUrl = assertOfficialCourierBaseUrl(account.slug, account.isSandbox);
+    const baseUrl = assertOfficialCourierBaseUrl(
+      account.slug,
+      account.isSandbox,
+    );
 
     if (account.slug === "pathao") {
       const token = decryptField(account.accessToken, secrets);
@@ -531,13 +547,19 @@ export async function fetchCourierCities(
             : {}),
         };
       }
+      if (payload.truncatedOrInvalidJson || payload.json === null) {
+        return {
+          ...locationFailure(
+            "Pathao returned an invalid or oversized response.",
+          ),
+          ...(newToken
+            ? { encryptedAccessToken: encryptSecret(newToken) }
+            : {}),
+        };
+      }
       return {
         ok: true,
-        options: optionsFrom(payload.json, [
-          ["data", "data"],
-          ["data"],
-          [],
-        ]),
+        options: optionsFrom(payload.json, [["data", "data"], ["data"], []]),
         message: "Cities loaded.",
         ...(newToken ? { encryptedAccessToken: encryptSecret(newToken) } : {}),
       };
@@ -557,6 +579,11 @@ export async function fetchCourierCities(
         },
       });
       if (!payload.ok) return locationFailure(upstreamError(payload, secrets));
+      if (payload.truncatedOrInvalidJson || payload.json === null) {
+        return locationFailure(
+          "Carrybee returned an invalid or oversized response.",
+        );
+      }
       return {
         ok: true,
         options: optionsFrom(payload.json, [
@@ -585,7 +612,10 @@ export async function fetchCourierZones(
     if (!isSupportedSlug(account.slug)) {
       return locationFailure("Unsupported courier.");
     }
-    const baseUrl = assertOfficialCourierBaseUrl(account.slug, account.isSandbox);
+    const baseUrl = assertOfficialCourierBaseUrl(
+      account.slug,
+      account.isSandbox,
+    );
 
     if (account.slug === "pathao") {
       const token = decryptField(account.accessToken, secrets);
@@ -601,6 +631,16 @@ export async function fetchCourierZones(
       if (!payload.ok) {
         return {
           ...locationFailure(upstreamError(payload, secrets)),
+          ...(newToken
+            ? { encryptedAccessToken: encryptSecret(newToken) }
+            : {}),
+        };
+      }
+      if (payload.truncatedOrInvalidJson || payload.json === null) {
+        return {
+          ...locationFailure(
+            "Pathao returned an invalid or oversized response.",
+          ),
           ...(newToken
             ? { encryptedAccessToken: encryptSecret(newToken) }
             : {}),
@@ -624,15 +664,23 @@ export async function fetchCourierZones(
       if (!account.clientId || !clientSecret || !account.clientContext) {
         return locationFailure("Carrybee credentials are unavailable.");
       }
-      const payload = await request(`${baseUrl}/api/v2/cities/${cityId}/zones`, {
-        method: "GET",
-        headers: {
-          "Client-ID": account.clientId,
-          "Client-Secret": clientSecret,
-          "Client-Context": account.clientContext,
+      const payload = await request(
+        `${baseUrl}/api/v2/cities/${cityId}/zones`,
+        {
+          method: "GET",
+          headers: {
+            "Client-ID": account.clientId,
+            "Client-Secret": clientSecret,
+            "Client-Context": account.clientContext,
+          },
         },
-      });
+      );
       if (!payload.ok) return locationFailure(upstreamError(payload, secrets));
+      if (payload.truncatedOrInvalidJson || payload.json === null) {
+        return locationFailure(
+          "Carrybee returned an invalid or oversized response.",
+        );
+      }
       return {
         ok: true,
         options: optionsFrom(payload.json, [
@@ -661,7 +709,10 @@ export async function fetchCourierAreas(
     if (!isSupportedSlug(account.slug)) {
       return locationFailure("Unsupported courier.");
     }
-    const baseUrl = assertOfficialCourierBaseUrl(account.slug, account.isSandbox);
+    const baseUrl = assertOfficialCourierBaseUrl(
+      account.slug,
+      account.isSandbox,
+    );
 
     if (account.slug === "pathao") {
       if (!params.zoneId) {
@@ -680,6 +731,16 @@ export async function fetchCourierAreas(
       if (!payload.ok) {
         return {
           ...locationFailure(upstreamError(payload, secrets)),
+          ...(newToken
+            ? { encryptedAccessToken: encryptSecret(newToken) }
+            : {}),
+        };
+      }
+      if (payload.truncatedOrInvalidJson || payload.json === null) {
+        return {
+          ...locationFailure(
+            "Pathao returned an invalid or oversized response.",
+          ),
           ...(newToken
             ? { encryptedAccessToken: encryptSecret(newToken) }
             : {}),
@@ -718,6 +779,11 @@ export async function fetchCourierAreas(
         },
       );
       if (!payload.ok) return locationFailure(upstreamError(payload, secrets));
+      if (payload.truncatedOrInvalidJson || payload.json === null) {
+        return locationFailure(
+          "Carrybee returned an invalid or oversized response.",
+        );
+      }
       return {
         ok: true,
         options: optionsFrom(payload.json, [
@@ -733,12 +799,18 @@ export async function fetchCourierAreas(
 
     if (account.slug === "redx") {
       const accessToken = decryptField(account.accessToken, secrets);
-      if (!accessToken) return locationFailure("RedX access token is unavailable.");
+      if (!accessToken)
+        return locationFailure("RedX access token is unavailable.");
       const payload = await request(`${baseUrl}/areas`, {
         method: "GET",
         headers: { "API-ACCESS-TOKEN": `Bearer ${accessToken}` },
       });
       if (!payload.ok) return locationFailure(upstreamError(payload, secrets));
+      if (payload.truncatedOrInvalidJson || payload.json === null) {
+        return locationFailure(
+          "RedX returned an invalid or oversized response.",
+        );
+      }
       return {
         ok: true,
         options: optionsFrom(payload.json, [
@@ -768,7 +840,10 @@ function codAmount(order: DispatchOrder): number {
 }
 
 function itemCount(order: DispatchOrder): number {
-  return Math.max(1, order.items.reduce((sum, item) => sum + item.quantity, 0));
+  return Math.max(
+    1,
+    order.items.reduce((sum, item) => sum + item.quantity, 0),
+  );
 }
 
 function itemDescription(order: DispatchOrder): string {
@@ -846,7 +921,8 @@ async function dispatchSteadfast(
       readString(consignment, [["status"]]) ??
       readString(payload.json, [["status"], ["data", "status"]]),
     deliveryFee:
-      readId(payload.json, [["delivery_fee"], ["data", "delivery_fee"]]) ?? null,
+      readId(payload.json, [["delivery_fee"], ["data", "delivery_fee"]]) ??
+      null,
     rawResponse,
   };
 }
@@ -895,9 +971,7 @@ async function dispatchPathao(
     secrets,
   );
   const rawResponse = redactJson(payload.json, secrets);
-  const encryptedAccessToken = newToken
-    ? encryptSecret(newToken)
-    : undefined;
+  const encryptedAccessToken = newToken ? encryptSecret(newToken) : undefined;
   if (!payload.ok) {
     return {
       ...dispatchFailure(upstreamError(payload, secrets), rawResponse),
@@ -911,7 +985,10 @@ async function dispatchPathao(
   ]);
   if (!consignmentId) {
     return {
-      ...dispatchFailure("Pathao did not return a consignment ID.", rawResponse),
+      ...dispatchFailure(
+        "Pathao did not return a consignment ID.",
+        rawResponse,
+      ),
       ...(encryptedAccessToken ? { encryptedAccessToken } : {}),
     };
   }
@@ -928,7 +1005,8 @@ async function dispatchPathao(
       readString(payload.json, [["data", "order_status"], ["order_status"]]) ??
       null,
     deliveryFee:
-      readId(payload.json, [["data", "delivery_fee"], ["delivery_fee"]]) ?? null,
+      readId(payload.json, [["data", "delivery_fee"], ["delivery_fee"]]) ??
+      null,
     rawResponse,
     ...(encryptedAccessToken ? { encryptedAccessToken } : {}),
   };
@@ -994,7 +1072,8 @@ async function dispatchRedx(
     courierStatus:
       readString(payload.json, [["status"], ["data", "status"]]) ?? null,
     deliveryFee:
-      readId(payload.json, [["delivery_fee"], ["data", "delivery_fee"]]) ?? null,
+      readId(payload.json, [["delivery_fee"], ["data", "delivery_fee"]]) ??
+      null,
     rawResponse,
   };
 }
@@ -1062,7 +1141,10 @@ async function dispatchCarrybee(
   let zoneId = params.zoneId;
   const areaId = params.areaId;
   if (!cityId && !zoneId) {
-    const resolved = await lookupCarrybeeAddress(account, order.customerAddress);
+    const resolved = await lookupCarrybeeAddress(
+      account,
+      order.customerAddress,
+    );
     cityId = resolved.cityId;
     zoneId = resolved.zoneId;
   }
@@ -1188,30 +1270,36 @@ export async function dispatchSteadfastBulk(
         failure(entry, "Steadfast credentials are unavailable."),
       );
     }
-    const baseUrl = assertOfficialCourierBaseUrl("steadfast", account.isSandbox);
+    const baseUrl = assertOfficialCourierBaseUrl(
+      "steadfast",
+      account.isSandbox,
+    );
     const invoices = entries.map((entry) =>
       entry.order.orderNumber.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100),
     );
 
-    const payload = await request(`${baseUrl}/create_order/bulk-order/extended`, {
-      method: "POST",
-      headers: {
-        "Api-Key": apiKey,
-        "Secret-Key": secretKey,
-        "Content-Type": "application/json",
+    const payload = await request(
+      `${baseUrl}/create_order/bulk-order/extended`,
+      {
+        method: "POST",
+        headers: {
+          "Api-Key": apiKey,
+          "Secret-Key": secretKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          data: entries.map((entry, index) => ({
+            invoice: invoices[index],
+            recipient_name: entry.order.customerName.slice(0, 100),
+            recipient_phone: entry.order.customerPhone,
+            recipient_address: entry.order.customerAddress.slice(0, 490),
+            cod_amount: codAmount(entry.order),
+            note: noteFor(entry.order, entry.params).slice(0, 480),
+            item_description: itemDescription(entry.order).slice(0, 255),
+          })),
+        }),
       },
-      body: JSON.stringify({
-        data: entries.map((entry, index) => ({
-          invoice: invoices[index],
-          recipient_name: entry.order.customerName.slice(0, 100),
-          recipient_phone: entry.order.customerPhone,
-          recipient_address: entry.order.customerAddress.slice(0, 490),
-          cod_amount: codAmount(entry.order),
-          note: noteFor(entry.order, entry.params).slice(0, 480),
-          item_description: itemDescription(entry.order).slice(0, 255),
-        })),
-      }),
-    });
+    );
     const rawResponse = redactJson(payload.json, secrets);
     if (!payload.ok) {
       return entries.map((entry) =>
@@ -1232,11 +1320,8 @@ export async function dispatchSteadfastBulk(
     }
 
     const rows =
-      firstArray(payload.json, [
-        ["data"],
-        ["data", "orders"],
-        ["orders"],
-      ]) ?? [];
+      firstArray(payload.json, [["data"], ["data", "orders"], ["orders"]]) ??
+      [];
 
     return entries.map((entry, index) => {
       const invoice = invoices[index] ?? entry.order.orderNumber;
@@ -1301,10 +1386,19 @@ export async function dispatchToCourier(
     if (!isSupportedSlug(account.slug)) {
       return dispatchFailure("Unsupported courier.");
     }
-    const baseUrl = assertOfficialCourierBaseUrl(account.slug, account.isSandbox);
+    const baseUrl = assertOfficialCourierBaseUrl(
+      account.slug,
+      account.isSandbox,
+    );
     switch (account.slug) {
       case "steadfast":
-        return await dispatchSteadfast(account, baseUrl, order, params, secrets);
+        return await dispatchSteadfast(
+          account,
+          baseUrl,
+          order,
+          params,
+          secrets,
+        );
       case "pathao":
         return await dispatchPathao(account, baseUrl, order, params, secrets);
       case "redx":

@@ -53,7 +53,8 @@ export type DispatchCourierModalProps = {
 /** True only for enabled accounts whose required credentials are saved. */
 export function isDispatchableAccount(account: CourierAccount): boolean {
   if (!account.enabled) return false
-  const has = (value: string | null) => typeof value === "string" && value.trim().length > 0
+  const has = (value: string | null) =>
+    typeof value === "string" && value.trim().length > 0
   switch (account.slug) {
     case "steadfast":
       return account.hasApiKey && account.hasSecretKey
@@ -103,7 +104,6 @@ export function DispatchCourierModal({
   const [zoneId, setZoneId] = useState<number | undefined>()
   const [areaId, setAreaId] = useState<number | undefined>()
   const [areaName, setAreaName] = useState("")
-  const [areaSearch, setAreaSearch] = useState("")
   const [itemWeight, setItemWeight] = useState("0.5")
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
@@ -123,7 +123,6 @@ export function DispatchCourierModal({
     setZoneId(undefined)
     setAreaId(undefined)
     setAreaName("")
-    setAreaSearch("")
     setItemWeight("0.5")
     setNote("")
     setBusy(false)
@@ -188,28 +187,22 @@ export function DispatchCourierModal({
     ],
     queryFn: ({ signal }) => {
       if (!slug) throw new Error("Select a courier first.")
-      return courierApi.getAreas(
-        slug,
-        { cityId, zoneId },
-        signal
-      )
+      return courierApi.getAreas(slug, { cityId, zoneId }, signal)
     },
-    enabled:
-      open &&
-      (slug === "redx" ||
-        (needsLocation && Boolean(zoneId))),
+    enabled: open && (slug === "redx" || (needsLocation && Boolean(zoneId))),
     staleTime: 60 * 1000,
   })
 
-  const filteredAreas = useMemo(() => {
-    const term = areaSearch.trim().toLowerCase()
-    if (!term) return areasQuery.data ?? []
-    return (areasQuery.data ?? []).filter(
-      (option) =>
-        option.name.toLowerCase().includes(term) ||
-        (option.districtName ?? "").toLowerCase().includes(term)
-    )
-  }, [areasQuery.data, areaSearch])
+  const redxAreaOptions = useMemo(
+    () =>
+      (areasQuery.data ?? []).map((option) => ({
+        value: String(option.id),
+        label: option.districtName
+          ? `${option.districtName} — ${option.name}`
+          : option.name,
+      })),
+    [areasQuery.data]
+  )
 
   function handleSlugChange(next: string) {
     setSlug(next ? (next as CourierSlug) : null)
@@ -217,7 +210,6 @@ export function DispatchCourierModal({
     setZoneId(undefined)
     setAreaId(undefined)
     setAreaName("")
-    setAreaSearch("")
     setError(null)
     setLocationError(null)
     setBulkFailures([])
@@ -362,24 +354,26 @@ export function DispatchCourierModal({
             </Link>
           ) : null}
 
-          {!isBulk && primaryTarget && (
-            primaryTarget.customerName ||
-            primaryTarget.customerPhone ||
-            primaryTarget.customerAddress ||
-            primaryTarget.deliveryArea
-          ) ? (
+          {!isBulk &&
+          primaryTarget &&
+          // primaryTarget.customerName ||
+          // primaryTarget.customerPhone ||
+          (primaryTarget.customerAddress || primaryTarget.deliveryArea) ? (
             <section className="rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2.5">
               <div className="flex items-center gap-2 text-(--text-primary)">
-                <MapPin className="size-3.5 text-(--text-muted)" aria-hidden="true" />
+                <MapPin
+                  className="size-3.5 text-(--text-muted)"
+                  aria-hidden="true"
+                />
                 <h3 className="text-xs font-semibold">Delivery Address</h3>
               </div>
-              {(primaryTarget.customerName || primaryTarget.customerPhone) && (
+              {/* {(primaryTarget.customerName || primaryTarget.customerPhone) && (
                 <p className="mt-1.5 text-xs font-medium text-(--text-primary)">
                   {[primaryTarget.customerName, primaryTarget.customerPhone]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-              )}
+              )} */}
               {primaryTarget.customerAddress ? (
                 <p className="mt-1 text-xs leading-relaxed text-(--text-muted)">
                   {primaryTarget.customerAddress}
@@ -444,9 +438,12 @@ export function DispatchCourierModal({
             />
           ) : null}
 
-          {isBulk && !dispatchBlocked && (slug === "pathao" || slug === "carrybee") ? (
+          {isBulk &&
+          !dispatchBlocked &&
+          (slug === "pathao" || slug === "carrybee") ? (
             <p className="rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-muted)">
-              Locations will be auto-resolved from each order's delivery address.
+              Locations will be auto-resolved from each order's delivery
+              address.
               {slug === "carrybee"
                 ? " Unmatched addresses are reported individually — dispatch those singly with a manual location."
                 : ""}
@@ -490,7 +487,11 @@ export function DispatchCourierModal({
                   id="dispatch-zone"
                   value={zoneId ?? ""}
                   onChange={(event) => {
-                    setZoneId(event.target.value ? Number(event.target.value) : undefined)
+                    setZoneId(
+                      event.target.value
+                        ? Number(event.target.value)
+                        : undefined
+                    )
                     setAreaId(undefined)
                     setAreaName("")
                     setLocationError(null)
@@ -523,7 +524,9 @@ export function DispatchCourierModal({
                   disabled={busy || !zoneId || areasQuery.isPending}
                   className={inputClass}
                 >
-                  <option value="">{slug === "pathao" ? "No area" : "Select area"}</option>
+                  <option value="">
+                    {slug === "pathao" ? "No area" : "Select area"}
+                  </option>
                   {(areasQuery.data ?? []).map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.name}
@@ -566,45 +569,94 @@ export function DispatchCourierModal({
             />
           ) : null}
 
+          {(citiesQuery.isError ||
+            zonesQuery.isError ||
+            (needsLocation && areasQuery.isError)) &&
+          !isBulk ? (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-text) bg-(--status-cancelled-bg) px-3 py-2 text-xs text-(--status-cancelled-text)"
+            >
+              <span>
+                {getErrorMessage(
+                  citiesQuery.error ?? zonesQuery.error ?? areasQuery.error,
+                  "Could not load courier locations."
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (citiesQuery.isError) void citiesQuery.refetch()
+                  if (zonesQuery.isError) void zonesQuery.refetch()
+                  if (areasQuery.isError) void areasQuery.refetch()
+                }}
+                className="shrink-0 font-medium underline"
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
+
           {slug === "redx" && !isBulk ? (
             <div>
               <label htmlFor="dispatch-redx-area" className={labelClass}>
                 Delivery area
               </label>
-              <input
+              <AdminSearchSelect
                 id="dispatch-redx-area"
-                type="search"
-                value={areaSearch}
-                onChange={(event) => setAreaSearch(event.target.value)}
-                placeholder="Search area by name or district"
-                disabled={busy || areasQuery.isPending}
-                className={inputClass}
-              />
-              <select
-                aria-label="Delivery area"
-                value={areaId ?? ""}
-                onChange={(event) => {
+                value={areaId ? String(areaId) : ""}
+                options={redxAreaOptions}
+                onValueChange={(nextValue) => {
                   const selected = (areasQuery.data ?? []).find(
-                    (option) => option.id === Number(event.target.value)
+                    (option) => option.id === Number(nextValue)
                   )
                   setAreaId(selected?.id)
                   setAreaName(selected?.name ?? "")
                 }}
-                disabled={busy || areasQuery.isPending}
-                className={`${inputClass} mt-2`}
-              >
-                <option value="">Select delivery area</option>
-                {filteredAreas.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.districtName ? `${option.districtName} — ` : ""}
-                    {option.name}
-                  </option>
-                ))}
-              </select>
+                placeholder={
+                  areasQuery.isPending
+                    ? "Loading delivery areas…"
+                    : "Select delivery area"
+                }
+                searchPlaceholder="Search area by name or district"
+                emptyMessage="No matching delivery area."
+                maxVisibleOptions={100}
+                disabled={
+                  busy ||
+                  areasQuery.isPending ||
+                  (areasQuery.data ?? []).length === 0
+                }
+              />
               {areasQuery.isPending ? (
                 <LoadingState className="pt-2 text-xs text-(--text-muted)">
                   Loading areas…
                 </LoadingState>
+              ) : null}
+              {areasQuery.isError ? (
+                <div
+                  role="alert"
+                  className="mt-2 flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-text) bg-(--status-cancelled-bg) px-3 py-2 text-xs text-(--status-cancelled-text)"
+                >
+                  <span>
+                    {getErrorMessage(
+                      areasQuery.error,
+                      "Could not load RedX delivery areas."
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void areasQuery.refetch()}
+                    className="shrink-0 font-medium underline"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : !areasQuery.isPending &&
+                (areasQuery.data ?? []).length === 0 ? (
+                <p className="mt-1.5 text-xs text-(--text-muted)">
+                  No delivery areas returned by RedX. Check your RedX token in
+                  settings.
+                </p>
               ) : null}
             </div>
           ) : null}
@@ -696,7 +748,9 @@ export function DispatchCourierModal({
           <button
             type="button"
             onClick={handleSendClick}
-            disabled={busy || !slug || dispatchBlocked || dispatchable.length === 0}
+            disabled={
+              busy || !slug || dispatchBlocked || dispatchable.length === 0
+            }
             className="admin-template-button admin-template-button--primary disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Sending…" : "Send to Courier"}
