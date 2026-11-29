@@ -21,24 +21,26 @@ function slugify(name: string): string {
 
 async function generateProductSlug(
   name: string,
+  shopId: number,
 ): Promise<{ slug: string; conflict: boolean }> {
   const base = slugify(name);
   if (!base) {
     for (let i = 0; i < 5; i++) {
       const slug = `product-${Math.random().toString(36).substring(2, 8)}`;
       const exists = await prisma.product.findUnique({
-        where: { slug },
+        where: { shopId_slug: { shopId, slug } },
         select: { id: true },
       });
       if (!exists) return { slug, conflict: false };
     }
     throw new Error("Could not generate unique slug after 5 attempts");
   }
+  const slug = base;
   const exists = await prisma.product.findUnique({
-    where: { slug: base },
+    where: { shopId_slug: { shopId, slug } },
     select: { id: true },
   });
-  return { slug: base, conflict: Boolean(exists) };
+  return { slug, conflict: Boolean(exists) };
 }
 
 function buildProductData(
@@ -212,7 +214,10 @@ export async function superCreateProduct(req: Request, res: Response) {
       });
     }
 
-    const { slug, conflict } = await generateProductSlug(parsed.data.name);
+    const { slug, conflict } = await generateProductSlug(
+      parsed.data.name,
+      parsed.data.shopId,
+    );
     if (conflict) {
       return res.status(409).json({
         success: false,
@@ -247,6 +252,18 @@ export async function superCreateProduct(req: Request, res: Response) {
 
     return res.status(201).json({ success: true, data: product });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "A product with a similar name already exists.",
+        errors: {
+          name: "This name creates a URL that is already taken. Pick a different name.",
+        },
+      });
+    }
     const handled = sendPrismaError(error, res);
     if (handled) return handled;
     console.error("Error creating product:", error);

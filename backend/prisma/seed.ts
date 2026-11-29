@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../generated/prisma/client";
+import { Prisma } from "../generated/prisma/client";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "../src/constants/order.js";
 import * as fs from "fs";
 import * as path from "path";
@@ -36,8 +37,8 @@ interface ProductSeed {
   isActive?: boolean;
   stock_quantity?: number;
   images?: string[];
-  // Kept loosely typed because it is stored as-is in a Prisma JSON column.
-  order_form?: any;
+  // Stored as-is in a Prisma JSON column.
+  order_form?: Prisma.InputJsonValue;
 }
 
 interface OrderItemSeed {
@@ -93,7 +94,29 @@ function requireInteger(value: unknown, field: string, min = 0): number {
   return value as number;
 }
 
-async function seedProducts() {
+interface ShopRef {
+  id: number;
+}
+
+async function resolveDefaultShop(): Promise<ShopRef> {
+  const namedShop = await prisma.shop.findFirst({
+    where: {
+      OR: [{ slug: "power-zenox" }, { name: "Power Zenox" }],
+    },
+    select: { id: true },
+  });
+  if (namedShop) return namedShop;
+
+  const firstShop = await prisma.shop.findFirst({ select: { id: true } });
+  if (!firstShop) {
+    throw new Error(
+      "No shop found. Seed a shop before seeding products and orders.",
+    );
+  }
+  return firstShop;
+}
+
+async function seedProducts(shop: ShopRef) {
   const products = readJsonFile<ProductSeed[]>("../src/data/products.json");
 
   if (!Array.isArray(products)) {
@@ -110,9 +133,10 @@ async function seedProducts() {
     }
 
     await prisma.product.upsert({
-      where: { slug },
+      where: { shopId_slug: { shopId: shop.id, slug } },
       update: {},
       create: {
+        shopId: shop.id,
         slug,
         name: p.name,
         brandName: p.brand_name || p.brandName || "Power Zenox",
@@ -125,7 +149,7 @@ async function seedProducts() {
         isActive: p.isActive ?? p.is_active ?? true,
         stockQuantity: p.stock_quantity || 100,
         images: p.images || [],
-        orderFormConfig: p.order_form || null,
+        orderFormConfig: p.order_form ?? Prisma.DbNull,
       },
     });
 
@@ -133,7 +157,7 @@ async function seedProducts() {
   }
 }
 
-async function seedOrders() {
+async function seedOrders(shop: ShopRef) {
   const orders = readJsonFile<OrderSeed[]>("../src/data/orders.json");
 
   if (!Array.isArray(orders)) {
@@ -146,6 +170,7 @@ async function seedOrders() {
   }
 
   const products = await prisma.product.findMany({
+    where: { shopId: shop.id },
     select: { id: true, slug: true, name: true },
   });
   const productBySlug = new Map(products.map((product) => [product.slug, product]));
@@ -267,6 +292,7 @@ async function seedOrders() {
     }
 
     const orderData = {
+      shopId: shop.id,
       customerName,
       customerPhone,
       customerAddress,
@@ -306,8 +332,9 @@ async function seedOrders() {
 }
 
 async function main() {
-  await seedProducts();
-  await seedOrders();
+  const shop = await resolveDefaultShop();
+  await seedProducts(shop);
+  await seedOrders(shop);
 
   console.log("Seeding completed successfully!");
 }

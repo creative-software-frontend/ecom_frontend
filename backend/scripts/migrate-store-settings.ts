@@ -1,5 +1,4 @@
 import "dotenv/config";
-// @ts-ignore Node.js types may not be configured in this project.
 import { readFile } from "node:fs/promises";
 import { prisma } from "../src/lib/prisma.js";
 
@@ -33,8 +32,25 @@ async function loadLegacy(): Promise<LegacyStoreSettings> {
   }
 }
 
+async function resolveDefaultShop() {
+  // Prefer the legacy shop, then fall back to the first shop available.
+  const named = await prisma.shop.findFirst({
+    where: {
+      OR: [{ slug: "power-zenox" }, { name: "Power Zenox" }],
+    },
+    orderBy: { id: "asc" },
+  });
+  if (named) return named;
+  return prisma.shop.findFirst({ orderBy: { id: "asc" } });
+}
+
 async function main() {
   const legacy = await loadLegacy();
+
+  const shop = await resolveDefaultShop();
+  if (!shop) {
+    throw new Error("No shop found. Create a shop before seeding settings.");
+  }
 
   const name = legacy.name ?? "Power Zenox";
   const tagline =
@@ -42,12 +58,12 @@ async function main() {
   const phone = legacy.contact?.phone ?? "01712345678";
   const whatsapp = legacy.contact?.whatsapp ?? phone;
 
-  // Upsert id=1 — repeat runs are safe (idempotent).
+  // Upsert per shop — repeat runs are safe (idempotent).
   const row = await prisma.storeSettings.upsert({
-    where: { id: 1 },
+    where: { shopId: shop.id },
     update: {},
     create: {
-      id: 1,
+      shopId: shop.id,
       name,
       tagline,
       description: "",
@@ -67,22 +83,23 @@ async function main() {
   });
 
   console.log("✅ StoreSettings seeded:", {
+    shopId: shop.id,
     id: row.id,
     name: row.name,
     phone: row.phone,
   });
 
-  // Seed empty singletons for the other settings models (all defaults).
+  // Seed empty settings for the default shop; marketing stays a platform singleton.
   await Promise.all([
     prisma.storefrontSettings.upsert({
-      where: { id: 1 },
+      where: { shopId: shop.id },
       update: {},
-      create: { id: 1 },
+      create: { shopId: shop.id },
     }),
     prisma.orderSettings.upsert({
-      where: { id: 1 },
+      where: { shopId: shop.id },
       update: {},
-      create: { id: 1 },
+      create: { shopId: shop.id },
     }),
     prisma.marketingSettings.upsert({
       where: { id: 1 },
@@ -90,7 +107,9 @@ async function main() {
       create: { id: 1 },
     }),
   ]);
-  console.log("✅ Empty singletons seeded (storefront, order, marketing)");
+  console.log(
+    `✅ Empty settings seeded for shop ${shop.id} (storefront, order) and platform marketing singleton`,
+  );
 }
 
 main()

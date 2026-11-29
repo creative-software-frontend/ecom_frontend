@@ -12,7 +12,7 @@ datasource db {
 
 model Product {
   id              Int     @id @default(autoincrement())
-  slug            String  @unique
+  slug            String
   name            String
   brandName       String  @map("brand_name")
   category        String  @default("Herbal Supplement")
@@ -61,6 +61,8 @@ model Product {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@unique([shopId, slug])
+  @@index([slug])
   @@index([shopId, isActive])
   @@index([shopId, isBlocked])
   @@index([salesCount])
@@ -254,13 +256,15 @@ model MobileVerification {
 }
 
 // ==================================================================
-// Settings — four singleton rows (one per section)
-// Pattern: id is always 1. Upsert on `where: { id: 1 }`.
-// Not enforced by DB constraint, but code always uses id=1.
+// Settings — one row per shop for store/storefront/orders.
+// Pattern: upsert on `where: { shopId }` with shopId from req.user.
+// MarketingSettings remains a platform singleton (id=1) for now.
 // ==================================================================
 
 model StoreSettings {
-  id          Int     @id @default(1)
+  id          Int     @id @default(autoincrement())
+  shopId      Int     @unique @map("shop_id")
+  shop        Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
   name        String
   tagline     String
   description String  @db.Text
@@ -285,7 +289,9 @@ model StoreSettings {
 }
 
 model StorefrontSettings {
-  id                  Int      @id @default(1)
+  id                  Int      @id @default(autoincrement())
+  shopId              Int      @unique @map("shop_id")
+  shop                Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   announcementEnabled Boolean  @default(false) @map("announcement_enabled")
   announcementText    String?  @map("announcement_text") @db.Text
   orderNote           String?  @map("order_note") @db.Text
@@ -297,7 +303,9 @@ model StorefrontSettings {
 }
 
 model OrderSettings {
-  id                    Int     @id @default(1)
+  id                    Int     @id @default(autoincrement())
+  shopId                Int     @unique @map("shop_id")
+  shop                  Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
   duplicateBlockEnabled Boolean @default(true) @map("duplicate_block_enabled")
   duplicateBlockMinutes Int     @default(15) @map("duplicate_block_minutes")
   locationFieldsEnabled Boolean @default(true) @map("location_fields_enabled")
@@ -342,6 +350,8 @@ model MarketingSettings {
 
 model Banner {
   id        Int      @id @default(autoincrement())
+  shopId    Int      @map("shop_id")
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   imageUrl  String   @map("image_url") @db.Text
   altText   String?  @map("alt_text")
   linkUrl   String?  @map("link_url") @db.Text
@@ -350,7 +360,7 @@ model Banner {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@index([isActive, position])
+  @@index([shopId, isActive, position])
   @@map("banners")
 }
 
@@ -537,10 +547,14 @@ model Shop {
   orders          Order[]
   coupons         Coupon[]
   pages           Page[]
-  supportTickets  SupportTicket[]
-  courierSettings CourierSettings?
-  courierAccounts CourierAccount[]
-  courierShipments CourierShipment[]
+  supportTickets       SupportTicket[]
+  courierSettings      CourierSettings?
+  courierAccounts      CourierAccount[]
+  courierShipments     CourierShipment[]
+  storeSettings        StoreSettings?
+  storefrontSettings   StorefrontSettings?
+  orderSettings        OrderSettings?
+  banners              Banner[]
 
   @@map("shops")
 }

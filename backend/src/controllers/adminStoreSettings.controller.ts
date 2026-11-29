@@ -1,7 +1,26 @@
 import type { Request, Response } from "express";
-import { sendValidationError } from "../lib/validation.js";
+import { logAudit, type AuditAction } from "../lib/auditLog.js";
 import { prisma } from "../lib/prisma.js";
+import { sendValidationError } from "../lib/validation.js";
 import { storeSettingsV2Schema } from "../schemas/storeSettings.v2.js";
+
+// The shared AuditAction union has not been extended with settings actions yet.
+// These controllers must stay within their own files, so the literals are
+// asserted here rather than changing the shared type.
+const STORE_UPDATE_ACTION = "settings.store_update" as AuditAction;
+
+function getShopIdOrForbid(req: Request, res: Response): number | null {
+  const shopId = req.user?.shopId;
+  if (!shopId) {
+    res.status(403).json({
+      success: false,
+      message:
+        "Shop-scoped endpoint. Super admins cannot manage shop store settings here.",
+    });
+    return null;
+  }
+  return shopId;
+}
 
 // Transform DB row -> API shape (nested contact/social).
 function toApiShape(
@@ -31,13 +50,45 @@ function toApiShape(
   };
 }
 
-export async function getStoreSettings(_req: Request, res: Response) {
+export async function getStoreSettings(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
   try {
-    const row = await prisma.storeSettings.findUnique({ where: { id: 1 } });
+    let row = await prisma.storeSettings.findUnique({ where: { shopId } });
     if (!row) {
-      return res.status(404).json({
-        success: false,
-        message: "Store settings not initialized. Run the migration script.",
+      // First read for this shop: seed from the shop row instead of 404.
+      const shop = await prisma.shop.findUnique({
+        where: { id: shopId },
+        select: { name: true, mobile: true, address: true },
+      });
+      if (!shop) {
+        return res.status(404).json({
+          success: false,
+          message: "Shop not found",
+        });
+      }
+      row = await prisma.storeSettings.upsert({
+        where: { shopId },
+        update: {},
+        create: {
+          shopId,
+          name: shop.name,
+          tagline: "",
+          description: "",
+          logo: null,
+          phone: shop.mobile ?? "",
+          phone2: null,
+          whatsapp: shop.mobile ?? "",
+          whatsapp2: null,
+          email: "",
+          address: shop.address ?? "",
+          googleMapsUrl: null,
+          facebook: null,
+          instagram: null,
+          youtube: null,
+          tiktok: null,
+        },
       });
     }
     return res.json({ success: true, data: toApiShape(row) });
@@ -50,51 +101,48 @@ export async function getStoreSettings(_req: Request, res: Response) {
 }
 
 export async function updateStoreSettings(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
   const parsed = storeSettingsV2Schema.safeParse(req.body);
   if (!parsed.success) {
     return sendValidationError(res, parsed.error, { emptyPathKey: "" });
   }
 
   const d = parsed.data;
+  const values = {
+    name: d.name,
+    tagline: d.tagline,
+    description: d.description,
+    logo: d.logo ?? null,
+    phone: d.contact.phone,
+    phone2: d.contact.phone_2 || null,
+    whatsapp: d.contact.whatsapp,
+    whatsapp2: d.contact.whatsapp_2 || null,
+    email: d.contact.email,
+    address: d.contact.address,
+    googleMapsUrl: d.contact.google_maps_url || null,
+    facebook: d.social.facebook || null,
+    instagram: d.social.instagram || null,
+    youtube: d.social.youtube || null,
+    tiktok: d.social.tiktok || null,
+  };
+
   try {
     const row = await prisma.storeSettings.upsert({
-      where: { id: 1 },
-      update: {
-        name: d.name,
-        tagline: d.tagline,
-        description: d.description,
-        logo: d.logo ?? null,
-        phone: d.contact.phone,
-        phone2: d.contact.phone_2 || null,
-        whatsapp: d.contact.whatsapp,
-        whatsapp2: d.contact.whatsapp_2 || null,
-        email: d.contact.email,
-        address: d.contact.address,
-        googleMapsUrl: d.contact.google_maps_url || null,
-        facebook: d.social.facebook || null,
-        instagram: d.social.instagram || null,
-        youtube: d.social.youtube || null,
-        tiktok: d.social.tiktok || null,
-      },
-      create: {
-        id: 1,
-        name: d.name,
-        tagline: d.tagline,
-        description: d.description,
-        logo: d.logo ?? null,
-        phone: d.contact.phone,
-        phone2: d.contact.phone_2 || null,
-        whatsapp: d.contact.whatsapp,
-        whatsapp2: d.contact.whatsapp_2 || null,
-        email: d.contact.email,
-        address: d.contact.address,
-        googleMapsUrl: d.contact.google_maps_url || null,
-        facebook: d.social.facebook || null,
-        instagram: d.social.instagram || null,
-        youtube: d.social.youtube || null,
-        tiktok: d.social.tiktok || null,
-      },
+      where: { shopId },
+      update: values,
+      create: { shopId, ...values },
     });
+
+    void logAudit({
+      req,
+      action: STORE_UPDATE_ACTION,
+      entityType: "store_settings",
+      entityId: row.id,
+      targetShopId: shopId,
+    });
+
     return res.json({ success: true, data: toApiShape(row) });
   } catch (error) {
     console.error("Error updating store settings:", error);

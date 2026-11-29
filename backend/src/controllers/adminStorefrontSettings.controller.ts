@@ -1,8 +1,27 @@
 import type { Request, Response } from "express";
-import { sendValidationError } from "../lib/validation.js";
+import { logAudit, type AuditAction } from "../lib/auditLog.js";
 import { parseId } from "../lib/parseId.js";
 import { prisma } from "../lib/prisma.js";
+import { sendValidationError } from "../lib/validation.js";
 import { storefrontSaveSchema } from "../schemas/storefrontSettings.schema.js";
+
+// The shared AuditAction union has not been extended with settings actions yet.
+// These controllers must stay within their own files, so the literals are
+// asserted here rather than changing the shared type.
+const STOREFRONT_UPDATE_ACTION = "settings.storefront_update" as AuditAction;
+
+function getShopIdOrForbid(req: Request, res: Response): number | null {
+  const shopId = req.user?.shopId;
+  if (!shopId) {
+    res.status(403).json({
+      success: false,
+      message:
+        "Shop-scoped endpoint. Super admins cannot manage shop storefront settings here.",
+    });
+    return null;
+  }
+  return shopId;
+}
 
 /* ================================================================
    DB row -> API shape
@@ -39,22 +58,22 @@ function toApiShape(settings: StorefrontRow, banners: BannerRow[]) {
 }
 
 /* ================================================================
-   GET /api/admin/settings/storefront
+   GET /api/shop/settings/storefront
    ================================================================ */
 
-export async function getStorefrontSettings(_req: Request, res: Response) {
+export async function getStorefrontSettings(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
   try {
     const [settings, banners] = await Promise.all([
-      prisma.storefrontSettings.findUnique({ where: { id: 1 } }),
-      prisma.banner.findMany({ orderBy: { position: "asc" } }),
+      prisma.storefrontSettings.upsert({
+        where: { shopId },
+        update: {},
+        create: { shopId },
+      }),
+      prisma.banner.findMany({ where: { shopId }, orderBy: { position: "asc" } }),
     ]);
-    if (!settings) {
-      return res.status(404).json({
-        success: false,
-        message:
-          "Storefront settings not initialized. Run the migration script.",
-      });
-    }
     return res.json({ success: true, data: toApiShape(settings, banners) });
   } catch (error) {
     console.error("Error fetching storefront settings:", error);
@@ -65,15 +84,18 @@ export async function getStorefrontSettings(_req: Request, res: Response) {
 }
 
 /* ================================================================
-   PUT /api/admin/settings/storefront
+   PUT /api/shop/settings/storefront
 
-   Single transactional save:
-     1. Upsert announcement + brand colors (singleton row id=1)
-     2. Reconcile banners — new / updated / deleted, positions by array index
-     3. Return the freshest full state so the client gets the saved IDs back
+   Single transactional save, scoped to req.user.shopId:
+     1. Upsert the shop's announcement + brand colors
+     2. Reconcile that shop's banners — new / updated / deleted
+     3. Return fresh state from the same transaction
    ================================================================ */
 
 export async function updateStorefrontSettings(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
   const parsed = storefrontSaveSchema.safeParse(req.body);
   if (!parsed.success) {
     return sendValidationError(res, parsed.error);
@@ -83,46 +105,44 @@ export async function updateStorefrontSettings(req: Request, res: Response) {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // 1. Upsert singleton
+      // 1. Upsert this shop's settings row
+      const values = {
+        announcementEnabled: announcement.enabled,
+        announcementText: announcement.marquee_text || null,
+        orderNote: announcement.order_note || null,
+        primaryColor: brand_colors.primary,
+        backgroundColor: brand_colors.background,
+      };
       await tx.storefrontSettings.upsert({
-        where: { id: 1 },
-        update: {
-          announcementEnabled: announcement.enabled,
-          announcementText: announcement.marquee_text || null,
-          orderNote: announcement.order_note || null,
-          primaryColor: brand_colors.primary,
-          backgroundColor: brand_colors.background,
-        },
-        create: {
-          id: 1,
-          announcementEnabled: announcement.enabled,
-          announcementText: announcement.marquee_text || null,
-          orderNote: announcement.order_note || null,
-          primaryColor: brand_colors.primary,
-          backgroundColor: brand_colors.background,
-        },
+        where: { shopId },
+        update: values,
+        create: { shopId, ...values },
       });
 
-      // 2. Diff banners — one read for all current IDs
-      const currentRows = await tx.banner.findMany({ select: { id: true } });
+      // 2. Diff banners — one shop-scoped read for all current IDs
+      const currentRows = await tx.banner.findMany({
+        where: { shopId },
+        select: { id: true },
+      });
       const currentIds = new Set(currentRows.map((r) => r.id));
       const incomingIds = banners
         .map((b) => b.id)
         .map(parseId)
         .filter((id): id is number => id !== null && currentIds.has(id));
 
-      // Delete banners no longer in the payload (or all, if payload is empty)
+      // Delete removed banners strictly scoped to this shop
       if (incomingIds.length === 0) {
-        await tx.banner.deleteMany();
+        await tx.banner.deleteMany({ where: { shopId } });
       } else {
         await tx.banner.deleteMany({
-          where: { id: { notIn: incomingIds } },
+          where: { shopId, id: { notIn: incomingIds } },
         });
       }
 
       // Upsert each banner; position follows array index
       for (const [i, b] of banners.entries()) {
         const candidateId = parseId(b.id);
+        // Only IDs verified against this shop's rows may be updated.
         const existingId =
           candidateId !== null && currentIds.has(candidateId)
             ? candidateId
@@ -134,23 +154,32 @@ export async function updateStorefrontSettings(req: Request, res: Response) {
           isActive: b.is_active,
           position: i,
         };
-        if (existingId) {
+        if (existingId !== undefined) {
           await tx.banner.update({ where: { id: existingId }, data });
         } else {
-          await tx.banner.create({ data });
+          await tx.banner.create({ data: { ...data, shopId } });
         }
       }
 
-      // 3. Read fresh state inside the same transaction
+      // 3. Read fresh shop-scoped state inside the same transaction
       const [freshSettings, freshBanners] = await Promise.all([
-        tx.storefrontSettings.findUnique({ where: { id: 1 } }),
-        tx.banner.findMany({ orderBy: { position: "asc" } }),
+        tx.storefrontSettings.findUnique({ where: { shopId } }),
+        tx.banner.findMany({ where: { shopId }, orderBy: { position: "asc" } }),
       ]);
 
       if (!freshSettings) {
         throw new Error("Storefront settings missing after upsert");
       }
       return { settings: freshSettings, banners: freshBanners };
+    });
+
+    void logAudit({
+      req,
+      action: STOREFRONT_UPDATE_ACTION,
+      entityType: "storefront_settings",
+      entityId: result.settings.id,
+      targetShopId: shopId,
+      metadata: { bannerCount: result.banners.length },
     });
 
     return res.json({
