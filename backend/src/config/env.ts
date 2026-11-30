@@ -13,3 +13,14 @@ export const CORS_ORIGINS = (process.env.CORS_ORIGIN ?? "")
   .split(",")
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0);
+
+function parseTrustProxy(raw: string): boolean | number {
+  if (raw === "" || raw === "false" || raw === "0") return false;
+  if (raw === "true") return true;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return false;
+}
+
+export const TRUST_PROXY: boolean | number = parseTrustProxy(
+  process.env.TRUST_PROXY?.trim().toLowerCase() ?? "",
+);

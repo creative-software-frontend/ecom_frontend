@@ -29,7 +29,10 @@ import {
 import { RichTextToolbar } from "../settings/RichTextToolbar"
 import { InlineNotice } from "../common/InlineNotice"
 import { uploadImage } from "../../api/uploadApi"
-import { IMAGE_ACCEPT_ATTRIBUTE, validateImageFile } from "../../lib/imageUpload"
+import {
+  IMAGE_ACCEPT_ATTRIBUTE,
+  validateImageFile,
+} from "../../lib/imageUpload"
 import type { ShopOption } from "@/admin/types/superAdminProduct"
 import { ShopSelectorCard } from "../super-admin/ShopSelectorCard"
 import {
@@ -205,14 +208,14 @@ export function ProductForm({
           name,
           slug,
         }))
-      : superCatalogQuery.data?.brands ?? []
+      : (superCatalogQuery.data?.brands ?? [])
 
   const rawCategoryOptions: CategoryOption[] =
     variant === "shop"
       ? (shopCategoriesQuery.data?.items ?? []).map(
           ({ id, name, slug, parentId }) => ({ id, name, slug, parentId })
         )
-      : superCatalogQuery.data?.categories ?? []
+      : (superCatalogQuery.data?.categories ?? [])
 
   const initialBrandName = initialValues?.brand?.trim()
   const initialCategoryName = initialValues?.category?.trim()
@@ -228,7 +231,9 @@ export function ProductForm({
   )
   const subcategoryOptions = withLegacyCategory(
     selectedParent
-      ? rawCategoryOptions.filter((option) => option.parentId === selectedParent.id)
+      ? rawCategoryOptions.filter(
+          (option) => option.parentId === selectedParent.id
+        )
       : [],
     !categoryValue || categoryValue === initialCategoryName
       ? initialSubcategoryName
@@ -269,7 +274,13 @@ export function ProductForm({
     if (subcategoryValue && !allowed.has(subcategoryValue)) {
       setValue("subcategory", "", { shouldDirty: true, shouldValidate: true })
     }
-  }, [catalogReady, categoryValue, subcategoryOptions, subcategoryValue, setValue])
+  }, [
+    catalogReady,
+    categoryValue,
+    subcategoryOptions,
+    subcategoryValue,
+    setValue,
+  ])
 
   // Calculations
   const profit = sellingPrice - buyingPrice
@@ -325,7 +336,9 @@ export function ProductForm({
         uploaded.push(result.url)
       } catch (error: unknown) {
         setImageUploadError(
-          error instanceof Error ? error.message : "Upload failed. Please try again."
+          error instanceof Error
+            ? error.message
+            : "Upload failed. Please try again."
         )
       }
     }
@@ -770,7 +783,7 @@ export function ProductForm({
                   Search Engine Preview
                 </span>
                 <p className="mt-1 cursor-pointer text-xs text-blue-600 hover:underline">
-                  {metaTitle || "Product Title | Power Zenox"}
+                  {metaTitle || "Product Title"}
                 </p>
                 <p className="text-[11px] text-green-700">
                   https://powerzenox.com/products/...
@@ -882,7 +895,9 @@ export function ProductForm({
                 accept={IMAGE_ACCEPT_ATTRIBUTE}
                 multiple
                 className="sr-only"
-                disabled={imageUploading || imageValues.length >= MAX_PRODUCT_IMAGES}
+                disabled={
+                  imageUploading || imageValues.length >= MAX_PRODUCT_IMAGES
+                }
                 onChange={(event) => void handleImageUpload(event.target.files)}
                 aria-label="Upload product images"
               />
@@ -909,7 +924,9 @@ export function ProductForm({
                         onClick={() =>
                           setValue(
                             "images",
-                            imageValues.filter((_, imageIndex) => imageIndex !== index),
+                            imageValues.filter(
+                              (_, imageIndex) => imageIndex !== index
+                            ),
                             { shouldDirty: true, shouldValidate: true }
                           )
                         }
@@ -923,7 +940,9 @@ export function ProductForm({
               )}
               <button
                 type="button"
-                disabled={imageUploading || imageValues.length >= MAX_PRODUCT_IMAGES}
+                disabled={
+                  imageUploading || imageValues.length >= MAX_PRODUCT_IMAGES
+                }
                 onClick={() => imageInputRef.current?.click()}
                 className="mt-3 flex h-24 w-full flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-(--border-light) transition-colors hover:border-(--primary) hover:bg-(--bg-app) disabled:opacity-50"
               >

@@ -1,9 +1,11 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import path from "node:path";
 
-import { CORS_ORIGINS } from "./config/env.js";
+import { CORS_ORIGINS, IS_PRODUCTION, TRUST_PROXY } from "./config/env.js";
+import { csrfOriginGuard } from "./middleware/csrfOrigin.js";
 import productRoutes from "./routes/product.routes.js";
 import publicStorefrontRoutes from "./routes/publicStorefront.routes.js";
 import orderRoutes from "./routes/order.routes.js";
@@ -27,9 +29,37 @@ import adminSupportRoutes from "./routes/adminSupport.routes.js";
 
 export const app = express();
 
+if (TRUST_PROXY !== false) {
+  app.set("trust proxy", TRUST_PROXY);
+}
+
+app.disable("x-powered-by");
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    hsts: IS_PRODUCTION,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:", "blob:", "https:"],
+        fontSrc: ["'self'", "data:", "https:"],
+        connectSrc: ["'self'", ...CORS_ORIGINS],
+        frameSrc: ["'self'", "https://www.google.com", "https://maps.google.com"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'self'"],
+        ...(IS_PRODUCTION ? {} : { upgradeInsecureRequests: null }),
+      },
+    },
+  }),
+);
+
 app.use(cors({ origin: CORS_ORIGINS, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
+app.use("/api", csrfOriginGuard);
 
 // Public API routes
 app.use("/api/products", productRoutes);
