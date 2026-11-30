@@ -1,163 +1,246 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
-import { parseId } from "../lib/parseId.js";
+import {
+  calculateDeliveryCharge,
+  CheckoutError,
+  evaluateCoupon,
+  generatePublicOrderNumber,
+  resolveCheckoutCart,
+  type CheckoutCoupon,
+} from "../lib/publicCheckout.js";
+import {
+  formatOrderValidationErrors,
+  publicOrderSchema,
+  validatePublicCouponSchema,
+} from "../schemas/order.schema.js";
 
-interface OrderItemInput {
-  productId: number | string;
-  quantity: number;
-  unitPrice: number;
+function sendCheckoutFailure(
+  error: unknown,
+  res: Response,
+  fallbackMessage: string,
+) {
+  if (error instanceof CheckoutError) {
+    return res.status(error.status).json({
+      success: false,
+      message: error.message,
+      ...(error.errors !== undefined && { errors: error.errors }),
+    });
+  }
+
+  console.error(fallbackMessage, error);
+  return res
+    .status(500)
+    .json({ success: false, message: "Internal server error" });
 }
 
-interface CreateOrderBody {
-  customerName?: string;
-  customerPhone?: string;
-  customerAddress?: string;
-  notes?: string;
-  deliveryArea?: string;
-  deliveryCharge?: number;
-  items?: OrderItemInput[];
-}
-
+/** Public storefront checkout — every price/charge is recomputed here. */
 export async function createOrder(req: Request, res: Response) {
+  const parsed = publicOrderSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(422).json({
+      success: false,
+      message: "Validation failed",
+      errors: formatOrderValidationErrors(parsed.error),
+    });
+  }
+
+  const data = parsed.data;
+
   try {
-    const {
-      customerName,
-      customerPhone,
-      customerAddress,
-      notes,
-      deliveryArea,
-      deliveryCharge,
-      items,
-    } = req.body as CreateOrderBody;
+    const cart = await resolveCheckoutCart(data.items);
 
-    if (
-      !customerName ||
-      !customerPhone ||
-      !customerAddress ||
-      !items ||
-      items.length === 0
-    ) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Required fields are missing" });
-    }
+    const [courierSettings, orderSettings] = await Promise.all([
+      prisma.courierSettings.findUnique({ where: { shopId: cart.shopId } }),
+      prisma.orderSettings.findUnique({ where: { shopId: cart.shopId } }),
+    ]);
 
-    const hasFractionalValues =
-      !Number.isInteger(deliveryCharge || 0) ||
-      items.some(
-        (item) =>
-          !Number.isInteger(item.unitPrice) ||
-          !Number.isInteger(item.quantity),
-      );
-
-    if (hasFractionalValues) {
-      return res.status(400).json({
-        success: false,
-        message: "Prices and quantities must be whole numbers",
-      });
-    }
-
-    const productIds = Array.from(
-      new Set(
-        items.map((item) => parseId(item.productId)).filter((id): id is number => id !== null),
+    const deliveryCharge = calculateDeliveryCharge({
+      deliveryArea: data.deliveryArea,
+      subtotal: cart.subtotal,
+      allItemsFreeShipping: cart.items.every(
+        (item) => item.isFreeShipping,
       ),
-    );
-    if (productIds.length !== items.length) {
-      return res.status(400).json({
-        success: false,
-        message: "Each item must have a valid product ID",
-      });
-    }
-
-    const products = await prisma.product.findMany({
-      where: {
-        id: { in: productIds },
-        isActive: true,
-        isBlocked: false,
-      },
-      select: { id: true, shopId: true },
+      courierSettings,
+      orderSettings,
     });
 
-    if (products.length !== productIds.length) {
-      return res.status(400).json({
-        success: false,
-        message: "One or more products are unavailable",
+    if (orderSettings?.duplicateBlockEnabled ?? true) {
+      const minutes = orderSettings?.duplicateBlockMinutes ?? 15;
+      const cutoff = new Date(Date.now() - minutes * 60_000);
+      const recentOrder = await prisma.order.findFirst({
+        where: {
+          shopId: cart.shopId,
+          customerPhone: data.customerPhone,
+          status: { not: "cancelled" },
+          createdAt: { gte: cutoff },
+        },
+        select: { id: true },
       });
-    }
 
-    const uniqueShopIds = new Set(products.map((product) => product.shopId));
-    if (uniqueShopIds.size > 1) {
-      return res.status(400).json({
-        success: false,
-        message: "All items must be from the same shop.",
-      });
-    }
-
-    const shopId = products[0]?.shopId;
-    if (!shopId) {
-      return res.status(400).json({
-        success: false,
-        message: "Unable to determine shop for order",
-      });
-    }
-    const productById = new Map(products.map((product) => [product.id, product]));
-
-    // সাবটোটাল এবং মোট হিসাব করা
-    let subtotal = 0;
-    const orderItemsData = [];
-    for (const item of items) {
-      const productId = parseId(item.productId);
-      if (productId === null || !productById.has(productId)) {
-        return res.status(400).json({
+      if (recentOrder) {
+        return res.status(429).json({
           success: false,
-          message: "Each item must have a valid product ID",
+          message:
+            "A recent order was already placed with this phone number. Please wait before placing another order.",
         });
       }
-      const lineTotal = item.unitPrice * item.quantity;
-      subtotal += lineTotal;
-      orderItemsData.push({
-        productId,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        lineTotal: lineTotal,
-      });
     }
 
-    const total = subtotal + (deliveryCharge || 0);
-    const orderNumber = `PZ-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    // ট্রানজ্যাকশনের মাধ্যমে অর্ডার এবং অর্ডার আইটেম সেভ করা
-    const newOrder = await prisma.order.create({
-      data: {
-        shopId,
-        orderNumber,
-        customerName,
-        customerPhone,
-        customerAddress,
-        notes,
-        deliveryArea: deliveryArea || "Inside Dhaka",
-        deliveryCharge: deliveryCharge || 0,
-        subtotal,
-        total,
-        paymentMethod: "cod",
-        paymentStatus: "unpaid",
-        status: "pending",
-        items: {
-          create: orderItemsData,
+    let appliedCoupon: CheckoutCoupon | null = null;
+    let discount = 0;
+    if (data.couponCode) {
+      const coupon = await prisma.coupon.findUnique({
+        where: {
+          shopId_code: { shopId: cart.shopId, code: data.couponCode },
         },
-      },
-      include: {
-        items: true,
-      },
+      });
+      const evaluation = evaluateCoupon(coupon, cart.subtotal);
+      if (!evaluation.ok) throw evaluation.error;
+      appliedCoupon = evaluation.coupon;
+      discount = evaluation.discount;
+    }
+
+    const total = cart.subtotal + deliveryCharge - discount;
+
+    // All stock/coupon writes happen in one transaction: every CheckoutError
+    // rejects the callback and rolls back every earlier reservation.
+    const order = await prisma.$transaction(async (tx) => {
+      for (const item of cart.items) {
+        const reserved = await tx.product.updateMany({
+          where: {
+            id: item.productId,
+            shopId: cart.shopId,
+            isActive: true,
+            isBlocked: false,
+            stockQuantity: { gte: item.quantity },
+          },
+          data: { stockQuantity: { decrement: item.quantity } },
+        });
+
+        if (reserved.count === 0) {
+          const message = `Insufficient stock for ${item.name}.`;
+          throw new CheckoutError(422, message, { items: message });
+        }
+      }
+
+      await tx.product.updateMany({
+        where: {
+          id: { in: cart.items.map((item) => item.productId) },
+          shopId: cart.shopId,
+          stockQuantity: 0,
+          inStock: true,
+        },
+        data: { inStock: false },
+      });
+
+      if (appliedCoupon) {
+        const claimed = await tx.coupon.updateMany({
+          where: {
+            id: appliedCoupon.id,
+            shopId: cart.shopId,
+            status: "active",
+            used: appliedCoupon.used,
+          },
+          data: { used: { increment: 1 } },
+        });
+        if (claimed.count !== 1) {
+          const message = "This coupon is no longer available.";
+          throw new CheckoutError(422, message, { couponCode: message });
+        }
+      }
+
+      const orderNumber = await generatePublicOrderNumber(tx);
+
+      return tx.order.create({
+        data: {
+          shopId: cart.shopId,
+          orderNumber,
+          customerName: data.customerName,
+          customerPhone: data.customerPhone,
+          customerAddress: data.customerAddress,
+          notes: data.notes ?? null,
+          deliveryArea: data.deliveryArea,
+          deliveryCharge,
+          subtotal: cart.subtotal,
+          discount,
+          advance: 0,
+          total,
+          paymentMethod: "cod",
+          paymentStatus: "unpaid",
+          status: "pending",
+          source: "website",
+          items: {
+            create: cart.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              lineTotal: item.lineTotal,
+            })),
+          },
+        },
+        select: {
+          id: true,
+          orderNumber: true,
+          customerName: true,
+          customerPhone: true,
+          deliveryArea: true,
+          subtotal: true,
+          deliveryCharge: true,
+          discount: true,
+          total: true,
+          status: true,
+          paymentStatus: true,
+          paymentMethod: true,
+          source: true,
+          shopId: true,
+        },
+      });
     });
 
     return res.status(201).json({
       success: true,
       message: "Order placed successfully",
-      data: newOrder,
+      data: order,
     });
   } catch (error) {
-    console.error("Error placing order:", error);
-    return res.status(500).json({ success: false, message: "Failed to place order" });
+    return sendCheckoutFailure(error, res, "Error placing order:");
+  }
+}
+
+/** Public coupon preview — never mutates usage; checkout does that atomically. */
+export async function validatePublicCoupon(req: Request, res: Response) {
+  const parsed = validatePublicCouponSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(422).json({
+      success: false,
+      message: "Validation failed",
+      errors: formatOrderValidationErrors(parsed.error),
+    });
+  }
+
+  const data = parsed.data;
+
+  try {
+    const cart = await resolveCheckoutCart(data.items);
+    const coupon = await prisma.coupon.findUnique({
+      where: {
+        shopId_code: { shopId: cart.shopId, code: data.couponCode },
+      },
+    });
+    const evaluation = evaluateCoupon(coupon, cart.subtotal);
+    if (!evaluation.ok) throw evaluation.error;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        code: evaluation.coupon.code,
+        discountType: evaluation.coupon.discountType,
+        discountValue: evaluation.coupon.discountValue,
+        discountAmount: evaluation.discount,
+        subtotal: cart.subtotal,
+      },
+    });
+  } catch (error) {
+    return sendCheckoutFailure(error, res, "Error validating coupon:");
   }
 }

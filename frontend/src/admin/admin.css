@@ -155,10 +155,10 @@ button {
    with `admin-text-dense` component-by-component.
    ========================================================== */
 
-.admin-root .text-sm {
+/* .admin-root .text-sm {
   font-size: 13px;
   line-height: 18px;
-}
+} */
 
 /* Optional: exhaustive semantic scale for future use */
 .admin-root .admin-text-h1 {

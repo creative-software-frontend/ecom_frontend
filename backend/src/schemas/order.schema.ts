@@ -79,6 +79,71 @@ function optionalNullableId(value: unknown): unknown {
   return value === "" || value === null ? null : value;
 }
 
+const publicOrderItemsSchema = z
+  .array(
+    z.object({
+      productId: z.coerce.number().int().positive(),
+      quantity: z.coerce.number().int().min(1).max(100),
+    }),
+  )
+  .min(1, "Add at least one product")
+  .max(50);
+
+/**
+ * Public checkout input. Any client-supplied price/shop/status fields are
+ * stripped here and recomputed exclusively from database values.
+ */
+export const publicOrderSchema = z
+  .object({
+    customerName: z.string().trim().min(1, "Name is required").max(120),
+    customerPhone: z
+      .string()
+      .trim()
+      .regex(/^01[3-9]\d{8}$/, "Enter a valid BD mobile number (01XXXXXXXXX)"),
+    customerAddress: z
+      .string()
+      .trim()
+      .min(5, "Full delivery address is required")
+      .max(500),
+    notes: z.preprocess(
+      blankToNull,
+      z.string().trim().max(500).nullable().optional(),
+    ),
+    deliveryArea: z.enum(DELIVERY_AREAS, {
+      error: "Select a valid delivery area",
+    }),
+    items: publicOrderItemsSchema,
+    couponCode: z.preprocess(
+      blankToNull,
+      z
+        .string()
+        .trim()
+        .max(32)
+        .transform((value) => value.toUpperCase())
+        .nullable()
+        .optional(),
+    ),
+  })
+  .strip();
+
+export type PublicOrderInput = z.infer<typeof publicOrderSchema>;
+
+export const validatePublicCouponSchema = z
+  .object({
+    couponCode: z
+      .string()
+      .trim()
+      .min(1, "Coupon code is required")
+      .max(32)
+      .transform((value) => value.toUpperCase()),
+    items: publicOrderItemsSchema,
+  })
+  .strip();
+
+export type ValidatePublicCouponInput = z.infer<
+  typeof validatePublicCouponSchema
+>;
+
 export const createAdminOrderSchema = z.object({
   customerName: z.string().trim().min(1).max(120),
   customerPhone: z

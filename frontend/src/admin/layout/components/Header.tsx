@@ -140,9 +140,9 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
               aria-expanded={walletOpen}
             >
               <Wallet className="size-4 shrink-0 text-primary" />
-              <span className="text-xs font-semibold text-(--text-primary) sm:text-xs">
-                Wallet
-              </span>
+              <p className="mt-0.5 text-sm font-bold text-(--text-primary) tabular-nums">
+                ৳ 0.00
+              </p>
               <ChevronDown
                 className={`size-3.5 shrink-0 text-(--text-muted) transition-transform ${walletOpen ? "rotate-180" : ""}`}
                 aria-hidden="true"
