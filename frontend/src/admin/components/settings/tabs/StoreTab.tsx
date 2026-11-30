@@ -1,5 +1,7 @@
-import { useForm, useWatch } from "react-hook-form"
+import { useEffect, useState } from "react"
+import { useForm, useWatch, type FieldPath } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
 import {
   Phone,
   MessageCircle,
@@ -15,41 +17,39 @@ import {
 import { SettingsLayout, SettingsCard } from "../SettingsLayout"
 import { FormField, FormTextarea, FormRow } from "../SettingsField"
 import { ImageUploadField } from "../../common/ImageUploadField"
+import { ErrorState } from "../../common/ErrorState"
+import { InlineNotice } from "../../common/InlineNotice"
+import { LoadingState } from "../../common/LoadingState"
 import {
-  storeSettingsSchema,
-  type StoreSettingsFormValues,
-} from "../../../schemas/storeSettingsSchema"
+  useStoreSettingsQuery,
+  useUpdateStoreSettingsMutation,
+} from "../../../hooks/useSettingsQuery"
+import { storeSettingsSchema } from "../../../schemas/storeSettingsSchema"
 import type { StoreSettings } from "../../../types/settings"
+import { ApiError } from "../../../api/client"
+import { getErrorMessage } from "../../../lib/errors"
 import { useAuth } from "../../../auth/AuthProvider"
 import { can } from "../../../lib/permissions"
 
-/* ================================================================
-   Mock data — replace with API data later
-   ================================================================ */
+type FormValues = z.input<typeof storeSettingsSchema>
 
-const mockStore: StoreSettings = {
-  name: "Power Zenox",
-  tagline: "Natural Herbal Health & Wellness Solutions Bangladesh",
-  description:
-    "Leading online provider of premium herbal extracts, dietary supplements, and vitality formulations based in Dhaka, Bangladesh.",
-  logo: null,
-  contact: {
-    phone: "01712345", // invalid on purpose — matches the screenshot
-    phone_2: "01819-482910",
-    whatsapp: "01712345678",
-    whatsapp_2: "01711928374",
-    email: "support@powerzenox.com",
-    address: "House 42, Road 11, Block D, Banani, Dhaka-1213, Bangladesh",
-    google_maps_url:
-      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3651.0129",
-  },
-  social: {
-    facebook: "https://facebook.com/powerzenoxbd",
-    instagram: "https://instagram.com/powerzenox.official",
-    youtube: "https://youtube.com/@powerzenox",
-    tiktok: "https://tiktok.com/@powerzenox_bd",
-  },
-}
+const FORM_FIELD_PATHS: readonly FieldPath<FormValues>[] = [
+  "name",
+  "tagline",
+  "description",
+  "logo",
+  "contact.phone",
+  "contact.phone_2",
+  "contact.whatsapp",
+  "contact.whatsapp_2",
+  "contact.email",
+  "contact.address",
+  "contact.google_maps_url",
+  "social.facebook",
+  "social.instagram",
+  "social.youtube",
+  "social.tiktok",
+]
 
 /* ================================================================
    Store Tab
@@ -59,25 +59,50 @@ export default function StoreTab() {
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
   const canUpdate = can(user, "settings", "update")
+  const { data, isLoading, error, refetch } = useStoreSettingsQuery()
+  const updateMutation = useUpdateStoreSettingsMutation()
+  const [saveNotice, setSaveNotice] = useState<{
+    variant: "success" | "error"
+    message: string
+  } | null>(null)
   const {
     register,
     handleSubmit,
     reset,
+    setError,
     control,
     setValue,
     watch,
-    formState: { errors, isDirty, isSubmitting },
-  } = useForm({
+    formState: { errors, isDirty },
+  } = useForm<FormValues>({
     resolver: zodResolver(storeSettingsSchema),
     defaultValues: {
-      name: mockStore.name,
-      tagline: mockStore.tagline,
-      description: mockStore.description ?? "",
-      logo: mockStore.logo ?? null,
-      contact: mockStore.contact,
-      social: mockStore.social,
+      name: "",
+      tagline: "",
+      description: "",
+      logo: null,
+      contact: {
+        phone: "",
+        phone_2: "",
+        whatsapp: "",
+        whatsapp_2: "",
+        email: "",
+        address: "",
+        google_maps_url: "",
+      },
+      social: {
+        facebook: "",
+        instagram: "",
+        youtube: "",
+        tiktok: "",
+      },
     },
   })
+
+  // Sync API data into form once loaded (and after save via queryClient.setQueryData)
+  useEffect(() => {
+    if (data) reset(data)
+  }, [data, reset])
 
   const descriptionValue =
     useWatch({
@@ -85,24 +110,82 @@ export default function StoreTab() {
       name: "description",
     }) ?? ""
 
-  async function onSubmit(data: StoreSettingsFormValues) {
+  async function onSubmit(values: FormValues) {
     if (!canUpdate) return
-    // TODO: wire to settingsApi.updateStore(data) once backend is ready
-    console.log("Save store settings", data)
-    // Simulate network latency
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    reset(data) // mark clean
+    setSaveNotice(null)
+    const payload: StoreSettings = {
+      ...values,
+      description: values.description ?? "",
+      logo: values.logo ?? null,
+    }
+    try {
+      await updateMutation.mutateAsync(payload)
+      // Server response updates cache -> useEffect resets form -> dirty cleared
+      setSaveNotice({
+        variant: "success",
+        message: "Store settings saved.",
+      })
+    } catch (error) {
+      const fieldErrors = error instanceof ApiError ? error.fieldErrors : null
+      let mapped = false
+      if (fieldErrors) {
+        for (const field of FORM_FIELD_PATHS) {
+          const message = fieldErrors[field]
+          if (message) {
+            setError(field, { type: "server", message })
+            mapped = true
+          }
+        }
+      }
+      setSaveNotice({
+        variant: "error",
+        message: mapped
+          ? "Please fix the highlighted fields and try again."
+          : getErrorMessage(error, "Could not save store settings."),
+      })
+    }
   }
 
   return (
     <SettingsLayout
       activeTab="store"
       isDirty={canUpdate && isDirty}
-      isSaving={isSubmitting}
-      onDiscard={canUpdate ? () => reset() : undefined}
+      isSaving={updateMutation.isPending}
+      onDiscard={canUpdate ? () => data && reset(data) : undefined}
       onSave={canUpdate ? handleSubmit(onSubmit) : undefined}
     >
-      {/* ---------------- General information ---------------- */}
+      {saveNotice && (
+        <InlineNotice
+          message={saveNotice.message}
+          variant={saveNotice.variant}
+          className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${
+            saveNotice.variant === "success"
+              ? "border-(--status-delivered-text) bg-(--status-delivered-bg) text-(--status-delivered-text)"
+              : "border-(--status-cancelled-text) bg-(--status-cancelled-bg) text-(--status-cancelled-text)"
+          }`}
+          dismissLabel="Dismiss notice"
+          onDismiss={() => setSaveNotice(null)}
+        />
+      )}
+
+      {isLoading && (
+        <LoadingState className="flex min-h-80 items-center justify-center text-sm text-(--text-muted)">
+          Loading store settings…
+        </LoadingState>
+      )}
+
+      {error && !isLoading && (
+        <ErrorState
+          message={`Failed to load store settings: ${getErrorMessage(error, "Unknown error")}`}
+          onRetry={() => void refetch()}
+          className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4 text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary)"
+        />
+      )}
+
+      {!isLoading && !error && (
+        <>
+          {/* ---------------- General information ---------------- */}
       <SettingsCard
         title="General information"
         description="Basic details about your business displayed across the customer storefront and invoices."
@@ -122,7 +205,7 @@ export default function StoreTab() {
               ? errors.logo.message
               : undefined
           }
-          disabled={!canUpdate || isSubmitting}
+          disabled={!canUpdate || updateMutation.isPending}
         />
 
         <FormRow>
@@ -273,6 +356,8 @@ export default function StoreTab() {
           />
         </FormRow>
       </SettingsCard>
+        </>
+      )}
     </SettingsLayout>
   )
 }

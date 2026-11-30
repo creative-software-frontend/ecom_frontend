@@ -1,13 +1,10 @@
 import type { Request, Response } from "express";
-import { logAudit, type AuditAction } from "../lib/auditLog.js";
+import { logAudit } from "../lib/auditLog.js";
 import { prisma } from "../lib/prisma.js";
 import { sendValidationError } from "../lib/validation.js";
 import { storeSettingsV2Schema } from "../schemas/storeSettings.v2.js";
 
-// The shared AuditAction union has not been extended with settings actions yet.
-// These controllers must stay within their own files, so the literals are
-// asserted here rather than changing the shared type.
-const STORE_UPDATE_ACTION = "settings.store_update" as AuditAction;
+const STORE_UPDATE_ACTION = "settings.store_update";
 
 function getShopIdOrForbid(req: Request, res: Response): number | null {
   const shopId = req.user?.shopId;

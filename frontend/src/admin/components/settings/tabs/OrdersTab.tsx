@@ -1,5 +1,9 @@
-import { useForm, Controller } from "react-hook-form"
-import { useState } from "react"
+import {
+  useForm,
+  Controller,
+  type FieldPath,
+} from "react-hook-form"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
@@ -18,30 +22,48 @@ import {
 import type { ReactNode } from "react"
 import { SettingsLayout, SettingsCard } from "../SettingsLayout"
 import { FormToggle, FormUnitField } from "../SettingsField"
+import { ErrorState } from "../../common/ErrorState"
+import { InlineNotice } from "../../common/InlineNotice"
+import { LoadingState } from "../../common/LoadingState"
+import {
+  useOrderSettingsQuery,
+  useUpdateOrderSettingsMutation,
+} from "../../../hooks/useSettingsQuery"
+import { ApiError } from "../../../api/client"
+import { getErrorMessage } from "../../../lib/errors"
 import {
   orderSettingsSchema,
   type OrderSettingsFormValues,
 } from "../../../schemas/orderSettingsSchema"
-import type { OrderSettings } from "../../../types/settings"
 import { useAuth } from "../../../auth/AuthProvider"
 import { can } from "../../../lib/permissions"
 
-/* ================================================================
-   Mock data — replace with API later
-   ================================================================ */
+const FORM_FIELD_PATHS: readonly FieldPath<OrderSettingsFormValues>[] = [
+  "duplicate_block.enabled",
+  "duplicate_block.minutes",
+  "location_fields.enabled",
+  "delivery_charges.inside_dhaka",
+  "delivery_charges.outside_dhaka",
+  "delivery_charges.free_delivery_above",
+  "mobile_verification.enabled",
+  "sms_confirmation.enabled",
+  "vpn_protection.enabled",
+  "courier_protection.enabled",
+  "courier_protection.min_success_ratio",
+]
 
-const mockOrderSettings: OrderSettings = {
-  duplicate_block: { enabled: true, minutes: 15 },
-  location_fields: { enabled: true },
+const EMPTY_ORDER_SETTINGS: OrderSettingsFormValues = {
+  duplicate_block: { enabled: false, minutes: 15 },
+  location_fields: { enabled: false },
   delivery_charges: {
-    inside_dhaka: 70,
-    outside_dhaka: 120,
-    free_delivery_above: 2000,
+    inside_dhaka: 0,
+    outside_dhaka: 0,
+    free_delivery_above: 0,
   },
   mobile_verification: { enabled: false },
   sms_confirmation: { enabled: false },
   vpn_protection: { enabled: false },
-  courier_protection: { enabled: false, min_success_ratio: 65 },
+  courier_protection: { enabled: false, min_success_ratio: 0 },
 }
 
 /* ================================================================
@@ -141,6 +163,12 @@ export default function OrdersTab() {
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
   const canUpdate = can(user, "settings", "update")
+  const { data, isLoading, error, refetch } = useOrderSettingsQuery()
+  const updateMutation = useUpdateOrderSettingsMutation()
+  const [saveNotice, setSaveNotice] = useState<{
+    variant: "success" | "error"
+    message: string
+  } | null>(null)
   const [statusSmsSettings, setStatusSmsSettings] = useState<
     Record<OrderSmsStatus, { enabled: boolean; template: string }>
   >({
@@ -156,34 +184,94 @@ export default function OrdersTab() {
     register,
     handleSubmit,
     reset,
+    setError,
     watch,
-    formState: { errors, isDirty, isSubmitting },
+    formState: { errors, isDirty },
   } = useForm<OrderSettingsFormValues>({
     resolver: zodResolver(orderSettingsSchema),
-    defaultValues: mockOrderSettings,
+    defaultValues: EMPTY_ORDER_SETTINGS,
   })
+
+  // Sync API data into form once loaded (and after save via queryClient.setQueryData)
+  useEffect(() => {
+    if (data) reset(data)
+  }, [data, reset])
 
   // Live toggle state drives conditional content visibility
   const duplicateBlockEnabled = watch("duplicate_block.enabled")
   const locationFieldsEnabled = watch("location_fields.enabled")
 
-  async function onSubmit(data: OrderSettingsFormValues) {
+  async function onSubmit(values: OrderSettingsFormValues) {
     if (!canUpdate) return
-    // TODO: wire to API
-    console.log("Save order settings", data)
-    await new Promise((r) => setTimeout(r, 400))
-    reset(data)
+    setSaveNotice(null)
+    try {
+      await updateMutation.mutateAsync(values)
+      // Server response updates cache -> useEffect resets form -> dirty cleared
+      setSaveNotice({
+        variant: "success",
+        message: "Order settings saved.",
+      })
+    } catch (error) {
+      const fieldErrors = error instanceof ApiError ? error.fieldErrors : null
+      let mapped = false
+      if (fieldErrors) {
+        for (const field of FORM_FIELD_PATHS) {
+          const message = fieldErrors[field]
+          if (message) {
+            setError(field, { type: "server", message })
+            mapped = true
+          }
+        }
+      }
+      setSaveNotice({
+        variant: "error",
+        message: mapped
+          ? "Please fix the highlighted fields and try again."
+          : getErrorMessage(error, "Could not save order settings."),
+      })
+    }
   }
 
   return (
     <SettingsLayout
       activeTab="orders"
       isDirty={canUpdate && isDirty}
-      isSaving={isSubmitting}
-      onDiscard={canUpdate ? () => reset() : undefined}
+      isSaving={updateMutation.isPending}
+      onDiscard={canUpdate ? () => data && reset(data) : undefined}
       onSave={canUpdate ? handleSubmit(onSubmit) : undefined}
     >
-      {/* ---------- Row 1: Duplicate block + Location fields ---------- */}
+      {saveNotice && (
+        <InlineNotice
+          message={saveNotice.message}
+          variant={saveNotice.variant}
+          className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${
+            saveNotice.variant === "success"
+              ? "border-(--status-delivered-text) bg-(--status-delivered-bg) text-(--status-delivered-text)"
+              : "border-(--status-cancelled-text) bg-(--status-cancelled-bg) text-(--status-cancelled-text)"
+          }`}
+          dismissLabel="Dismiss notice"
+          onDismiss={() => setSaveNotice(null)}
+        />
+      )}
+
+      {isLoading && (
+        <LoadingState className="flex min-h-80 items-center justify-center text-sm text-(--text-muted)">
+          Loading order settings…
+        </LoadingState>
+      )}
+
+      {error && !isLoading && (
+        <ErrorState
+          message={`Failed to load order settings: ${getErrorMessage(error, "Unknown error")}`}
+          onRetry={() => void refetch()}
+          className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4 text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary)"
+        />
+      )}
+
+      {!isLoading && !error && (
+        <>
+          {/* ---------- Row 1: Duplicate block + Location fields ---------- */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Duplicate order block */}
         <SettingsCard
@@ -511,6 +599,8 @@ export default function OrdersTab() {
           </ComingSoonCard>
         </div>
       </section>
+        </>
+      )}
     </SettingsLayout>
   )
 }

@@ -1,6 +1,12 @@
-import { useRef, useState } from "react"
-import { useForm, useFieldArray, Controller } from "react-hook-form"
+import { useEffect, useRef, useState } from "react"
+import {
+  useForm,
+  useFieldArray,
+  Controller,
+  type FieldPath,
+} from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
 import {
   GripVertical,
   Trash2,
@@ -15,52 +21,39 @@ import {
 import { SettingsLayout, SettingsCard } from "../SettingsLayout"
 import { SortableList } from "../SortableList"
 import { InlineNotice } from "../../common/InlineNotice"
+import { ErrorState } from "../../common/ErrorState"
+import { LoadingState } from "../../common/LoadingState"
 import { FormToggle, FormColorPicker, FieldError } from "../SettingsField"
 import { uploadImage } from "../../../api/uploadApi"
+import {
+  useStorefrontSettingsQuery,
+  useUpdateStorefrontSettingsMutation,
+} from "../../../hooks/useSettingsQuery"
+import { ApiError } from "../../../api/client"
+import { getErrorMessage } from "../../../lib/errors"
 import {
   IMAGE_ACCEPT_ATTRIBUTE,
   validateImageFile,
 } from "../../../lib/imageUpload"
-import {
-  storefrontSchema,
-  type StorefrontFormValues,
-} from "../../../schemas/storefrontSchema"
+import { storefrontSchema } from "../../../schemas/storefrontSchema"
 import type { StorefrontSettings } from "../../../types/settings"
 import { useAuth } from "../../../auth/AuthProvider"
 import { can } from "../../../lib/permissions"
 
-/* ================================================================
-   Mock data — replace with API later
-   ================================================================ */
+type FormValues = z.input<typeof storefrontSchema>
 
-const mockStorefront: StorefrontSettings = {
-  announcement: {
-    enabled: true,
-    marquee_text:
-      "🔥 Free home delivery all over Bangladesh on orders above ৳2,000! Cash on delivery available. Hot Herbal extracts in stock now!",
-    order_note:
-      "⚠️ Please provide your active WhatsApp or mobile number for instant delivery verification.",
-  },
-  banners: [
-    {
-      id: "b1",
-      image: null,
-      alt: "Ultra Hot Herbal Release",
-      link: "https://powerzenox.com/products/ultra-hot",
-      active: true,
-    },
-    {
-      id: "b2",
-      image: null,
-      alt: "Winter Vitality Bundle Deal",
-      link: "https://powerzenox.com/offers/winter-bundle",
-      active: true,
-    },
-  ],
-  brand_colors: {
-    primary: "#0D9488",
-    background: "#FAF8FF",
-  },
+const FORM_FIELD_PATHS: readonly FieldPath<FormValues>[] = [
+  "announcement.enabled",
+  "announcement.marquee_text",
+  "announcement.order_note",
+  "brand_colors.primary",
+  "brand_colors.background",
+]
+
+const EMPTY_STOREFRONT: FormValues = {
+  announcement: { enabled: false, marquee_text: "", order_note: "" },
+  banners: [],
+  brand_colors: { primary: "", background: "" },
 }
 
 /* ================================================================
@@ -97,18 +90,31 @@ export default function StorefrontTab() {
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
   const canUpdate = can(user, "settings", "update")
+  const { data, isLoading, error, refetch } = useStorefrontSettingsQuery()
+  const updateMutation = useUpdateStorefrontSettingsMutation()
+  const [saveNotice, setSaveNotice] = useState<{
+    variant: "success" | "error"
+    message: string
+  } | null>(null)
   const {
     register,
     control,
     handleSubmit,
     reset,
+    setError,
     watch,
     setValue,
-    formState: { errors, isDirty, isSubmitting },
-  } = useForm({
+    formState: { errors, isDirty },
+  } = useForm<FormValues>({
     resolver: zodResolver(storefrontSchema),
-    defaultValues: mockStorefront,
+    defaultValues: EMPTY_STOREFRONT,
   })
+
+  // Sync API data into form once loaded (and after save via queryClient.setQueryData).
+  // useFieldArray picks up server-assigned banner IDs (numeric -> string) on reset.
+  useEffect(() => {
+    if (data) reset(data)
+  }, [data, reset])
 
   const { fields, append, remove, move } = useFieldArray({
     control,
@@ -179,23 +185,96 @@ export default function StorefrontTab() {
   const marqueeDisplay =
     marqueeText || "Your announcement text will appear here…"
 
-  async function onSubmit(data: StorefrontFormValues) {
+  async function onSubmit(values: FormValues) {
     if (!canUpdate) return
-    // TODO: wire to API later
-    console.log("Save storefront", data)
-    await new Promise((r) => setTimeout(r, 400))
-    reset(data)
+    setSaveNotice(null)
+    const payload: StorefrontSettings = {
+      ...values,
+      banners: values.banners.map((banner) => ({
+        id: banner.id,
+        image: banner.image,
+        alt: banner.alt ?? "",
+        link: banner.link,
+        active: banner.active ?? true,
+      })),
+    }
+    try {
+      await updateMutation.mutateAsync(payload)
+      // Server response updates cache -> useEffect resets form -> dirty cleared
+      setSaveNotice({
+        variant: "success",
+        message: "Storefront settings saved.",
+      })
+    } catch (error) {
+      const fieldErrors = error instanceof ApiError ? error.fieldErrors : null
+      let mapped = false
+      if (fieldErrors) {
+        for (const field of FORM_FIELD_PATHS) {
+          const message = fieldErrors[field]
+          if (message) {
+            setError(field, { type: "server", message })
+            mapped = true
+          }
+        }
+        for (const [path, message] of Object.entries(fieldErrors)) {
+          const bannerMatch = /^banners\.(\d+)\.(image|alt|link|active)$/.exec(
+            path
+          )
+          if (!bannerMatch) continue
+          const field = `banners.${bannerMatch[1]}.${bannerMatch[2]}` as FieldPath<FormValues>
+          setError(field, { type: "server", message })
+          mapped = true
+        }
+      }
+      setSaveNotice({
+        variant: "error",
+        message: mapped
+          ? "Please fix the highlighted fields and try again."
+          : getErrorMessage(error, "Could not save storefront settings."),
+      })
+    }
   }
 
   return (
     <SettingsLayout
       activeTab="storefront"
       isDirty={canUpdate && isDirty}
-      isSaving={isSubmitting}
-      onDiscard={canUpdate ? () => reset() : undefined}
+      isSaving={updateMutation.isPending}
+      onDiscard={canUpdate ? () => data && reset(data) : undefined}
       onSave={canUpdate ? handleSubmit(onSubmit) : undefined}
     >
-      {/* ---------------- Announcement bar ---------------- */}
+      {saveNotice && (
+        <InlineNotice
+          message={saveNotice.message}
+          variant={saveNotice.variant}
+          className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${
+            saveNotice.variant === "success"
+              ? "border-(--status-delivered-text) bg-(--status-delivered-bg) text-(--status-delivered-text)"
+              : "border-(--status-cancelled-text) bg-(--status-cancelled-bg) text-(--status-cancelled-text)"
+          }`}
+          dismissLabel="Dismiss notice"
+          onDismiss={() => setSaveNotice(null)}
+        />
+      )}
+
+      {isLoading && (
+        <LoadingState className="flex min-h-80 items-center justify-center text-sm text-(--text-muted)">
+          Loading storefront settings…
+        </LoadingState>
+      )}
+
+      {error && !isLoading && (
+        <ErrorState
+          message={`Failed to load storefront settings: ${getErrorMessage(error, "Unknown error")}`}
+          onRetry={() => void refetch()}
+          className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4 text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary)"
+        />
+      )}
+
+      {!isLoading && !error && (
+        <>
+          {/* ---------------- Announcement bar ---------------- */}
       <SettingsCard
         title="Announcement bar"
         description="Top notification banner displayed above the header on all storefront pages."
@@ -581,6 +660,8 @@ export default function StorefrontTab() {
           </div>
         </div>
       </SettingsCard>
+        </>
+      )}
     </SettingsLayout>
   )
 }
