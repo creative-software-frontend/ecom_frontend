@@ -93,12 +93,12 @@ export default function UsersPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
+          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
             <Download className="size-4" /> Export CSV
           </button>
           <button
             onClick={() => setInviteOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-(--primary-hover)"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-medium text-white hover:bg-(--primary-hover)"
           >
             <UserPlus className="size-4" /> Add User
           </button>

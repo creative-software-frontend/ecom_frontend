@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { CORS_ORIGINS } from "./config/env.js";
 import productRoutes from "./routes/product.routes.js";
+import publicStorefrontRoutes from "./routes/publicStorefront.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import adminAuthRoutes from "./routes/adminAuth.routes.js";
 import adminProductRoutes from "./routes/adminProduct.routes.js";
@@ -32,6 +33,7 @@ app.use(express.json());
 
 // Public API routes
 app.use("/api/products", productRoutes);
+app.use("/api/storefront", publicStorefrontRoutes);
 app.use("/api/orders", orderRoutes);
 
 // Auth & uploads — shared by all roles

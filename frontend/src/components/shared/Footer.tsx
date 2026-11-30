@@ -9,7 +9,6 @@ const Footer = ({
 }) => {
   const textColor = theme?.textColor ?? "text-muted-foreground"
   const footerBackground = theme?.sectionBg ?? "bg-white"
-  console.log(footerBackground)
   return (
     <footer
       className={`border-t border-white/5 px-4 py-8 ${footerBackground} ${classNames} ${textColor}`}

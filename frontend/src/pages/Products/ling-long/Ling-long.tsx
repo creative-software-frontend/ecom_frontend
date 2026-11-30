@@ -10,7 +10,11 @@ import ProductStickyActions from "@/components/shared/ProductStickyActions"
 import WhyChooseUsSection from "@/components/shared/WhyChooseUsSection"
 import getProductsById from "@/lib/getProductsById"
 import type { Product } from "@/types/product"
-import type { CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
+import {
+  getStorefrontProduct,
+  type StorefrontProductResponse,
+} from "@/lib/storefrontApi"
 
 const pageColors = {
   "--linglong-background": "#ffffff",
@@ -38,6 +42,16 @@ const styles = {
 
 const LingLong = () => {
   const product: Product | null = getProductsById("ling-long")
+  const [live, setLive] = useState<StorefrontProductResponse | null>(null)
+
+  // Static content renders immediately; live DB values enhance it when ready.
+  useEffect(() => {
+    const controller = new AbortController()
+    getStorefrontProduct("power-zenox", "ling-long", controller.signal)
+      .then(setLive)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
 
   if (!product) return null
 
@@ -60,6 +74,13 @@ const LingLong = () => {
       <ProductReviewsSection />
       <OrderForm
         product={product}
+        productId={live?.product.id ?? null}
+        unitPrice={live?.product.currentPrice}
+        inStock={live?.product.inStock ?? product.in_stock}
+        isFreeShipping={live?.product.isFreeShipping}
+        maxOrderQty={live?.product.maxOrderQty}
+        delivery={live?.delivery}
+        orderNote={live?.storefront.announcement.order_note}
         theme={styles}
         title={`অর্ডার করুন`}
         subtitle="অর্ডার করার পর আমাদের প্রতিনিধি আপনাকে কল করে নিশ্চিত করবেন।"

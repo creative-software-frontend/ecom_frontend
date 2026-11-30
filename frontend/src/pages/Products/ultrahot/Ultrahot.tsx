@@ -7,7 +7,11 @@ import ProductStickyActions from "@/components/shared/ProductStickyActions"
 import ProductTrustSection from "@/components/shared/ProductTrustSection"
 import getProductsById from "@/lib/getProductsById"
 import type { Product, ProductTheme } from "@/types/product"
-import type { CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
+import {
+  getStorefrontProduct,
+  type StorefrontProductResponse,
+} from "@/lib/storefrontApi"
 
 const pageColors = {
   "--ultrahot-background": "#1a0b15",
@@ -37,6 +41,16 @@ const benefitSectionStyles = {
 
 const Ultrahot = () => {
   const product: Product | null = getProductsById("ultrahot")
+  const [live, setLive] = useState<StorefrontProductResponse | null>(null)
+
+  // Static content renders immediately; live DB values enhance it when ready.
+  useEffect(() => {
+    const controller = new AbortController()
+    getStorefrontProduct("power-zenox", "ultrahot", controller.signal)
+      .then(setLive)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
 
   if (!product) return null
 
@@ -70,6 +84,13 @@ const Ultrahot = () => {
       />
       <OrderForm
         product={product}
+        productId={live?.product.id ?? null}
+        unitPrice={live?.product.currentPrice}
+        inStock={live?.product.inStock ?? product.in_stock}
+        isFreeShipping={live?.product.isFreeShipping}
+        maxOrderQty={live?.product.maxOrderQty}
+        delivery={live?.delivery}
+        orderNote={live?.storefront.announcement.order_note}
         theme={{ ...styles, primaryBgColor: "bg-red-500" }}
         title={`আজই আপনার ULTRAHOT অর্ডার করুন`}
         subtitle="অর্ডার করার পর আমাদের প্রতিনিধি আপনাকে কল করে নিশ্চিত করবেন।"

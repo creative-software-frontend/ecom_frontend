@@ -22,7 +22,7 @@ export const superAdminMenu: MenuItem[] = [
   { type: "link", label: "Users", href: "/admin/users", icon: UserRoundGroup },
   {
     type: "link",
-    label: "Roles & Permissions",
+    label: "Roles",
     href: "/admin/roles",
     icon: UserShield,
   },

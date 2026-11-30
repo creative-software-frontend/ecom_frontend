@@ -16,6 +16,13 @@ import JingsengPlus from "./pages/Products/jingseng-plus/Jingseng-plus"
 import LingLong from "./pages/Products/ling-long/Ling-long"
 import NotFound from "./pages/NotFound"
 
+// Public multi-tenant storefront
+const ShopStorefrontPage = lazy(
+  () => import("./pages/storefront/ShopStorefrontPage")
+)
+const ShopProductPage = lazy(() => import("./pages/storefront/ShopProductPage"))
+const ShopCmsPage = lazy(() => import("./pages/storefront/ShopCmsPage"))
+
 // Admin shell (shared by super admin + shop)
 const AdminRoot = lazy(() => import("./admin/auth/AdminRoot"))
 const RequireSuperAdmin = lazy(() => import("./admin/auth/RequireSuperAdmin"))
@@ -127,6 +134,18 @@ function AdminLoading() {
   )
 }
 
+function StorefrontLoadingFallback() {
+  return (
+    <div
+      className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground"
+      role="status"
+      aria-live="polite"
+    >
+      Loading store…
+    </div>
+  )
+}
+
 export function App() {
   return (
     <BrowserRouter>
@@ -136,6 +155,31 @@ export function App() {
         <Route path="p/ultrahot" element={<Ultrahot />} />
         <Route path="p/jingseng-plus" element={<JingsengPlus />} />
         <Route path="p/ling-long" element={<LingLong />} />
+
+        <Route
+          path="/s/:shopSlug"
+          element={
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ShopStorefrontPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/s/:shopSlug/p/:productSlug"
+          element={
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ShopProductPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/s/:shopSlug/pages/:pageSlug"
+          element={
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ShopCmsPage />
+            </Suspense>
+          }
+        />
 
         {/* Admin group — all admin-ish routes share AuthProvider */}
         <Route

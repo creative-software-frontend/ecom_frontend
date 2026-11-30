@@ -8,7 +8,11 @@ import ProductStickyActions from "@/components/shared/ProductStickyActions"
 import ProductTrustSection from "@/components/shared/ProductTrustSection"
 import getProductsById from "@/lib/getProductsById"
 import type { Product } from "@/types/product"
-import type { CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
+import {
+  getStorefrontProduct,
+  type StorefrontProductResponse,
+} from "@/lib/storefrontApi"
 
 const pageColors = {
   "--jingseng-dark": "#0a0908",
@@ -33,6 +37,16 @@ const whyChooseSectionStyles = {
 
 const JingsengPlus = () => {
   const product: Product | null = getProductsById("jingseng-plus")
+  const [live, setLive] = useState<StorefrontProductResponse | null>(null)
+
+  // Static content renders immediately; live DB values enhance it when ready.
+  useEffect(() => {
+    const controller = new AbortController()
+    getStorefrontProduct("power-zenox", "jingseng-plus", controller.signal)
+      .then(setLive)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
 
   if (!product) return null
 
@@ -60,6 +74,13 @@ const JingsengPlus = () => {
       />
       <OrderForm
         product={product}
+        productId={live?.product.id ?? null}
+        unitPrice={live?.product.currentPrice}
+        inStock={live?.product.inStock ?? product.in_stock}
+        isFreeShipping={live?.product.isFreeShipping}
+        maxOrderQty={live?.product.maxOrderQty}
+        delivery={live?.delivery}
+        orderNote={live?.storefront.announcement.order_note}
         theme={{ ...styles, textColor: "text-black" }}
         title={`আজই আপনার ${product.brand_name} অর্ডার করুন`}
         subtitle="অর্ডার করার পর আমাদের প্রতিনিধি আপনাকে কল করে নিশ্চিত করবেন।"
