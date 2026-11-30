@@ -1,6 +1,7 @@
 import { ArrowLeft, Compass } from "lucide-react"
 import { Link } from "react-router"
 import { motion } from "motion/react"
+import { APP_NAME } from "@/lib/appConfig"
 
 export default function NotFound() {
   return (
@@ -48,7 +49,7 @@ export default function NotFound() {
       </motion.section>
 
       <span className="absolute right-8 bottom-8 hidden text-xs font-semibold tracking-[0.16em] text-[#1a0b15]/40 uppercase sm:block">
-        Power Zenox
+        {APP_NAME}
       </span>
     </main>
   )

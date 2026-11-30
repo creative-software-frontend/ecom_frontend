@@ -1,4 +1,5 @@
 import type { ProductTheme } from "@/types/product"
+import { APP_NAME } from "@/lib/appConfig"
 
 const Footer = ({
   theme,
@@ -14,7 +15,7 @@ const Footer = ({
       className={`border-t border-white/5 px-4 py-8 ${footerBackground} ${classNames} ${textColor}`}
     >
       <p className="text-center text-sm font-bold">
-        © Power Zenox — সকল অধিকার সংরক্ষিত
+        © {APP_NAME} — সকল অধিকার সংরক্ষিত
       </p>
     </footer>
   )

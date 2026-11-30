@@ -7,6 +7,7 @@ import { useAuth } from "../auth/AuthProvider"
 import { shopMenu } from "./menu"
 import { superAdminMenu } from "./menuSuperAdmin"
 import { SettingsSkeleton } from "../components/settings/SettingsLayout"
+import { APP_NAME } from "@/lib/appConfig"
 
 export function AdminLayout() {
   const { state } = useAuth()
@@ -16,7 +17,7 @@ export function AdminLayout() {
   const isSuperAdmin =
     state.status === "authenticated" && state.user.role === "super_admin"
   const menu = isSuperAdmin ? superAdminMenu : shopMenu
-  const brandLabel = isSuperAdmin ? "Power Zenox · Platform" : "Power Zenox"
+  const brandLabel = isSuperAdmin ? `${APP_NAME} · Platform` : APP_NAME
 
   return (
     <div className="admin-root min-h-dvh bg-[#f1f4f6]">

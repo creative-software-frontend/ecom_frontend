@@ -7,6 +7,7 @@ import { AlertCircle, Loader2, Store } from "lucide-react"
 import { ApiError } from "../api/client"
 import { useAuth } from "../auth/AuthProvider"
 import { PasswordShowHide } from "../components/PasswordShowHide"
+import { APP_NAME } from "@/lib/appConfig"
 
 const registrationSchema = z
   .object({
@@ -248,7 +249,7 @@ export default function ShopRegistrationPage() {
           </span>
           <div>
             <p className="text-lg font-bold text-(--text-primary)">
-              Power Zenox
+              {APP_NAME}
             </p>
             <p className="text-xs text-(--text-muted)">Shop Admin</p>
           </div>

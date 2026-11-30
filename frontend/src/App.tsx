@@ -101,6 +101,7 @@ const RechargePage = lazy(() => import("./admin/pages/RechargePage"))
 const RechargeHistoryPage = lazy(
   () => import("./admin/pages/RechargeHistoryPage")
 )
+const SmsGatewayPage = lazy(() => import("./admin/pages/SmsGatewayPage"))
 const BrandsPage = lazy(() => import("./admin/pages/shop-admin/BrandsPage"))
 const CategoriesPage = lazy(
   () => import("./admin/pages/shop-admin/CategoriesPage")
@@ -117,7 +118,9 @@ const ORDERS_CREATE: readonly PermissionCheck[] = [["orders", "create"]]
 function SettingsIndex() {
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
-  const firstAllowed = SETTINGS_TAB_ACCESS.find((tab) => canAny(user, tab.checks))
+  const firstAllowed = SETTINGS_TAB_ACCESS.find((tab) =>
+    canAny(user, tab.checks)
+  )
   if (!firstAllowed) return <ShopAccessDenied />
   return <Navigate to={`/shop/settings/${firstAllowed.id}`} replace />
 }
@@ -267,6 +270,15 @@ export function App() {
                   </RequireShopPermission>
                 }
               />
+              <Route
+                path="settings/sms/gateway"
+                element={
+                  <RequireShopPermission anyOf={ANY_SETTINGS_TAB}>
+                    <SmsGatewayPage />
+                  </RequireShopPermission>
+                }
+              />
+
               <Route
                 path="settings/:tab"
                 element={

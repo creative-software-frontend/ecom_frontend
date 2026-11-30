@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { ApiError } from "../api/client"
 import { useAuth } from "../auth/AuthProvider"
+import { APP_NAME } from "@/lib/appConfig"
 
 const loginSchema = z.object({
   email: z.string().trim().email({ message: "Enter a valid email address." }),
@@ -109,7 +110,7 @@ export function SuperAdminLoginPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white">
-                Power Zenox
+                {APP_NAME}
               </h1>
               <p className="text-xs text-slate-400">Platform Admin Console</p>
             </div>
@@ -169,7 +170,7 @@ export function SuperAdminLoginPage() {
             <ShieldCheck className="size-4" />
             Platform · Tier 0
           </div>
-          <span>© Power Zenox</span>
+          <span>© {APP_NAME}</span>
         </div>
       </div>
 
@@ -182,7 +183,7 @@ export function SuperAdminLoginPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-(--text-primary)">
-                Power Zenox
+                {APP_NAME}
               </h1>
               <p className="text-xs text-(--text-muted)">Platform Admin</p>
             </div>
@@ -313,7 +314,7 @@ export function SuperAdminLoginPage() {
           </div>
 
           <p className="mt-8 text-center text-xs text-(--text-muted)">
-            © Power Zenox. All rights reserved.
+            © {APP_NAME}. All rights reserved.
           </p>
         </div>
       </div>

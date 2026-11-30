@@ -5,6 +5,7 @@ import productData from "../data/ProductData.json"
 import type { Product } from "@/types/product"
 import Footer from "@/components/shared/Footer"
 import BackToTop from "@/components/shared/BackToTop"
+import { APP_NAME } from "@/lib/appConfig"
 
 const HomePage = () => {
   return (
@@ -18,13 +19,13 @@ const HomePage = () => {
         >
           <img
             className="size-46"
-            alt="Power Zenox Logo"
+            alt={`${APP_NAME} Logo`}
             src="https://bqrobmupmtrsisgzveli.supabase.co/storage/v1/object/sign/media/favicon-1786030776191.jpg?token=eyJraWQiOiIxZTI2Njc0ZC0xNTYwLTQxZDEtOThmMi05MjllZmVhM2M4MTciLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJtZWRpYS9mYXZpY29uLTE3ODYwMzA3NzYxOTEuanBnIiwic2NvcGUiOiJkb3dubG9hZCIsImlhdCI6MTc5MTExNjMyMiwiZXhwIjoxODIyNjUyMzIyfQ.2ouMIYSwEz8NrwiDZiYK1QCQsAmOd_kxZp0B9S6-l74"
           />
           {/* header content */}
           <section className="py-2 text-center">
             <h1 className="text-2xl font-bold md:text-3xl">
-              Welcome to Power Zenox
+              Welcome to {APP_NAME}
             </h1>
             <p className="mt-2 font-bold text-muted-foreground">
               Explore our premium products

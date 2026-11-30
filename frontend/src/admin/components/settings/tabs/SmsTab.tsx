@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Wallet, CheckCircle2 } from "lucide-react"
+import { Wallet, CheckCircle2, Key } from "lucide-react"
 import { SettingsLayout } from "../SettingsLayout"
 import { SmsCampaignCard } from "./sms/SmsCampaignCard.tsx"
 import { PaymentCard } from "../../PaymentCard.tsx"
@@ -38,6 +38,12 @@ export default function SmsTab() {
                 </p>
               </div>
             </div>
+            <button
+              onClick={() => navigate("/shop/settings/sms/gateway")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+            >
+              <Key className="size-4 text-(--text-muted)" /> Gateway API
+            </button>
             <button
               onClick={() => {
                 // স্ক্রল করে রিচার্জ ফর্মে নিয়ে যাবে

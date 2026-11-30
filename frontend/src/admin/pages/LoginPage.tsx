@@ -13,6 +13,7 @@ import { Layers, Loader2, AlertCircle, AlertTriangle } from "lucide-react"
 import { ApiError } from "../api/client"
 import { useAuth } from "../auth/AuthProvider"
 import { PasswordShowHide } from "../components/PasswordShowHide"
+import { APP_NAME } from "@/lib/appConfig"
 
 const loginSchema = z.object({
   email: z.string().trim().email({ message: "Enter a valid email address." }),
@@ -125,7 +126,7 @@ export function LoginPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white">
-                Power Zenox
+                {APP_NAME}
               </h1>
               <p className="text-xs text-slate-400">Admin Console</p>
             </div>
@@ -201,7 +202,7 @@ export function LoginPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-(--text-primary)">
-                Power Zenox
+                {APP_NAME}
               </h1>
               <p className="text-xs text-(--text-muted)">Admin panel</p>
             </div>
@@ -341,7 +342,7 @@ export function LoginPage() {
               </button>
             </form>
             <p className="mt-5 text-center text-sm text-(--text-muted)">
-              New to Power Zenox?{" "}
+              New to {APP_NAME}?{" "}
               <Link
                 to="/shop/register"
                 className="font-semibold text-(--primary) hover:underline"
@@ -353,7 +354,7 @@ export function LoginPage() {
 
           {/* Footer Text */}
           <p className="mt-8 text-center text-xs text-(--text-muted)">
-            © Power Zenox. All rights reserved.
+            © {APP_NAME}. All rights reserved.
           </p>
         </div>
       </div>
