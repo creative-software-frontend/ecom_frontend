@@ -1,1 +1,5 @@
 run npx knip to find unused component
+
+variant in new table with product id
+
+make necessary table columns sortable

@@ -46,7 +46,11 @@ app.use(
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         fontSrc: ["'self'", "data:", "https:"],
         connectSrc: ["'self'", ...CORS_ORIGINS],
-        frameSrc: ["'self'", "https://www.google.com", "https://maps.google.com"],
+        frameSrc: [
+          "'self'",
+          "https://www.google.com",
+          "https://maps.google.com",
+        ],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'self'"],
@@ -95,13 +99,7 @@ app.use(
   express.static(path.resolve(process.cwd(), "uploads"), { maxAge: "7d" }),
 );
 
-// Frontend SPA fallback
-const frontendDistPath = path.resolve(process.cwd(), "../frontend/dist");
-app.use(express.static(frontendDistPath));
-
-app.use((req, res, next) => {
-  if (req.path.startsWith("/api")) {
-    return next();
-  }
-  res.sendFile(path.join(frontendDistPath, "index.html"));
+// health check route
+app.get("/", (_req, res) => {
+  res.json({ success: true, message: "Server is healthy." });
 });
