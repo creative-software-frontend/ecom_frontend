@@ -60,12 +60,19 @@ function getShopIdOrForbid(req: Request, res: Response): number | null {
   return shopId;
 }
 
-function isCourierSlug(value: string): value is CourierSlug {
+export function isCourierSlug(value: string): value is CourierSlug {
   return (COURIER_SLUGS as readonly string[]).includes(value);
 }
 
 function notFound(res: Response) {
   return res.status(404).json({ success: false, message: "Courier account not found" });
+}
+
+const COURIER_LOCKED_MESSAGE =
+  "These courier credentials are locked by platform administration. Contact support to unlock.";
+
+function lockedCourier(res: Response) {
+  return res.status(423).json({ success: false, message: COURIER_LOCKED_MESSAGE });
 }
 
 function hasCredential(value: string | null): boolean {
@@ -76,12 +83,13 @@ function hasCredential(value: string | null): boolean {
  * Serializer whitelist: no encrypted payload and no decrypted secret ever
  * leaves the server. Only boolean flags and masked previews are exposed.
  */
-function toSafeCourierAccount(row: CourierAccountRow) {
+export function toSafeCourierAccount(row: CourierAccountRow) {
   return {
     id: row.id,
     shopId: row.shopId,
     slug: row.slug,
     enabled: row.enabled,
+    isLocked: row.isLocked,
     isSandbox: row.isSandbox,
     supportsSandbox: supportsCourierSandbox(row.slug as CourierSlug),
     baseUrl: row.baseUrl,
@@ -226,6 +234,7 @@ export async function upsertCourierAccount(req: Request, res: Response) {
     await ensureShopCourierAccounts(shopId);
     const existing = await findAccount(shopId, slugParam);
     if (!existing) return notFound(res);
+    if (existing.isLocked === true) return lockedCourier(res);
 
     const input = parsed.data;
     const nextIsSandbox = input.isSandbox ?? existing.isSandbox;
@@ -375,18 +384,20 @@ export async function toggleCourierSandbox(req: Request, res: Response) {
   if (!parsed.success) return sendValidationError(res, parsed.error);
 
   const { isSandbox } = parsed.data;
-  if (isSandbox && !supportsCourierSandbox(slugParam)) {
-    return res.status(422).json({
-      success: false,
-      message: "Validation failed",
-      errors: { isSandbox: "Sandbox mode is not available for Steadfast." },
-    });
-  }
 
   try {
     await ensureShopCourierAccounts(shopId);
     const existing = await findAccount(shopId, slugParam);
     if (!existing) return notFound(res);
+    if (existing.isLocked === true) return lockedCourier(res);
+
+    if (isSandbox && !supportsCourierSandbox(slugParam)) {
+      return res.status(422).json({
+        success: false,
+        message: "Validation failed",
+        errors: { isSandbox: "Sandbox mode is not available for Steadfast." },
+      });
+    }
 
     if (isSandbox === existing.isSandbox) {
       return res.json({ success: true, data: toSafeCourierAccount(existing) });
@@ -438,6 +449,7 @@ export async function disconnectCourierAccount(req: Request, res: Response) {
     await ensureShopCourierAccounts(shopId);
     const existing = await findAccount(shopId, slugParam);
     if (!existing) return notFound(res);
+    if (existing.isLocked === true) return lockedCourier(res);
 
     const updated = await prisma.courierAccount.update({
       where: { id: existing.id },

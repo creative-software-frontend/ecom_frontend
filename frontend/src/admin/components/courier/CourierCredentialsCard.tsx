@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { Key, Loader2, Unplug, Zap } from "lucide-react"
+import { ChevronDown, ChevronUp, Key, Loader2, Lock, Unplug, Zap } from "lucide-react"
 import { CourierCardHeader } from "./CourierCardHeader"
 import { ConfirmationDialog } from "../common/ConfirmationDialog"
 import { ErrorState } from "../common/ErrorState"
@@ -245,6 +245,7 @@ function CourierAccountPanel({
   canUpdate?: boolean
   canDelete?: boolean
 }) {
+  const [expanded, setExpanded] = useState(false)
   const [values, setValues] = useState<FormValues>(() => toFormValues(account))
   const [notice, setNotice] = useState<{
     variant: "success" | "error"
@@ -274,7 +275,7 @@ function CourierAccountPanel({
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!canUpdate) return
+    if (!canUpdate || account.isLocked) return
     setNotice(null)
 
     const payload: UpdateCourierAccountInput = {}
@@ -325,7 +326,7 @@ function CourierAccountPanel({
   }
 
   async function handleSandboxToggle(next: boolean) {
-    if (!canUpdate) return
+    if (!canUpdate || account.isLocked) return
     setNotice(null)
     try {
       await sandboxToggleMutation.mutateAsync({
@@ -347,7 +348,7 @@ function CourierAccountPanel({
   }
 
   async function handleDisconnect() {
-    if (!canDelete) return
+    if (!canDelete || account.isLocked) return
     setNotice(null)
     try {
       await disconnectMutation.mutateAsync(account.slug)
@@ -384,7 +385,12 @@ function CourierAccountPanel({
   return (
     <div className="overflow-hidden rounded-md border border-(--border-light) bg-(--bg-surface)">
       <div className="flex w-full items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5">
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          aria-expanded={expanded}
+          className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-(--bg-surface-hover)"
+        >
           <span className="flex size-7 shrink-0 items-center justify-center rounded bg-(--primary-soft) text-xs font-bold text-primary">
             {account.initials ?? account.slug.slice(0, 2).toUpperCase()}
           </span>
@@ -412,12 +418,18 @@ function CourierAccountPanel({
                   Production
                 </span>
               ) : null}
+              {account.isLocked && (
+                <span className="inline-flex items-center gap-1 rounded bg-(--status-pending-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--status-pending-text)">
+                  <Lock className="size-2.5" />
+                  Locked
+                </span>
+              )}
             </div>
             <p className="mt-0.5 truncate text-xs text-(--text-muted)">
               {account.description ?? "Courier account"}
             </p>
           </div>
-        </div>
+        </button>
         <div className="flex shrink-0 items-center gap-2 pr-3">
           <span className="text-xs text-(--text-muted)">
             {canUpdate ? "Enabled" : account.enabled ? "Enabled" : "Disabled"}
@@ -430,14 +442,37 @@ function CourierAccountPanel({
               aria-label={`Enable ${account.slug} courier`}
             />
           )}
+          <button
+            type="button"
+            onClick={() => setExpanded((current) => !current)}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${account.slug} credentials`}
+            className="rounded p-1 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+          >
+            {expanded ? (
+              <ChevronUp className="size-4" />
+            ) : (
+              <ChevronDown className="size-4" />
+            )}
+          </button>
         </div>
       </div>
 
-      <form
-        onSubmit={handleSave}
-        className="space-y-3 border-t border-(--border-light) bg-(--bg-app) p-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-2">
+      {expanded && (
+        <form
+          onSubmit={handleSave}
+          className="space-y-3 border-t border-(--border-light) bg-(--bg-app) p-3"
+        >
+          {account.isLocked && (
+            <div className="flex items-start gap-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-2 text-xs text-(--text-primary)">
+              <Lock className="mt-0.5 size-3.5 shrink-0 text-(--text-muted)" />
+              <span>
+                Credentials are locked by platform administration. Contact
+                support if you need to update API keys or switch Sandbox mode.
+              </span>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-2">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-(--text-primary)">
               Sandbox / Test Mode
@@ -456,7 +491,9 @@ function CourierAccountPanel({
               <FormToggle
                 checked={account.isSandbox}
                 disabled={
-                  !account.supportsSandbox || sandboxToggleMutation.isPending
+                  account.isLocked ||
+                  !account.supportsSandbox ||
+                  sandboxToggleMutation.isPending
                 }
                 onChange={(next) => void handleSandboxToggle(next)}
                 aria-label={`Sandbox mode for ${account.slug}`}
@@ -493,7 +530,10 @@ function CourierAccountPanel({
                       [field.key]: event.target.value,
                     }))
                   }
-                  readOnly={!canUpdate || field.key === "baseUrl"}
+                  readOnly={
+                    !canUpdate || account.isLocked || field.key === "baseUrl"
+                  }
+                  disabled={account.isLocked}
                   placeholder={
                     isSaved
                       ? "Saved (••••) — enter new value to replace"
@@ -501,7 +541,7 @@ function CourierAccountPanel({
                   }
                   autoComplete="off"
                   className={`${inputClass} ${
-                    !canUpdate || field.key === "baseUrl"
+                    !canUpdate || account.isLocked || field.key === "baseUrl"
                       ? "cursor-not-allowed !bg-(--bg-surface-hover) text-(--text-muted)"
                       : ""
                   }`}
@@ -585,7 +625,7 @@ function CourierAccountPanel({
                 {testMutation.isPending ? "Testing..." : "Test Connection"}
               </button>
             )}
-            {canDelete && configured && (
+            {canDelete && !account.isLocked && configured && (
               <button
                 type="button"
                 onClick={() => setConfirmOpen(true)}
@@ -596,7 +636,7 @@ function CourierAccountPanel({
                 Disconnect
               </button>
             )}
-            {canUpdate && (
+            {canUpdate && !account.isLocked && (
               <button
                 type="submit"
                 disabled={
@@ -611,9 +651,10 @@ function CourierAccountPanel({
             )}
           </div>
         </div>
-      </form>
+        </form>
+      )}
 
-      {canDelete && (
+      {canDelete && !account.isLocked && (
         <ConfirmationDialog
           open={confirmOpen}
           title={`Disconnect ${account.slug}?`}

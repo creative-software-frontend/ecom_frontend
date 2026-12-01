@@ -20,9 +20,9 @@ export function AdminLayout() {
   const brandLabel = isSuperAdmin ? `${APP_NAME} · Platform` : APP_NAME
 
   return (
-    <div className="admin-root min-h-dvh bg-[#f1f4f6]">
+    <div className="admin-root bg-app min-h-dvh">
       <div className="flex min-h-dvh">
-        <aside className="admin-sidebar-shell sticky top-0 z-21 flex h-dvh flex-col">
+        <aside className="admin-sidebar-shell sticky top-0 z-21 hidden h-dvh flex-col lg:flex">
           {/* admin-sidebar-brand */}
           <div className="flex h-14 items-center bg-(--bg-surface) px-4 text-lg font-semibold">
             {brandLabel}

@@ -114,6 +114,7 @@ const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
 const PRODUCTS_UPDATE: readonly PermissionCheck[] = [["products", "update"]]
 const ORDERS_READ: readonly PermissionCheck[] = [["orders", "read"]]
 const ORDERS_CREATE: readonly PermissionCheck[] = [["orders", "create"]]
+const SETTINGS_READ: readonly PermissionCheck[] = [["settings", "read"]]
 
 function SettingsIndex() {
   const { state } = useAuth()
@@ -273,7 +274,7 @@ export function App() {
               <Route
                 path="settings/sms/gateway"
                 element={
-                  <RequireShopPermission anyOf={ANY_SETTINGS_TAB}>
+                  <RequireShopPermission anyOf={SETTINGS_READ}>
                     <SmsGatewayPage />
                   </RequireShopPermission>
                 }

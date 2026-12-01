@@ -462,6 +462,7 @@ model CourierAccount {
   shopId           Int       @map("shop_id")
   slug             String    @db.VarChar(30) // steadfast | pathao | redx | carrybee
   enabled          Boolean   @default(false)
+  isLocked         Boolean   @default(false) @map("is_locked")
   isSandbox        Boolean   @default(false) @map("is_sandbox")
   baseUrl          String?   @map("base_url") @db.VarChar(255)
   apiKey           String?   @map("api_key") @db.Text
@@ -486,6 +487,32 @@ model CourierAccount {
   @@unique([shopId, slug])
   @@index([shopId, enabled])
   @@map("courier_accounts")
+}
+
+// ==================================================================
+// Custom HTTP REST SMS gateway — one row per shop.
+// The API key column holds AES-256-GCM ciphertext only and is never
+// returned to clients. `isLocked` is controlled by platform admins.
+// ==================================================================
+
+model SmsGatewayAccount {
+  id            Int       @id @default(autoincrement())
+  shopId        Int       @unique @map("shop_id")
+  enabled       Boolean   @default(false)
+  isLocked      Boolean   @default(false) @map("is_locked")
+  endpointUrl   String?   @map("endpoint_url") @db.VarChar(500)
+  apiKey        String?   @map("api_key") @db.Text
+  senderId      String?   @map("sender_id") @db.VarChar(120)
+  authHeader    String    @default("bearer") @map("auth_header") @db.VarChar(30)
+  status        String    @default("not_connected") @db.VarChar(20)
+  statusMessage String?   @map("status_message") @db.VarChar(255)
+  testedAt      DateTime? @map("tested_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("sms_gateway_accounts")
 }
 
 // ==================================================================
@@ -551,6 +578,7 @@ model Shop {
   courierSettings      CourierSettings?
   courierAccounts      CourierAccount[]
   courierShipments     CourierShipment[]
+  smsGatewayAccount    SmsGatewayAccount?
   storeSettings        StoreSettings?
   storefrontSettings   StorefrontSettings?
   orderSettings        OrderSettings?

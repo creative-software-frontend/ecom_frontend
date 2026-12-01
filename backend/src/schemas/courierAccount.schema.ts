@@ -127,6 +127,10 @@ export const toggleCourierSandboxSchema = z.object({
   isSandbox: z.boolean({ error: "isSandbox must be a boolean" }),
 });
 
+export const lockCourierAccountSchema = z.object({
+  isLocked: z.boolean({ error: "isLocked must be a boolean" }),
+});
+
 export type UpsertCourierAccountInput = z.infer<
   typeof upsertCourierAccountSchema
 >;

@@ -364,7 +364,7 @@ export function MobileSidebar({
     <div className="fixed inset-0 z-30 lg:hidden">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="admin-sidebar-shell absolute top-0 left-0 flex h-full flex-col">
-        <div className="admin-sidebar-brand flex h-14 items-center justify-between px-4">
+        <div className="admin-sidebar-brand flex h-14 items-center justify-between bg-(--bg-surface) px-4">
           <div className="text-lg font-semibold">{brandLabel}</div>
           <button type="button" onClick={onClose} aria-label="Close sidebar">
             <X className="h-5 w-5" />

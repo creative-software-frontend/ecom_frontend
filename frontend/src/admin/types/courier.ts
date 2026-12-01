@@ -20,6 +20,7 @@ export type CourierAccount = {
   shopId: number
   slug: CourierSlug
   enabled: boolean
+  isLocked: boolean
   isSandbox: boolean
   supportsSandbox: boolean
   baseUrl: string | null

@@ -9,6 +9,7 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { ShopsTable } from "../../components/super-admin/ShopsTable"
 import { EditShopDrawer } from "@/admin/components/super-admin/EditShopDrawer"
 import { ConfirmToggleShopDialog } from "@/admin/components/super-admin/ConfirmToggleShopDialog"
+import { ShopCourierLocksDrawer } from "@/admin/components/super-admin/ShopCourierLocksDrawer"
 import type { SuperAdminShopListItem } from "@/admin/types/superAdmin"
 import { getErrorMessage } from "@/admin/lib/errors"
 
@@ -24,6 +25,8 @@ export default function AllShopsPage() {
   const updateMutation = useUpdateShopMutation()
 
   const [editShop, setEditShop] = useState<SuperAdminShopListItem | null>(null)
+  const [courierLocksShop, setCourierLocksShop] =
+    useState<SuperAdminShopListItem | null>(null)
   const [toggleTarget, setToggleTarget] =
     useState<SuperAdminShopListItem | null>(null)
   const [toggleError, setToggleError] = useState<string | null>(null)
@@ -125,6 +128,7 @@ export default function AllShopsPage() {
           items={data?.items || []}
           isLoading={isLoading}
           onEdit={(s) => setEditShop(s)}
+          onManageCourierLocks={(s) => setCourierLocksShop(s)}
           onToggleStatus={(s) => {
             setToggleTarget(s)
             setToggleError(null)
@@ -138,6 +142,11 @@ export default function AllShopsPage() {
         shop={editShop}
         onClose={() => setEditShop(null)}
         onSuccess={(msg) => setSuccessMessage(msg)}
+      />
+      <ShopCourierLocksDrawer
+        open={courierLocksShop !== null}
+        shop={courierLocksShop}
+        onClose={() => setCourierLocksShop(null)}
       />
       <ConfirmToggleShopDialog
         open={toggleTarget !== null}

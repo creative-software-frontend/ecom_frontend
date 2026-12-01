@@ -23,6 +23,13 @@ import {
   toggleCourierSandbox,
   upsertCourierAccount,
 } from "../controllers/adminCourierAccount.controller.js";
+import {
+  disconnectSmsGateway,
+  getSmsGateway,
+  testSmsGateway,
+  toggleSmsGateway,
+  upsertSmsGateway,
+} from "../controllers/adminSmsGateway.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requirePermission } from "../middleware/requirePermission.js";
 import {
@@ -88,5 +95,32 @@ router.get("/sms/templates", requirePermission("settings", "read"), listSmsTempl
 router.post("/sms/templates", requirePermission("settings", "create"), createSmsTemplate);
 router.put("/sms/templates/:id", requirePermission("settings", "update"), updateSmsTemplate);
 router.delete("/sms/templates/:id", requirePermission("settings", "delete"), deleteSmsTemplate);
+
+// Custom HTTP REST SMS gateway (shop-scoped, encrypted credentials)
+router.get(
+  "/sms/gateway",
+  requirePermission("settings", "read"),
+  getSmsGateway
+);
+router.put(
+  "/sms/gateway",
+  requirePermission("settings", "update"),
+  upsertSmsGateway
+);
+router.patch(
+  "/sms/gateway/toggle",
+  requirePermission("settings", "update"),
+  toggleSmsGateway
+);
+router.post(
+  "/sms/gateway/test",
+  requirePermission("settings", "update"),
+  testSmsGateway
+);
+router.delete(
+  "/sms/gateway/credentials",
+  requirePermission("settings", "delete"),
+  disconnectSmsGateway
+);
 
 export default router;

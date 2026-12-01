@@ -64,6 +64,14 @@ export type AuditAction =
   | "courier.account_disconnect"
   | "courier.account_sandbox"
   | "courier.account_test"
+  | "courier.account_lock"
+  | "courier.account_unlock"
+  | "sms.gateway_update"
+  | "sms.gateway_toggle"
+  | "sms.gateway_test"
+  | "sms.gateway_disconnect"
+  | "sms.gateway_lock"
+  | "sms.gateway_unlock"
   | "upload.image";
 
 export async function logAudit(params: {

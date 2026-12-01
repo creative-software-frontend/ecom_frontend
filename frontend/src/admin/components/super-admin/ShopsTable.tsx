@@ -2,6 +2,7 @@ import DataTable, { type TableColumn } from "react-data-table-component"
 import {
   MoreVertical,
   ExternalLink,
+  Lock,
   Pencil,
   Power,
   PowerOff,
@@ -31,6 +32,7 @@ type ShopsTableProps = {
   isLoading: boolean
   onEdit: (shop: SuperAdminShopListItem) => void
   onToggleStatus: (shop: SuperAdminShopListItem) => void
+  onManageCourierLocks?: (shop: SuperAdminShopListItem) => void
 }
 
 export function ShopsTable({
@@ -38,6 +40,7 @@ export function ShopsTable({
   isLoading,
   onEdit,
   onToggleStatus,
+  onManageCourierLocks,
 }: ShopsTableProps) {
   const columns: TableColumn<SuperAdminShopListItem>[] = [
     {
@@ -146,6 +149,21 @@ export function ShopsTable({
                   <Pencil className="size-3.5" />
                   Edit Shop
                 </button>
+
+                {onManageCourierLocks && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeMenu()
+                      onManageCourierLocks(row)
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                  >
+                    <Lock className="size-3.5" />
+                    API Locks
+                  </button>
+                )}
 
                 {isActive && (
                   <button
