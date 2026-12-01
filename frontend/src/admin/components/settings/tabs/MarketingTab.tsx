@@ -1,58 +1,70 @@
-import { useState } from "react"
-import { useForm, Controller, useWatch } from "react-hook-form"
+import { useEffect, useState } from "react"
+import { Controller, useForm, useWatch, type FieldPath } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
-  Shield,
-  Share2,
-  TrendingUp,
+  BadgeCheck,
   ExternalLink,
+  FlaskConical,
   Info,
   Lock,
-  BadgeCheck,
-  FlaskConical,
+  Share2,
+  Shield,
   Tag,
+  TrendingUp,
 } from "lucide-react"
 import { SettingsLayout } from "../SettingsLayout"
-import { FormToggle, FieldError } from "../SettingsField"
-import { CopyableField } from "../CopyableField"
+import { FieldError, FormToggle } from "../SettingsField"
 import { MaskedTokenField } from "../MaskedTokenField"
+import { ErrorState } from "../../common/ErrorState"
+import { InlineNotice } from "../../common/InlineNotice"
+import { LoadingState } from "../../common/LoadingState"
+import { ApiError } from "../../../api/client"
+import { useAuth } from "../../../auth/AuthProvider"
 import {
-  marketingSchema,
+  useMarketingSettingsQuery,
+  useUpdateMarketingSettingsMutation,
+} from "../../../hooks/useSettingsQuery"
+import { getErrorMessage } from "../../../lib/errors"
+import { can } from "../../../lib/permissions"
+import {
   defaultMarketingValues,
+  marketingSchema,
   type MarketingFormValues,
 } from "../../../schemas/marketingSchema"
 import type { MarketingSettings } from "../../../types/settings"
 
-/* ================================================================
-   Mock — server state for tokens.
-   Real API sends: `token_saved`, `token_updated_at` (never the token).
-   ================================================================ */
+const FORM_FIELD_PATHS: readonly FieldPath<MarketingFormValues>[] = [
+  "facebook.enabled",
+  "facebook.pixel_id",
+  "facebook.test_event_code",
+  "facebook.token_input",
+  "tiktok.enabled",
+  "tiktok.pixel_id",
+  "tiktok.token_input",
+  "gtm.enabled",
+  "gtm.container_id",
+]
 
-const mockServerState: MarketingSettings = {
-  facebook: {
-    enabled: true,
-    pixel_id: "849201948201940",
-    test_event_code: "TEST84920",
-    token_saved: true,
-    token_updated_at: "2026-10-12T00:00:00.000Z",
-  },
-  tiktok: {
-    enabled: true,
-    pixel_id: "CTR9824X82901P",
-    token_saved: true,
-    token_updated_at: "2026-09-04T00:00:00.000Z",
-  },
-  gtm: {
-    enabled: false,
-    container_id: "",
-  },
+function toFormValues(data: MarketingSettings): MarketingFormValues {
+  return {
+    facebook: {
+      enabled: data.facebook.enabled,
+      pixel_id: data.facebook.pixel_id ?? "",
+      test_event_code: data.facebook.test_event_code ?? "",
+      token_input: "",
+    },
+    tiktok: {
+      enabled: data.tiktok.enabled,
+      pixel_id: data.tiktok.pixel_id ?? "",
+      token_input: "",
+    },
+    gtm: {
+      enabled: data.gtm.enabled,
+      container_id: data.gtm.container_id ?? "",
+    },
+  }
 }
 
-/* ================================================================
-   Sub-components
-   ================================================================ */
-
-// Status chip that flips between Active/Inactive with the toggle.
 function StatusChip({ active, note }: { active: boolean; note?: string }) {
   if (!active) {
     return (
@@ -70,7 +82,6 @@ function StatusChip({ active, note }: { active: boolean; note?: string }) {
   )
 }
 
-// Shared integration header: icon + title + status + external link + toggle.
 function IntegrationHeader({
   iconBg,
   icon,
@@ -82,6 +93,7 @@ function IntegrationHeader({
   externalHref,
   enabled,
   onToggle,
+  disabled,
 }: {
   iconBg: string
   icon: React.ReactNode
@@ -93,6 +105,7 @@ function IntegrationHeader({
   externalHref: string
   enabled: boolean
   onToggle: (next: boolean) => void
+  disabled?: boolean
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -124,64 +137,143 @@ function IntegrationHeader({
           {externalLabel}
           <ExternalLink className="size-3" />
         </a>
-        <FormToggle checked={enabled} onChange={onToggle} />
+        <FormToggle checked={enabled} onChange={onToggle} disabled={disabled} />
       </div>
     </div>
   )
 }
 
-/* ================================================================
-   MarketingTab
-   ================================================================ */
-
 export default function MarketingTab() {
+  const { state } = useAuth()
+  const user = state.status === "authenticated" ? state.user : null
+  const canUpdate = can(user, "marketing", "update")
+
+  const { data, isLoading, error, refetch } = useMarketingSettingsQuery()
+  const updateMutation = useUpdateMarketingSettingsMutation()
+  const [saveNotice, setSaveNotice] = useState<{
+    variant: "success" | "error"
+    message: string
+  } | null>(null)
+  const [editingFbToken, setEditingFbToken] = useState(false)
+  const [editingTtToken, setEditingTtToken] = useState(false)
+
   const {
     register,
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<MarketingFormValues>({
     resolver: zodResolver(marketingSchema),
     defaultValues: defaultMarketingValues,
   })
 
-  // Per-field "replace token" editing flags — UI-only state, not part of form.
-  const [editingFbToken, setEditingFbToken] = useState(false)
-  const [editingTtToken, setEditingTtToken] = useState(false)
+  useEffect(() => {
+    if (data) {
+      reset(toFormValues(data))
+      setEditingFbToken(false)
+      setEditingTtToken(false)
+    }
+  }, [data, reset])
 
-  // Watch enabled flags so the header chip and tab badge stay in sync.
   const fbEnabled = useWatch({ control, name: "facebook.enabled" })
   const ttEnabled = useWatch({ control, name: "tiktok.enabled" })
   const gtmEnabled = useWatch({ control, name: "gtm.enabled" })
-  // const activeCount = Number(fbEnabled) + Number(ttEnabled) + Number(gtmEnabled)
 
-  async function onSubmit(data: MarketingFormValues) {
-    // TODO: wire to API — only send token_input if non-empty (means replace).
-    // Backend behaviour: empty token_input = keep existing token.
-    console.log("Save marketing", data)
-    await new Promise((r) => setTimeout(r, 400))
-    reset(data)
-    setEditingFbToken(false)
-    setEditingTtToken(false)
+  const isLocked = Boolean(data?.isLocked)
+  const isReadOnly = !canUpdate || isLocked
+
+  async function onSubmit(values: MarketingFormValues) {
+    setSaveNotice(null)
+    try {
+      await updateMutation.mutateAsync(values)
+      setSaveNotice({
+        variant: "success",
+        message: "Marketing settings saved successfully.",
+      })
+    } catch (err) {
+      const message = getErrorMessage(err, "Failed to save marketing settings.")
+      const fieldErrors = err instanceof ApiError ? err.fieldErrors : null
+      if (fieldErrors) {
+        for (const path of FORM_FIELD_PATHS) {
+          const fieldMessage = fieldErrors[path]
+          if (fieldMessage) setError(path, { type: "server", message: fieldMessage })
+        }
+        for (const [path, fieldMessage] of Object.entries(fieldErrors)) {
+          if (!FORM_FIELD_PATHS.includes(path as FieldPath<MarketingFormValues>)) {
+            setError(path as FieldPath<MarketingFormValues>, {
+              type: "server",
+              message: fieldMessage,
+            })
+          }
+        }
+      }
+      setSaveNotice({ variant: "error", message })
+    }
   }
 
   function handleDiscard() {
-    reset()
+    if (data) reset(toFormValues(data))
+    else reset(defaultMarketingValues)
     setEditingFbToken(false)
     setEditingTtToken(false)
+    setSaveNotice(null)
+  }
+
+  if (isLoading) {
+    return (
+      <SettingsLayout activeTab="marketing" isDirty={false} isSaving={false}>
+        <LoadingState className="py-12 text-center text-sm text-(--text-muted)">
+          Loading marketing settings...
+        </LoadingState>
+      </SettingsLayout>
+    )
+  }
+
+  if (error || !data) {
+    return (
+      <SettingsLayout activeTab="marketing" isDirty={false} isSaving={false}>
+        <ErrorState
+          message={getErrorMessage(error, "Failed to load marketing settings.")}
+          onRetry={() => void refetch()}
+          className="py-12 text-center text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-3 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary)"
+        />
+      </SettingsLayout>
+    )
   }
 
   return (
     <SettingsLayout
       activeTab="marketing"
-      // badges={{ marketing: activeCount }}
-      isDirty={isDirty}
+      isDirty={isDirty && !isReadOnly}
       isSaving={isSubmitting}
-      onDiscard={handleDiscard}
-      onSave={handleSubmit(onSubmit)}
+      onDiscard={isReadOnly ? undefined : handleDiscard}
+      onSave={isReadOnly ? undefined : handleSubmit(onSubmit)}
     >
-      {/* ---------- Restricted access banner ---------- */}
+      {saveNotice && (
+        <InlineNotice
+          message={saveNotice.message}
+          variant={saveNotice.variant}
+          dismissLabel="Dismiss notice"
+          onDismiss={() => setSaveNotice(null)}
+        />
+      )}
+
+      {isLocked && (
+        <div className="flex items-start gap-3 rounded-md border border-(--status-pending-text) bg-(--status-pending-bg) px-4 py-3 text-sm text-(--status-pending-text)">
+          <Lock className="mt-0.5 size-4 shrink-0" />
+          <div>
+            <p className="font-medium">Marketing settings are locked</p>
+            <p className="mt-0.5 text-xs opacity-90">
+              Marketing credentials are locked by platform administration. Contact
+              support to unlock.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-md border border-(--border-light) bg-(--bg-surface-hover) p-4">
         <div className="flex items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-white">
@@ -197,16 +289,14 @@ export default function MarketingTab() {
               </span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-(--text-muted)">
-              Tracking pixels inject low-latency measurement scripts directly
-              into customer storefront pages to dispatch server-side telemetry
-              and track campaign performance. Tokens operate in high-privilege
-              context.
+              Tracking pixels inject low-latency measurement scripts directly into
+              customer storefront pages to dispatch server-side telemetry and track
+              campaign performance. Tokens operate in high-privilege context.
             </p>
           </div>
         </div>
       </div>
 
-      {/* ---------- Facebook Pixel & CAPI ---------- */}
       <section className="space-y-4 rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
         <Controller
           control={control}
@@ -223,25 +313,33 @@ export default function MarketingTab() {
               externalHref="https://business.facebook.com/events_manager"
               enabled={field.value}
               onToggle={field.onChange}
+              disabled={isReadOnly}
             />
           )}
         />
 
         {fbEnabled ? (
           <div className="space-y-3 rounded-md bg-(--bg-surface-hover) p-3">
-            {/* Pixel ID + Test Event Code row */}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Controller
-                control={control}
-                name="facebook.pixel_id"
-                render={({ field }) => (
-                  <CopyableField
-                    label="Pixel ID"
-                    value={field.value}
-                    hint="Dataset ID"
-                  />
+              <div>
+                <label
+                  htmlFor="fb-pixel-id"
+                  className="mb-1.5 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
+                >
+                  Pixel ID
+                </label>
+                <input
+                  id="fb-pixel-id"
+                  type="text"
+                  disabled={isReadOnly}
+                  placeholder="e.g. 849201948201940"
+                  className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20 disabled:cursor-not-allowed disabled:opacity-60"
+                  {...register("facebook.pixel_id")}
+                />
+                {errors.facebook?.pixel_id && (
+                  <FieldError>{errors.facebook.pixel_id.message}</FieldError>
                 )}
-              />
+              </div>
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label
@@ -262,8 +360,9 @@ export default function MarketingTab() {
                   <input
                     id="fb-test-event"
                     type="text"
+                    disabled={isReadOnly}
                     placeholder="TEST84920"
-                    className="h-full min-w-0 flex-1 bg-transparent text-sm text-(--text-primary) outline-none"
+                    className="h-full min-w-0 flex-1 bg-transparent text-sm text-(--text-primary) outline-none disabled:cursor-not-allowed disabled:opacity-60"
                     {...register("facebook.test_event_code")}
                   />
                 </div>
@@ -275,23 +374,22 @@ export default function MarketingTab() {
               </div>
             </div>
 
-            {/* Token field */}
             <MaskedTokenField
               id="fb-token"
               label="Conversions API Access Token"
-              saved={mockServerState.facebook.token_saved}
-              savedAt={mockServerState.facebook.token_updated_at}
+              saved={data.facebook.token_saved}
+              savedAt={data.facebook.token_updated_at}
               editing={editingFbToken}
               onReplace={() => setEditingFbToken(true)}
               onCancel={() => setEditingFbToken(false)}
               register={register("facebook.token_input")}
               error={errors.facebook?.token_input?.message}
+              disabled={isReadOnly}
             />
           </div>
         ) : null}
       </section>
 
-      {/* ---------- TikTok Pixel & Events API ---------- */}
       <section className="space-y-4 rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
         <Controller
           control={control}
@@ -307,40 +405,49 @@ export default function MarketingTab() {
               externalHref="https://ads.tiktok.com/i18n/dashboard"
               enabled={field.value}
               onToggle={field.onChange}
+              disabled={isReadOnly}
             />
           )}
         />
 
         {ttEnabled ? (
           <div className="space-y-3 rounded-md bg-(--bg-surface-hover) p-3">
-            <Controller
-              control={control}
-              name="tiktok.pixel_id"
-              render={({ field }) => (
-                <CopyableField
-                  label="Pixel ID"
-                  value={field.value}
-                  hint="TikTok Web Pixel ID"
-                />
+            <div>
+              <label
+                htmlFor="tt-pixel-id"
+                className="mb-1.5 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
+              >
+                Pixel ID
+              </label>
+              <input
+                id="tt-pixel-id"
+                type="text"
+                disabled={isReadOnly}
+                placeholder="e.g. CTR9824X82901P"
+                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20 disabled:cursor-not-allowed disabled:opacity-60"
+                {...register("tiktok.pixel_id")}
+              />
+              {errors.tiktok?.pixel_id && (
+                <FieldError>{errors.tiktok.pixel_id.message}</FieldError>
               )}
-            />
+            </div>
 
             <MaskedTokenField
               id="tt-token"
               label="Events API Access Token"
-              saved={mockServerState.tiktok.token_saved}
-              savedAt={mockServerState.tiktok.token_updated_at}
+              saved={data.tiktok.token_saved}
+              savedAt={data.tiktok.token_updated_at}
               editing={editingTtToken}
               onReplace={() => setEditingTtToken(true)}
               onCancel={() => setEditingTtToken(false)}
               register={register("tiktok.token_input")}
               error={errors.tiktok?.token_input?.message}
+              disabled={isReadOnly}
             />
           </div>
         ) : null}
       </section>
 
-      {/* ---------- Google Tag Manager ---------- */}
       <section className="space-y-4 rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
         <Controller
           control={control}
@@ -357,6 +464,7 @@ export default function MarketingTab() {
               externalHref="https://tagmanager.google.com/"
               enabled={field.value}
               onToggle={field.onChange}
+              disabled={isReadOnly}
             />
           )}
         />
@@ -376,7 +484,8 @@ export default function MarketingTab() {
                 placeholder="GTM-XXXXXXX"
                 autoComplete="off"
                 spellCheck={false}
-                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 font-mono text-[13px] tracking-wide text-(--text-primary) transition-all outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
+                disabled={isReadOnly}
+                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 font-mono text-[13px] tracking-wide text-(--text-primary) transition-all outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20 disabled:cursor-not-allowed disabled:opacity-60"
                 {...register("gtm.container_id")}
               />
               {errors.gtm?.container_id && (
@@ -388,13 +497,12 @@ export default function MarketingTab() {
               </p>
             </div>
 
-            {/* Info note about deploy behavior */}
             <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-3">
               <div className="flex items-start gap-2">
                 <Info className="mt-0.5 size-3.5 shrink-0 text-(--text-muted)" />
                 <p className="text-[11px] leading-relaxed text-(--text-muted)">
-                  Container is injected into storefront pages on next deploy.
-                  For server-side tagging (sGTM), configure the separate
+                  Container is injected into storefront pages on next deploy. For
+                  server-side tagging (sGTM), configure the separate
                   server-container URL — not managed here.
                 </p>
               </div>
@@ -403,13 +511,12 @@ export default function MarketingTab() {
         ) : null}
       </section>
 
-      {/* ---------- Encryption footer banner ---------- */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-(--border-light) bg-(--bg-surface-hover) px-4 py-3">
         <div className="flex items-center gap-2 text-xs text-(--text-muted)">
           <Lock className="size-3.5 shrink-0" />
           <span>
-            Tokens are stored securely using field-level encryption and are
-            never shown again in plain text.
+            Tokens are stored securely using field-level encryption and are never
+            shown again in plain text.
           </span>
         </div>
         <span className="inline-flex items-center gap-1 text-xs font-medium text-(--text-muted)">
@@ -417,17 +524,6 @@ export default function MarketingTab() {
           TLS 1.3 Strict
         </span>
       </div>
-
-      {/* Info note about token semantics (only shown when no token saved yet) */}
-      {!mockServerState.facebook.token_saved && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-          <Info className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            No Facebook token saved yet. Paste a token to enable the Conversions
-            API.
-          </span>
-        </div>
-      )}
     </SettingsLayout>
   )
 }

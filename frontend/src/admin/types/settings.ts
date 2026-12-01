@@ -117,6 +117,7 @@ export type GtmSettings = {
 }
 
 export type MarketingSettings = {
+  isLocked: boolean
   facebook: MarketingIntegration
   tiktok: MarketingIntegration
   gtm: GtmSettings

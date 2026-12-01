@@ -18,6 +18,11 @@ import {
   toSafeSmsGatewayAccount,
 } from "./adminSmsGateway.controller.js";
 import { lockSmsGatewaySchema } from "../schemas/smsGateway.schema.js";
+import {
+  ensureShopMarketingSettings,
+  toSafeMarketingSettings,
+} from "./adminMarketingSettings.controller.js";
+import { lockMarketingSettingsSchema } from "../schemas/marketingSettings.schema.js";
 
 /* ================================================================
    Platform-controlled courier credential locks.
@@ -188,6 +193,86 @@ export async function setShopSmsGatewayLock(req: Request, res: Response) {
     });
   } catch (error) {
     console.error("Error setting SMS gateway lock:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+/* ================================================================
+   Platform-controlled marketing credential locks.
+   Uses the shared safe serializer; tokens never leave the server.
+   ================================================================ */
+
+export async function getShopMarketingSettings(req: Request, res: Response) {
+  const shopId = parseId(req.params.id);
+  if (shopId === null) {
+    return res.status(400).json({ success: false, message: "Invalid shop id" });
+  }
+
+  try {
+    const shop = await prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true },
+    });
+    if (!shop) {
+      return res.status(404).json({ success: false, message: "Shop not found" });
+    }
+
+    const row = await ensureShopMarketingSettings(shop.id);
+    return res.status(200).json({
+      success: true,
+      data: toSafeMarketingSettings(row),
+    });
+  } catch (error) {
+    console.error("Error loading shop marketing settings:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function setShopMarketingLock(req: Request, res: Response) {
+  const shopId = parseId(req.params.id);
+  if (shopId === null) {
+    return res.status(400).json({ success: false, message: "Invalid shop id" });
+  }
+
+  const parsed = lockMarketingSettingsSchema.safeParse(req.body);
+  if (!parsed.success) return sendValidationError(res, parsed.error);
+
+  try {
+    const shop = await prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true },
+    });
+    if (!shop) {
+      return res.status(404).json({ success: false, message: "Shop not found" });
+    }
+
+    const existing = await ensureShopMarketingSettings(shop.id);
+    const updated = await prisma.marketingSettings.update({
+      where: { id: existing.id },
+      data: { isLocked: parsed.data.isLocked },
+    });
+
+    void logAudit({
+      req,
+      action: parsed.data.isLocked
+        ? "marketing.settings_lock"
+        : "marketing.settings_unlock",
+      entityType: "marketing_settings",
+      entityId: updated.id,
+      targetShopId: shop.id,
+      metadata: { isLocked: updated.isLocked },
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: toSafeMarketingSettings(updated),
+    });
+  } catch (error) {
+    console.error("Error setting marketing settings lock:", error);
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });

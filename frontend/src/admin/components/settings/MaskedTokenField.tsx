@@ -27,6 +27,7 @@ type MaskedTokenFieldProps = {
   register: UseFormRegisterReturn
   error?: string
   help?: ReactNode
+  disabled?: boolean
 }
 
 // Relative "last updated" hint for the header row.
@@ -47,6 +48,7 @@ export function MaskedTokenField({
   register,
   error,
   help,
+  disabled = false,
 }: MaskedTokenFieldProps) {
   const showMasked = saved && !editing
 
@@ -85,8 +87,9 @@ export function MaskedTokenField({
             type="text"
             autoComplete="off"
             spellCheck={false}
+            disabled={disabled}
             placeholder={saved ? "Paste the new token…" : "Paste the token…"}
-            className="h-full min-w-0 flex-1 bg-transparent text-sm text-(--text-primary) outline-none placeholder:text-(--text-muted)"
+            className="h-full min-w-0 flex-1 bg-transparent text-sm text-(--text-primary) outline-none placeholder:text-(--text-muted) disabled:cursor-not-allowed disabled:opacity-60"
             {...register}
           />
         )}
@@ -102,7 +105,8 @@ export function MaskedTokenField({
             <button
               type="button"
               onClick={onReplace}
-              className="inline-flex h-7 items-center rounded border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+              disabled={disabled}
+              className="inline-flex h-7 items-center rounded border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-60"
             >
               Replace
             </button>
@@ -110,7 +114,8 @@ export function MaskedTokenField({
             <button
               type="button"
               onClick={onCancel}
-              className="inline-flex h-7 items-center rounded border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+              disabled={disabled}
+              className="inline-flex h-7 items-center rounded border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-60"
             >
               Cancel
             </button>

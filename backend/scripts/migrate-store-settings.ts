@@ -89,7 +89,7 @@ async function main() {
     phone: row.phone,
   });
 
-  // Seed empty settings for the default shop; marketing stays a platform singleton.
+  // Seed empty settings for the default shop.
   await Promise.all([
     prisma.storefrontSettings.upsert({
       where: { shopId: shop.id },
@@ -102,13 +102,13 @@ async function main() {
       create: { shopId: shop.id },
     }),
     prisma.marketingSettings.upsert({
-      where: { id: 1 },
+      where: { shopId: shop.id },
       update: {},
-      create: { id: 1 },
+      create: { shopId: shop.id },
     }),
   ]);
   console.log(
-    `✅ Empty settings seeded for shop ${shop.id} (storefront, order) and platform marketing singleton`,
+    `✅ Empty settings seeded for shop ${shop.id} (storefront, order, marketing)`,
   );
 }
 

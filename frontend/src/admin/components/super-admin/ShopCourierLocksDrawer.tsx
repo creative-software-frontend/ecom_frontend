@@ -15,6 +15,7 @@ import type {
   CourierAccountStatus,
   CourierSlug,
 } from "../../types/courier"
+import type { MarketingSettings } from "../../types/settings"
 import type { SmsGatewayAccount } from "../../types/smsGateway"
 import type { SuperAdminShopListItem } from "../../types/superAdmin"
 
@@ -45,6 +46,9 @@ const courierLocksKey = (shopId: number) =>
 
 const smsGatewayKey = (shopId: number) =>
   ["admin", "super", "shops", shopId, "sms-gateway"] as const
+
+const marketingKey = (shopId: number) =>
+  ["admin", "super", "shops", shopId, "marketing"] as const
 
 /** Hostname-only hint so a configured provider cannot leak anything secret. */
 function endpointHint(endpointUrl: string | null): string {
@@ -98,6 +102,11 @@ function DrawerContent({
     queryKey: smsKey,
     queryFn: ({ signal }) =>
       superAdminCourierApi.getSmsGateway(shop.id, signal),
+  })
+
+  const marketingQuery = useQuery({
+    queryKey: marketingKey(shop.id),
+    queryFn: ({ signal }) => superAdminCourierApi.getMarketing(shop.id, signal),
   })
 
   const lockMutation = useMutation({
@@ -168,6 +177,39 @@ function DrawerContent({
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: smsKey })
+    },
+  })
+
+  const marketingLockMutation = useMutation({
+    mutationFn: (isLocked: boolean) =>
+      superAdminCourierApi.setMarketingLock(shop.id, isLocked),
+    onMutate: async (isLocked) => {
+      setNotice(null)
+      const key = marketingKey(shop.id)
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<MarketingSettings>(key)
+      queryClient.setQueryData<MarketingSettings>(key, (current) =>
+        current ? { ...current, isLocked } : current
+      )
+      return { previous }
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(marketingKey(shop.id), context.previous)
+      }
+      setNotice({
+        variant: "error",
+        message: getErrorMessage(error, "Could not update marketing lock."),
+      })
+    },
+    onSuccess: (_data, isLocked) => {
+      setNotice({
+        variant: "success",
+        message: `Marketing credentials ${isLocked ? "locked" : "unlocked"}.`,
+      })
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: marketingKey(shop.id) })
     },
   })
 
@@ -339,9 +381,122 @@ function DrawerContent({
             )}
           </section>
 
+          <section className="space-y-3">
+            <h3 className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
+              Marketing &amp; Tracking
+            </h3>
+
+            {marketingQuery.isLoading && (
+              <LoadingState className="py-6 text-center text-sm text-(--text-muted)">
+                Loading marketing settings…
+              </LoadingState>
+            )}
+
+            {marketingQuery.isError && (
+              <ErrorState
+                message={`Failed to load marketing settings: ${getErrorMessage(
+                  marketingQuery.error,
+                  "Unknown error"
+                )}`}
+                onRetry={() => void marketingQuery.refetch()}
+                className="py-4 text-center text-sm text-(--status-cancelled-text)"
+                buttonClassName="mt-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary)"
+              />
+            )}
+
+            {marketingQuery.data && (
+              <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-(--text-primary)">
+                        Marketing Integrations
+                      </span>
+                      <StatusBadge
+                        variant={
+                          marketingQuery.data.facebook.enabled ||
+                          marketingQuery.data.tiktok.enabled ||
+                          marketingQuery.data.gtm.enabled
+                            ? "success"
+                            : "inactive"
+                        }
+                        label={
+                          marketingQuery.data.facebook.enabled ||
+                          marketingQuery.data.tiktok.enabled ||
+                          marketingQuery.data.gtm.enabled
+                            ? "Active"
+                            : "Inactive"
+                        }
+                      />
+                    </div>
+                    <div className="mt-2 space-y-1 text-xs text-(--text-muted)">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-medium text-(--text-primary)">
+                          Facebook
+                        </span>
+                        <span>
+                          {marketingQuery.data.facebook.enabled
+                            ? "Enabled"
+                            : "Disabled"}
+                        </span>
+                        <span>
+                          Token:{" "}
+                          {marketingQuery.data.facebook.token_saved
+                            ? "Saved"
+                            : "Not saved"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-medium text-(--text-primary)">
+                          TikTok
+                        </span>
+                        <span>
+                          {marketingQuery.data.tiktok.enabled
+                            ? "Enabled"
+                            : "Disabled"}
+                        </span>
+                        <span>
+                          Token:{" "}
+                          {marketingQuery.data.tiktok.token_saved
+                            ? "Saved"
+                            : "Not saved"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-medium text-(--text-primary)">
+                          GTM
+                        </span>
+                        <span>
+                          {marketingQuery.data.gtm.enabled ? "Enabled" : "Disabled"}
+                        </span>
+                        <span>
+                          Container:{" "}
+                          {marketingQuery.data.gtm.container_id
+                            ? "Configured"
+                            : "Not configured"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs text-(--text-muted)">
+                      {marketingQuery.data.isLocked ? "Locked" : "Unlocked"}
+                    </span>
+                    <FormToggle
+                      checked={marketingQuery.data.isLocked}
+                      disabled={marketingLockMutation.isPending}
+                      onChange={(next) => marketingLockMutation.mutate(next)}
+                      aria-label={`Lock marketing credentials for ${shop.name}`}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
           <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-2.5 text-[11px] leading-relaxed text-(--text-muted)">
-            Locked APIs cannot change credentials. Shop users can still enable,
-            disable and test the gateway.
+            Locked credentials cannot be changed by shop users. Where supported,
+            shop users can still enable, disable, and test integrations.
           </div>
         </div>
 

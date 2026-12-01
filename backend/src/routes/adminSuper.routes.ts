@@ -27,9 +27,11 @@ import {
 import { getSuperAdminSidebarStats } from "../controllers/adminSuperSidebarStats.controller.js";
 import { getShopCatalogOptions } from "../controllers/adminSuperCatalog.controller.js";
 import {
+  getShopMarketingSettings,
   getShopSmsGateway,
   listShopCourierAccounts,
   setShopCourierLock,
+  setShopMarketingLock,
   setShopSmsGatewayLock,
 } from "../controllers/adminSuperShopCourier.controller.js";
 import adminSuperProductRoutes from "./adminSuperProduct.routes.js";
@@ -81,6 +83,10 @@ router.patch(
 // Platform-controlled SMS gateway credential locks
 router.get("/shops/:id/sms-gateway", getShopSmsGateway);
 router.patch("/shops/:id/sms-gateway/lock", setShopSmsGatewayLock);
+
+// Platform-controlled marketing credential locks
+router.get("/shops/:id/marketing", getShopMarketingSettings);
+router.patch("/shops/:id/marketing/lock", setShopMarketingLock);
 
 // Products
 router.use("/products", adminSuperProductRoutes);

@@ -2,10 +2,12 @@ import { apiRequest } from "./client"
 import type {
   Banner,
   ChangePasswordInput,
+  MarketingSettings,
   OrderSettings,
   StorefrontSettings,
   StoreSettings,
 } from "../types/settings"
+import type { MarketingFormValues } from "../schemas/marketingSchema"
 
 type ApiBanner = {
   id?: number | string
@@ -132,6 +134,17 @@ export const settingsApi = {
 
   updateOrders(data: OrderSettings): Promise<OrderSettings> {
     return apiRequest<OrderSettings>("/shop/settings/orders", {
+      method: "PUT",
+      body: data,
+    })
+  },
+
+  getMarketing(signal?: AbortSignal): Promise<MarketingSettings> {
+    return apiRequest<MarketingSettings>("/shop/settings/marketing", { signal })
+  },
+
+  updateMarketing(data: MarketingFormValues): Promise<MarketingSettings> {
+    return apiRequest<MarketingSettings>("/shop/settings/marketing", {
       method: "PUT",
       body: data,
     })

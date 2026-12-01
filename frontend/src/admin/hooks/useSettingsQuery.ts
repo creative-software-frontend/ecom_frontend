@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { settingsApi } from "../api/settingsApi"
+import type { MarketingFormValues } from "../schemas/marketingSchema"
 import type {
   OrderSettings,
   StorefrontSettings,
@@ -13,6 +14,10 @@ export const STOREFRONT_SETTINGS_QUERY_KEY = [
   "storefront",
 ] as const
 export const ORDER_SETTINGS_QUERY_KEY = [...SETTINGS_QUERY_KEY, "orders"] as const
+export const MARKETING_SETTINGS_QUERY_KEY = [
+  ...SETTINGS_QUERY_KEY,
+  "marketing",
+] as const
 
 export function useStoreSettingsQuery() {
   return useQuery({
@@ -65,6 +70,24 @@ export function useUpdateOrderSettingsMutation() {
     mutationFn: (input: OrderSettings) => settingsApi.updateOrders(input),
     onSuccess: (updated) => {
       qc.setQueryData(ORDER_SETTINGS_QUERY_KEY, updated)
+    },
+  })
+}
+
+export function useMarketingSettingsQuery() {
+  return useQuery({
+    queryKey: MARKETING_SETTINGS_QUERY_KEY,
+    queryFn: ({ signal }) => settingsApi.getMarketing(signal),
+    staleTime: 60 * 1000,
+  })
+}
+
+export function useUpdateMarketingSettingsMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: MarketingFormValues) => settingsApi.updateMarketing(input),
+    onSuccess: (updated) => {
+      qc.setQueryData(MARKETING_SETTINGS_QUERY_KEY, updated)
     },
   })
 }

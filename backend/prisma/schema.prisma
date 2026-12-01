@@ -256,9 +256,8 @@ model MobileVerification {
 }
 
 // ==================================================================
-// Settings — one row per shop for store/storefront/orders.
+// Settings — one row per shop for store/storefront/orders/marketing.
 // Pattern: upsert on `where: { shopId }` with shopId from req.user.
-// MarketingSettings remains a platform singleton (id=1) for now.
 // ==================================================================
 
 model StoreSettings {
@@ -326,7 +325,10 @@ model OrderSettings {
 }
 
 model MarketingSettings {
-  id                     Int       @id @default(1)
+  id       Int     @id @default(autoincrement())
+  shopId   Int     @unique @map("shop_id")
+  isLocked Boolean @default(false) @map("is_locked")
+
   facebookEnabled        Boolean   @default(false) @map("facebook_enabled")
   facebookPixelId        String?   @map("facebook_pixel_id")
   facebookTestEventCode  String?   @map("facebook_test_event_code")
@@ -339,7 +341,12 @@ model MarketingSettings {
   tiktokTokenEncrypted String?   @map("tiktok_token_encrypted") @db.Text
   tiktokTokenUpdatedAt DateTime? @map("tiktok_token_updated_at")
 
+  gtmEnabled     Boolean @default(false) @map("gtm_enabled")
+  gtmContainerId String? @map("gtm_container_id")
+
   updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@map("marketing_settings")
 }
@@ -582,6 +589,7 @@ model Shop {
   storeSettings        StoreSettings?
   storefrontSettings   StorefrontSettings?
   orderSettings        OrderSettings?
+  marketingSettings    MarketingSettings?
   banners              Banner[]
 
   @@map("shops")

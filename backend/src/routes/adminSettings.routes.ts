@@ -12,6 +12,10 @@ import {
   updateOrderSettings,
 } from "../controllers/adminOrderSettings.controller.js";
 import {
+  getMarketingSettings,
+  updateMarketingSettings,
+} from "../controllers/adminMarketingSettings.controller.js";
+import {
   getCourierSettings,
   updateCourierSettings,
 } from "../controllers/adminCourierSettings.controller.js";
@@ -57,6 +61,18 @@ router.put(
 // Order settings
 router.get("/orders", requirePermission("settings", "read"), getOrderSettings);
 router.put("/orders", requirePermission("settings", "update"), updateOrderSettings);
+
+// Marketing settings
+router.get(
+  "/marketing",
+  requirePermission("marketing", "read"),
+  getMarketingSettings
+);
+router.put(
+  "/marketing",
+  requirePermission("marketing", "update"),
+  updateMarketingSettings
+);
 
 // Courier settings
 router.get("/courier", requirePermission("courier", "read"), getCourierSettings);
