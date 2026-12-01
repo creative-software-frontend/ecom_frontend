@@ -59,13 +59,12 @@ SELECT
     NOW(3),
     NOW(3)
 FROM (
-    SELECT
+    SELECT DISTINCT
         p.shop_id,
         TRIM(p.brand_name) AS name,
         TRIM(BOTH '-' FROM LEFT(REGEXP_REPLACE(LOWER(TRIM(p.brand_name)), '[^a-z0-9]+', '-'), 60)) AS base_slug
     FROM `products` p
     WHERE p.brand_name IS NOT NULL AND TRIM(p.brand_name) <> ''
-    GROUP BY p.shop_id, TRIM(p.brand_name)
 ) src;
 
 -- Top-level categories from distinct, non-empty product category values.
@@ -82,13 +81,12 @@ SELECT
     NOW(3),
     NOW(3)
 FROM (
-    SELECT
+    SELECT DISTINCT
         p.shop_id,
         TRIM(p.category) AS name,
         TRIM(BOTH '-' FROM LEFT(REGEXP_REPLACE(LOWER(TRIM(p.category)), '[^a-z0-9]+', '-'), 60)) AS base_slug
     FROM `products` p
     WHERE p.category IS NOT NULL AND TRIM(p.category) <> ''
-    GROUP BY p.shop_id, TRIM(p.category)
 ) src;
 
 -- Subcategories linked to their parent category from the same shop.
