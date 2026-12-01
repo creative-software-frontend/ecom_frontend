@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = {
   user: { findUnique: vi.fn() },
-  shop: { findUnique: vi.fn() },
+  shop: {
+    findUnique: vi.fn(),
+    update: vi.fn().mockResolvedValue({ id: 1 }),
+  },
   storeSettings: { findUnique: vi.fn(), upsert: vi.fn() },
   storefrontSettings: { findUnique: vi.fn(), upsert: vi.fn() },
   orderSettings: { findUnique: vi.fn(), upsert: vi.fn() },

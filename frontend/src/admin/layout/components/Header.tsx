@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import {
   Bell,
   ChevronDown,
+  ExternalLink,
   History,
   Megaphone,
   Menu,
@@ -11,7 +12,7 @@ import {
   Wallet,
   X,
 } from "lucide-react"
-import { useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { useAuth } from "../../auth/AuthProvider"
 import {
   shopNewsApi,
@@ -117,9 +118,21 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           <Menu className="h-5 w-5" />
         </button>
         {currentUser?.shop?.name && (
-          <span className="hidden items-center rounded-md border border-(--border-light) bg-(--bg-app) px-2.5 py-1 text-xs font-medium text-(--text-primary) sm:inline-flex">
+          <span className="hidden items-center rounded-md border border-(--border-light) bg-(--bg-app) px-2.5 py-2 text-xs font-medium text-(--text-primary) sm:inline-flex">
             {currentUser.shop.name}
           </span>
+        )}
+        {!isSuperAdmin && currentUser?.shop?.slug && (
+          <Link
+            to={`/s/${currentUser.shop.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Open public storefront (/s/${currentUser.shop.slug})`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-2.5 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) hover:text-primary"
+          >
+            <ExternalLink className="size-3.5 text-primary" />
+            <span className="hidden sm:inline">View Store</span>
+          </Link>
         )}
       </div>
 

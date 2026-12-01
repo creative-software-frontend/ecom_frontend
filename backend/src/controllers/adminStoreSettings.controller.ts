@@ -126,11 +126,17 @@ export async function updateStoreSettings(req: Request, res: Response) {
   };
 
   try {
-    const row = await prisma.storeSettings.upsert({
-      where: { shopId },
-      update: values,
-      create: { shopId, ...values },
-    });
+    const [row] = await prisma.$transaction([
+      prisma.storeSettings.upsert({
+        where: { shopId },
+        update: values,
+        create: { shopId, ...values },
+      }),
+      prisma.shop.update({
+        where: { id: shopId },
+        data: { name: d.name },
+      }),
+    ]);
 
     void logAudit({
       req,
@@ -138,6 +144,7 @@ export async function updateStoreSettings(req: Request, res: Response) {
       entityType: "store_settings",
       entityId: row.id,
       targetShopId: shopId,
+      metadata: { name: row.name },
     });
 
     return res.json({ success: true, data: toApiShape(row) });
