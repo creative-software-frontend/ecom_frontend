@@ -43,3 +43,34 @@ export type SmsGatewayTestResult = {
   message: string
   account: SmsGatewayAccount
 }
+
+export type SmsAudienceSourceFilter = "all" | "website" | "manual"
+export type SmsAudienceDaysFilter = "7" | "30" | "90" | "all"
+
+export type SmsAudienceSample = {
+  name: string
+  orderNumber: string
+  productName: string
+  trackingCode: string
+}
+
+export type SmsAudienceSummary = {
+  totalRecipients: number
+  maxBatchSize: number
+  exceedsLimit: boolean
+  sample: SmsAudienceSample | null
+}
+
+export type SmsBroadcastInput = {
+  title?: string
+  message: string
+  q?: string
+  source: SmsAudienceSourceFilter
+  days: SmsAudienceDaysFilter
+}
+
+export type SmsBroadcastResult = {
+  totalRecipients: number
+  sentCount: number
+  failedCount: number
+}

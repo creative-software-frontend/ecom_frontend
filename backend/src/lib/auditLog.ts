@@ -75,6 +75,7 @@ export type AuditAction =
   | "sms.gateway_disconnect"
   | "sms.gateway_lock"
   | "sms.gateway_unlock"
+  | "sms.campaign_broadcast"
   | "upload.image";
 
 export async function logAudit(params: {

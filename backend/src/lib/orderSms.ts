@@ -89,9 +89,17 @@ function readStatusSmsConfig(value: unknown): StatusSmsConfig {
   return config;
 }
 
-function renderTemplate(
+export type RenderSmsTemplateInput = {
+  customerName: string;
+  orderNumber: string;
+  productNames: string[];
+  trackingCode?: string | null;
+  total: number;
+};
+
+export function renderSmsTemplate(
   template: string,
-  input: DispatchOrderStatusSmsInput,
+  input: RenderSmsTemplateInput,
   shopName: string,
 ): string {
   const productNames = input.productNames
@@ -173,7 +181,7 @@ export async function dispatchOrderStatusSms(
       console.error("Order SMS shop lookup failed:", error);
     }
 
-    const message = renderTemplate(template, input, shopName);
+    const message = renderSmsTemplate(template, input, shopName);
 
     const gateway = await prisma.smsGatewayAccount.findUnique({
       where: { shopId: input.shopId },

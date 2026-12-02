@@ -5,8 +5,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { smsGatewayApi } from "../api/smsGatewayApi"
-import type { SmsLogsQueryParams } from "../api/smsGatewayApi"
+import type { SmsAudienceQueryParams, SmsLogsQueryParams } from "../api/smsGatewayApi"
 import type {
+  SmsBroadcastInput,
   SmsGatewayAccount,
   TestSmsGatewayInput,
   UpdateSmsGatewayInput,
@@ -24,6 +25,14 @@ export const SMS_LOGS_QUERY_KEY = [
   "settings",
   "sms",
   "logs",
+] as const
+
+export const SMS_AUDIENCE_QUERY_KEY = [
+  "admin",
+  "settings",
+  "sms",
+  "campaign",
+  "audience",
 ] as const
 
 export function useSmsGatewayQuery() {
@@ -82,6 +91,26 @@ export function useTestSmsGatewayMutation() {
         SMS_GATEWAY_QUERY_KEY,
         result.account
       )
+      void qc.invalidateQueries({ queryKey: SMS_LOGS_QUERY_KEY })
+    },
+  })
+}
+
+export function useSmsAudienceQuery(params: SmsAudienceQueryParams) {
+  return useQuery({
+    queryKey: [...SMS_AUDIENCE_QUERY_KEY, params],
+    queryFn: ({ signal }) => smsGatewayApi.getAudience(params, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 15 * 1000,
+  })
+}
+
+export function useBroadcastSmsCampaignMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: SmsBroadcastInput) => smsGatewayApi.broadcastCampaign(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: SMS_LOGS_QUERY_KEY })
     },
   })
 }

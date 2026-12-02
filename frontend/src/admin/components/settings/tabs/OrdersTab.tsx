@@ -14,6 +14,8 @@ import {
   Truck,
   CircleCheck,
   Ban,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { SettingsLayout, SettingsCard } from "../SettingsLayout"
@@ -123,7 +125,7 @@ function ComingSoonCard({
   return (
     <div className="rounded-md border border-(--border-light) bg-(--bg-surface) opacity-80">
       <div className="flex items-start justify-between gap-3 p-4 pb-3">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 sm:col-span-2">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-(--bg-table-header) text-(--text-muted)">
             {icon}
           </span>
@@ -244,6 +246,7 @@ export default function OrdersTab() {
   const [customTemplates, setCustomTemplates] = useState<SmsTemplateOption[]>(
     []
   )
+  const [orderStatusSmsExpanded, setOrderStatusSmsExpanded] = useState(true)
 
   const {
     control,
@@ -537,8 +540,18 @@ export default function OrdersTab() {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {/* Order status SMS automation */}
               <div className="rounded-md border border-(--border-light) bg-(--bg-surface) md:col-span-2">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-(--border-light) p-4">
-                  <div className="flex min-w-0 items-center gap-2">
+                <div
+                  className={`flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center ${orderStatusSmsExpanded ? "border-b border-(--border-light)" : ""}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOrderStatusSmsExpanded((expanded) => !expanded)
+                    }
+                    aria-expanded={orderStatusSmsExpanded}
+                    aria-controls="order-status-sms-content"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
                     <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-(--primary-soft) text-(--primary)">
                       <MessageSquare className="size-4" />
                     </span>
@@ -551,98 +564,128 @@ export default function OrdersTab() {
                         ম্যানেজ করুন।
                       </p>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate("/shop/settings/sms")}
-                    className="inline-flex h-8 items-center rounded-md border border-(--border-light) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:border-(--primary) hover:text-(--primary)"
-                  >
-                    Manage SMS templates
                   </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate("/shop/settings/sms")}
+                      className="inline-flex h-8 items-center rounded-md border border-(--border-light) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:border-(--primary) hover:text-(--primary)"
+                    >
+                      Manage SMS templates
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOrderStatusSmsExpanded((expanded) => !expanded)
+                      }
+                      aria-expanded={orderStatusSmsExpanded}
+                      aria-controls="order-status-sms-content"
+                      aria-label={`${orderStatusSmsExpanded ? "Collapse" : "Expand"} Order status SMS`}
+                      className="rounded p-1 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+                    >
+                      {orderStatusSmsExpanded ? (
+                        <ChevronUp className="size-4" />
+                      ) : (
+                        <ChevronDown className="size-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="divide-y divide-(--border-light)">
-                  {ORDER_SMS_STATUS_OPTIONS.map((status) => {
-                    const fields = STATUS_SMS_FIELDS[status.id]
-                    const templateValue =
-                      statusSmsValues?.[status.id]?.template ??
-                      status.defaultTemplate
-                    const templateOptions = templateOptionNames.includes(
-                      templateValue
-                    )
-                      ? templateOptionNames
-                      : [templateValue, ...templateOptionNames]
+                {orderStatusSmsExpanded && (
+                  <>
+                    <div
+                      id="order-status-sms-content"
+                      className="grid gap-3 p-4 md:grid-cols-2"
+                    >
+                      {ORDER_SMS_STATUS_OPTIONS.map((status) => {
+                        const fields = STATUS_SMS_FIELDS[status.id]
+                        const templateValue =
+                          statusSmsValues?.[status.id]?.template ??
+                          status.defaultTemplate
+                        const templateOptions = templateOptionNames.includes(
+                          templateValue
+                        )
+                          ? templateOptionNames
+                          : [templateValue, ...templateOptionNames]
 
-                    return (
-                      <div
-                        key={status.id}
-                        className="grid gap-3 px-4 py-3 sm:grid-cols-[180px_minmax(180px,1fr)_auto] sm:items-center"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="flex size-7 items-center justify-center rounded-md bg-(--bg-table-header) text-(--text-muted)">
-                            {status.icon}
-                          </span>
-                          <div>
-                            <p className="text-sm font-semibold text-(--text-primary)">
-                              {status.label}
-                            </p>
-                            <p className="text-xs text-(--text-muted)">
-                              {status.description}
-                            </p>
-                          </div>
-                        </div>
+                        return (
+                          <div
+                            key={status.id}
+                            className="grid gap-3 rounded-md border border-(--border-light) bg-(--bg-app) p-3 sm:grid-cols-[minmax(0,1fr)_auto]"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="flex size-7 items-center justify-center rounded-md bg-(--bg-table-header) text-(--text-muted)">
+                                {status.icon}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-(--text-primary)">
+                                  {status.label}
+                                </p>
+                                <p className="text-xs text-(--text-muted)">
+                                  {status.description}
+                                </p>
+                              </div>
+                            </div>
 
-                        <Controller
-                          control={control}
-                          name={fields.template}
-                          render={({ field }) => (
-                            <select
-                              value={field.value ?? ""}
-                              onChange={field.onChange}
-                              onBlur={field.onBlur}
-                              ref={field.ref}
-                              disabled={
-                                !canUpdate ||
-                                statusSmsValues?.[status.id]?.enabled !== true
-                              }
-                              className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs text-(--text-primary) outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                              aria-label={`${status.label} SMS template`}
-                            >
-                              {templateOptions.map((name) => (
-                                <option key={name} value={name}>
-                                  {name}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        />
-
-                        <Controller
-                          control={control}
-                          name={fields.enabled}
-                          render={({ field }) => (
-                            <FormToggle
-                              checked={field.value ?? false}
-                              disabled={!canUpdate}
-                              onChange={field.onChange}
-                              aria-label={`Enable ${status.label} SMS`}
+                            <Controller
+                              control={control}
+                              name={fields.template}
+                              render={({ field }) => (
+                                <div className="min-w-0">
+                                  <select
+                                    value={field.value ?? ""}
+                                    onChange={field.onChange}
+                                    onBlur={field.onBlur}
+                                    ref={field.ref}
+                                    disabled={
+                                      !canUpdate ||
+                                      statusSmsValues?.[status.id]?.enabled !==
+                                        true
+                                    }
+                                    className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs text-(--text-primary) outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                                    aria-label={`${status.label} SMS template`}
+                                  >
+                                    {templateOptions.map((name) => (
+                                      <option key={name} value={name}>
+                                        {name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
                             />
-                          )}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-light) px-4 py-3">
-                  <p className="text-[11px] text-(--text-muted)">
-                    SMS পাঠানো হয় অর্ডার status বদলালে। প্রতিটি attempt SMS
-                    logs-এ সংরক্ষণ করা হয়।
-                  </p>
-                  <span className="rounded-full bg-(--status-delivered-bg) px-2.5 py-1 text-xs font-medium text-(--status-delivered-text)">
-                    {enabledStatusSmsCount} statuses enabled
-                  </span>
-                </div>
+                            <Controller
+                              control={control}
+                              name={fields.enabled}
+                              render={({ field }) => (
+                                <div className="flex items-center justify-end">
+                                  <FormToggle
+                                    checked={field.value ?? false}
+                                    disabled={!canUpdate}
+                                    onChange={field.onChange}
+                                    aria-label={`Enable ${status.label} SMS`}
+                                  />
+                                </div>
+                              )}
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-light) px-4 py-3">
+                      <p className="text-[11px] text-(--text-muted)">
+                        SMS পাঠানো হয় অর্ডার status বদলালে। প্রতিটি attempt SMS
+                        logs-এ সংরক্ষণ করা হয়।
+                      </p>
+                      <span className="rounded-full bg-(--status-delivered-bg) px-2.5 py-1 text-xs font-medium text-(--status-delivered-text)">
+                        {enabledStatusSmsCount} statuses enabled
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
               {/* Mobile number verification */}
               <ComingSoonCard

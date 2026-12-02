@@ -35,6 +35,10 @@ import {
   toggleSmsGateway,
   upsertSmsGateway,
 } from "../controllers/adminSmsGateway.controller.js";
+import {
+  broadcastSmsCampaign,
+  getSmsAudience,
+} from "../controllers/adminSmsCampaign.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requirePermission } from "../middleware/requirePermission.js";
 import {
@@ -115,6 +119,18 @@ router.delete("/sms/templates/:id", requirePermission("settings", "delete"), del
 
 // SMS log history (shop-scoped, never exposes credentials)
 router.get("/sms/logs", requirePermission("settings", "read"), listSmsLogs);
+
+// SMS campaign audience + broadcast (shop-scoped)
+router.get(
+  "/sms/campaign/audience",
+  requirePermission("settings", "read"),
+  getSmsAudience
+);
+router.post(
+  "/sms/campaign/broadcast",
+  requirePermission("settings", "update"),
+  broadcastSmsCampaign
+);
 
 // Custom HTTP REST SMS gateway (shop-scoped, encrypted credentials)
 router.get(

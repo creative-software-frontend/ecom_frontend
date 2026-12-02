@@ -1,5 +1,10 @@
 import { apiRequest } from "./client"
 import type {
+  SmsAudienceDaysFilter,
+  SmsAudienceSourceFilter,
+  SmsAudienceSummary,
+  SmsBroadcastInput,
+  SmsBroadcastResult,
   SmsGatewayAccount,
   SmsGatewayTestResult,
   TestSmsGatewayInput,
@@ -8,6 +13,7 @@ import type {
 
 const BASE = "/shop/settings/sms/gateway"
 const LOGS_BASE = "/shop/settings/sms/logs"
+const CAMPAIGN_BASE = "/shop/settings/sms/campaign"
 
 export type SmsLogStatus = "sent" | "failed"
 
@@ -36,6 +42,12 @@ export type SmsLogsQueryParams = {
   page?: number
   limit?: number
   status?: SmsLogsFilter
+}
+
+export type SmsAudienceQueryParams = {
+  q?: string
+  source: SmsAudienceSourceFilter
+  days: SmsAudienceDaysFilter
 }
 
 /** Shop-scoped custom SMS gateway. The API key is write-only. */
@@ -78,6 +90,26 @@ export const smsGatewayApi = {
     query.set("status", params.status ?? "all")
     return apiRequest<SmsLogsResult>(`${LOGS_BASE}?${query.toString()}`, {
       signal,
+    })
+  },
+
+  getAudience(
+    params: SmsAudienceQueryParams,
+    signal?: AbortSignal
+  ): Promise<SmsAudienceSummary> {
+    const query = new URLSearchParams()
+    if (params.q?.trim()) query.set("q", params.q.trim())
+    query.set("source", params.source)
+    query.set("days", params.days)
+    return apiRequest<SmsAudienceSummary>(`${CAMPAIGN_BASE}/audience?${query.toString()}`, {
+      signal,
+    })
+  },
+
+  broadcastCampaign(input: SmsBroadcastInput): Promise<SmsBroadcastResult> {
+    return apiRequest<SmsBroadcastResult>(`${CAMPAIGN_BASE}/broadcast`, {
+      method: "POST",
+      body: input,
     })
   },
 }
