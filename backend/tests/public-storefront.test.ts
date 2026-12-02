@@ -36,6 +36,11 @@ type ProductDetailArgs = {
   select: SelectMap;
 };
 
+type MarketingQueryArgs = {
+  where: { shopId: number };
+  select: SelectMap;
+};
+
 type PageListArgs = {
   where: { shopId: number; status: string };
   orderBy: { id: string };
@@ -54,6 +59,7 @@ const prismaMock = {
   banner: { findMany: vi.fn() },
   courierSettings: { findUnique: vi.fn() },
   orderSettings: { findUnique: vi.fn() },
+  marketingSettings: { findUnique: vi.fn() },
   page: { findMany: vi.fn(), findFirst: vi.fn() },
   product: { findMany: vi.fn(), findFirst: vi.fn() },
 };
@@ -185,6 +191,21 @@ const orderSettingsRow = {
   deliveryInsideDhaka: 70,
   deliveryOutsideDhaka: 120,
   freeDeliveryAbove: 3000,
+};
+
+const marketingSettingsRow = {
+  id: 15,
+  shopId: 7,
+  isLocked: false,
+  facebookEnabled: true,
+  facebookPixelId: " 1234567890 ",
+  facebookTestEventCode: "TEST-EVENT-SECRET",
+  facebookTokenEncrypted: "v1:fb-iv:fb-tag:fb-cipher",
+  tiktokEnabled: true,
+  tiktokPixelId: " TT-PIXEL-01 ",
+  tiktokTokenEncrypted: "v1:tt-iv:tt-tag:tt-cipher",
+  gtmEnabled: true,
+  gtmContainerId: " GTM-ABC123 ",
 };
 
 const publishedPageRows = [
@@ -329,6 +350,7 @@ let productFixture: DbProduct;
 let pageFixture: DbPage;
 let capturedShopArgs: ShopQueryArgs | null;
 let capturedBannerArgs: BannerQueryArgs | null;
+let capturedMarketingArgs: MarketingQueryArgs | null;
 let capturedProductListArgs: ProductListArgs | null;
 let capturedProductDetailArgs: ProductDetailArgs | null;
 let capturedPageListArgs: PageListArgs | null;
@@ -341,6 +363,7 @@ beforeEach(() => {
   pageFixture = createPage();
   capturedShopArgs = null;
   capturedBannerArgs = null;
+  capturedMarketingArgs = null;
   capturedProductListArgs = null;
   capturedProductDetailArgs = null;
   capturedPageListArgs = null;
@@ -371,6 +394,12 @@ beforeEach(() => {
   );
   prismaMock.courierSettings.findUnique.mockResolvedValue(courierSettingsRow);
   prismaMock.orderSettings.findUnique.mockResolvedValue(orderSettingsRow);
+  prismaMock.marketingSettings.findUnique.mockImplementation(
+    async (args: MarketingQueryArgs) => {
+      capturedMarketingArgs = args;
+      return applySelect(marketingSettingsRow, args.select);
+    },
+  );
   prismaMock.page.findMany.mockImplementation(async (args: PageListArgs) => {
     capturedPageListArgs = args;
     return publishedPageRows
@@ -457,6 +486,7 @@ describe("Public storefront — inactive/nonexistent shops", () => {
     });
     expect(prismaMock.storeSettings.findUnique).not.toHaveBeenCalled();
     expect(prismaMock.storefrontSettings.findUnique).not.toHaveBeenCalled();
+    expect(prismaMock.marketingSettings.findUnique).not.toHaveBeenCalled();
     expect(prismaMock.banner.findMany).not.toHaveBeenCalled();
     expect(prismaMock.product.findMany).not.toHaveBeenCalled();
     expect(prismaMock.product.findFirst).not.toHaveBeenCalled();
@@ -540,6 +570,22 @@ describe("GET /api/storefront/:shopSlug", () => {
       { id: 3, title: "About us", slug: "about" },
       { id: 4, title: "Contact", slug: "contact" },
     ]);
+    expect(res.body.data.marketing).toEqual({
+      fbPixelId: "1234567890",
+      ttPixelId: "TT-PIXEL-01",
+      gtmContainerId: "GTM-ABC123",
+    });
+    expect(capturedMarketingArgs).toEqual({
+      where: { shopId: 7 },
+      select: {
+        facebookEnabled: true,
+        facebookPixelId: true,
+        tiktokEnabled: true,
+        tiktokPixelId: true,
+        gtmEnabled: true,
+        gtmContainerId: true,
+      },
+    });
     expect(res.body.data.products).toHaveLength(1);
     expect(res.body.data.products[0]).toMatchObject({
       id: 101,
@@ -624,6 +670,12 @@ describe("GET /api/storefront/:shopSlug", () => {
       "courierAccounts",
       "marketingSettings",
       "ownerName",
+      "facebookTokenEncrypted",
+      "tiktokTokenEncrypted",
+      "facebookTestEventCode",
+      "TEST-EVENT-SECRET",
+      "fb-cipher",
+      "tt-cipher",
     ]) {
       expect(payload).not.toContain(forbidden);
     }
@@ -677,6 +729,41 @@ describe("GET /api/storefront/:shopSlug", () => {
       subDhakaFee: 120,
       outsideDhakaFee: 120,
       freeDeliveryAbove: 2000,
+    });
+  });
+
+  it("returns null public marketing IDs when tracking is disabled or missing", async () => {
+    prismaMock.marketingSettings.findUnique.mockImplementation(
+      async (args: MarketingQueryArgs) => {
+        capturedMarketingArgs = args;
+        return applySelect(
+          {
+            ...marketingSettingsRow,
+            facebookEnabled: false,
+            tiktokEnabled: false,
+            gtmEnabled: false,
+          },
+          args.select,
+        );
+      },
+    );
+
+    const res = await request(app).get("/api/storefront/herb-shop");
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.marketing).toEqual({
+      fbPixelId: null,
+      ttPixelId: null,
+      gtmContainerId: null,
+    });
+
+    prismaMock.marketingSettings.findUnique.mockResolvedValueOnce(null);
+    const missing = await request(app).get("/api/storefront/herb-shop");
+    expect(missing.status).toBe(200);
+    expect(missing.body.data.marketing).toEqual({
+      fbPixelId: null,
+      ttPixelId: null,
+      gtmContainerId: null,
     });
   });
 
@@ -739,6 +826,11 @@ describe("GET /api/storefront/:shopSlug/products/:productSlug", () => {
     expect(res.body.data.product).not.toHaveProperty("adminNote");
     expect(res.body.data.storefront.banners).toHaveLength(2);
     expect(res.body.data.delivery.insideDhakaFee).toBe(60);
+    expect(res.body.data.marketing).toEqual({
+      fbPixelId: "1234567890",
+      ttPixelId: "TT-PIXEL-01",
+      gtmContainerId: "GTM-ABC123",
+    });
 
     expect(capturedProductDetailArgs?.where).toEqual({
       shopId: 7,
@@ -830,6 +922,11 @@ describe("GET /api/storefront/:shopSlug/pages/:pageSlug", () => {
       { id: 3, title: "About us", slug: "about" },
       { id: 4, title: "Contact", slug: "contact" },
     ]);
+    expect(res.body.data.marketing).toEqual({
+      fbPixelId: "1234567890",
+      ttPixelId: "TT-PIXEL-01",
+      gtmContainerId: "GTM-ABC123",
+    });
     expect(capturedPageDetailArgs).toEqual({
       where: { shopId: 7, slug: "about", status: "published" },
       select: {

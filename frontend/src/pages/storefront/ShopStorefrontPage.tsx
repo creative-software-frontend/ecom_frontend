@@ -10,6 +10,7 @@ import { RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardTitle } from "@/components/ui/card"
 import { formatBdt } from "@/lib/formatPrice"
+import { initStorefrontTracking } from "@/lib/tracking"
 import NotFound from "@/pages/NotFound"
 import {
   isAbortError,
@@ -92,6 +93,11 @@ export function StorefrontShell({
   children: ReactNode
 }) {
   const { store, storefront, pages } = data
+
+  useEffect(() => {
+    initStorefrontTracking(data.marketing)
+  }, [data.marketing])
+
   const primary = brandColor(storefront.brand_colors.primary, "var(--primary)")
   const background = brandColor(
     storefront.brand_colors.background,

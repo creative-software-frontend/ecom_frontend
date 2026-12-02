@@ -40,6 +40,7 @@ const prismaMock = {
   orderSettings: { findUnique: vi.fn() },
   order: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
   coupon: { findUnique: vi.fn(), updateMany: vi.fn() },
+  marketingSettings: { findUnique: vi.fn() },
   auditLog: { create: vi.fn() },
   // Prisma rejects when a transaction callback throws (including CheckoutError).
   $transaction: vi.fn((callback: (tx: typeof txMock) => Promise<unknown>) =>
@@ -139,6 +140,7 @@ beforeEach(() => {
   prismaMock.orderSettings.findUnique.mockResolvedValue(orderSettings);
   prismaMock.order.findFirst.mockResolvedValue(null);
   prismaMock.coupon.findUnique.mockResolvedValue(null);
+  prismaMock.marketingSettings.findUnique.mockResolvedValue(null);
 
   txMock.product.updateMany.mockResolvedValue({ count: 1 });
   txMock.coupon.updateMany.mockResolvedValue({ count: 1 });

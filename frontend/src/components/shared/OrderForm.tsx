@@ -7,6 +7,7 @@ import type { Product, ProductTheme } from "@/types/product"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { formatBdt } from "@/lib/formatPrice"
+import { trackPurchase } from "@/lib/tracking"
 import {
   Select,
   SelectContent,
@@ -38,6 +39,7 @@ import {
   validatePublicCoupon,
   type PublicCouponResult,
   type PublicDelivery,
+  type PublicMarketing,
   type PublicOrder,
 } from "@/lib/storefrontApi"
 
@@ -88,6 +90,7 @@ type OrderFormProps = {
   isFreeShipping?: boolean
   maxOrderQty?: number | null
   delivery?: PublicDelivery
+  marketing?: PublicMarketing
   orderNote?: string
 }
 
@@ -271,6 +274,7 @@ const OrderForm = (props: OrderFormProps) => {
       setUnavailableNotice("অর্ডার এখন নেওয়া যাচ্ছে না")
       return
     }
+    const productId = props.productId
 
     try {
       const order = await placePublicOrder({
@@ -279,9 +283,25 @@ const OrderForm = (props: OrderFormProps) => {
         customerAddress: values.customerAddress.trim(),
         notes: values.notes?.trim() ? values.notes.trim() : null,
         deliveryArea: values.deliveryArea,
-        items: [{ productId: props.productId, quantity: values.quantity }],
+        items: [{ productId, quantity: values.quantity }],
         couponCode: appliedCoupon?.code ?? null,
       })
+      try {
+        trackPurchase(props.marketing, {
+          orderNumber: order.orderNumber,
+          value: order.total,
+          items: [
+            {
+              productId,
+              quantity: values.quantity,
+              price: effectiveUnitPrice,
+              name: props.product.name,
+            },
+          ],
+        })
+      } catch {
+        // Analytics must never block the order confirmation.
+      }
       setPlacedOrder(order)
     } catch (error) {
       if (error instanceof StorefrontApiError && error.fieldErrors) {

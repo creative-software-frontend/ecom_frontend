@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { dispatchPurchaseTelemetry } from "../lib/marketingTelemetry.js";
 import { prisma } from "../lib/prisma.js";
 import {
   calculateDeliveryCharge,
@@ -195,6 +196,22 @@ export async function createOrder(req: Request, res: Response) {
           shopId: true,
         },
       });
+    });
+
+    void dispatchPurchaseTelemetry({
+      shopId: cart.shopId,
+      orderNumber: order.orderNumber,
+      total: order.total,
+      items: cart.items.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+      customerName: data.customerName,
+      customerPhone: data.customerPhone,
+      clientIp: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null,
+      sourceUrl: req.get("referer") ?? null,
     });
 
     return res.status(201).json({

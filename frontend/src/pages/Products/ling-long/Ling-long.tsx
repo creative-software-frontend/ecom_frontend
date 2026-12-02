@@ -9,6 +9,7 @@ import ProductReviewsSection from "@/components/shared/ProductReviewsSection"
 import ProductStickyActions from "@/components/shared/ProductStickyActions"
 import WhyChooseUsSection from "@/components/shared/WhyChooseUsSection"
 import getProductsById from "@/lib/getProductsById"
+import { initStorefrontTracking, trackProductView } from "@/lib/tracking"
 import type { Product } from "@/types/product"
 import { useEffect, useState, type CSSProperties } from "react"
 import {
@@ -48,7 +49,15 @@ const LingLong = () => {
   useEffect(() => {
     const controller = new AbortController()
     getStorefrontProduct("power-zenox", "ling-long", controller.signal)
-      .then(setLive)
+      .then((data) => {
+        setLive(data)
+        initStorefrontTracking(data.marketing)
+        trackProductView(data.marketing, {
+          productId: data.product.id,
+          name: data.product.name,
+          price: data.product.currentPrice,
+        })
+      })
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
@@ -80,6 +89,7 @@ const LingLong = () => {
         isFreeShipping={live?.product.isFreeShipping}
         maxOrderQty={live?.product.maxOrderQty}
         delivery={live?.delivery}
+        marketing={live?.marketing}
         orderNote={live?.storefront.announcement.order_note}
         theme={styles}
         title={`অর্ডার করুন`}

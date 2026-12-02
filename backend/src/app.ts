@@ -41,15 +41,30 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        scriptSrc: [
+          "'self'",
+          "https://connect.facebook.net",
+          "https://www.googletagmanager.com",
+          "https://analytics.tiktok.com",
+        ],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         fontSrc: ["'self'", "data:", "https:"],
-        connectSrc: ["'self'", ...CORS_ORIGINS],
+        connectSrc: [
+          "'self'",
+          ...CORS_ORIGINS,
+          "https://www.facebook.com",
+          "https://connect.facebook.net",
+          "https://www.google-analytics.com",
+          "https://analytics.google.com",
+          "https://www.googletagmanager.com",
+          "https://analytics.tiktok.com",
+        ],
         frameSrc: [
           "'self'",
           "https://www.google.com",
           "https://maps.google.com",
+          "https://www.googletagmanager.com",
         ],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],

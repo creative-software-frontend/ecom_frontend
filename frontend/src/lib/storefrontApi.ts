@@ -78,10 +78,18 @@ export type PublicPageLink = {
   slug: string
 }
 
+/** Public tracking identifiers only — never credentials or test event codes. */
+export type PublicMarketing = {
+  fbPixelId: string | null
+  ttPixelId: string | null
+  gtmContainerId: string | null
+}
+
 export type PublicShopShell = {
   store: PublicStore
   storefront: PublicStorefront
   delivery: PublicDelivery
+  marketing: PublicMarketing
   pages: PublicPageLink[]
 }
 

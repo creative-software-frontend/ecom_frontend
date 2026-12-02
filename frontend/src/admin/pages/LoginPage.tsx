@@ -178,7 +178,7 @@ export function LoginPage() {
                 Internal Domain Only
               </p>
               <p className="text-xs text-slate-400">
-                Restricted to authorized @powerzenox.com profiles
+                Restricted to authorized @dzcom.com profiles
               </p>
             </div>
           </div>

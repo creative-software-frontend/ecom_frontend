@@ -7,6 +7,7 @@ import ProductPromoSection from "@/components/shared/ProductPromoSection"
 import ProductStickyActions from "@/components/shared/ProductStickyActions"
 import ProductTrustSection from "@/components/shared/ProductTrustSection"
 import getProductsById from "@/lib/getProductsById"
+import { initStorefrontTracking, trackProductView } from "@/lib/tracking"
 import type { Product } from "@/types/product"
 import { useEffect, useState, type CSSProperties } from "react"
 import {
@@ -43,7 +44,15 @@ const JingsengPlus = () => {
   useEffect(() => {
     const controller = new AbortController()
     getStorefrontProduct("power-zenox", "jingseng-plus", controller.signal)
-      .then(setLive)
+      .then((data) => {
+        setLive(data)
+        initStorefrontTracking(data.marketing)
+        trackProductView(data.marketing, {
+          productId: data.product.id,
+          name: data.product.name,
+          price: data.product.currentPrice,
+        })
+      })
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
@@ -80,6 +89,7 @@ const JingsengPlus = () => {
         isFreeShipping={live?.product.isFreeShipping}
         maxOrderQty={live?.product.maxOrderQty}
         delivery={live?.delivery}
+        marketing={live?.marketing}
         orderNote={live?.storefront.announcement.order_note}
         theme={{ ...styles, textColor: "text-black" }}
         title={`আজই আপনার ${product.brand_name} অর্ডার করুন`}

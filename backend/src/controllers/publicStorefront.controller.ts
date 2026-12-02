@@ -61,12 +61,19 @@ type PublicDelivery = {
   freeDeliveryAbove: number;
 };
 
+type PublicMarketing = {
+  fbPixelId: string | null;
+  ttPixelId: string | null;
+  gtmContainerId: string | null;
+};
+
 type PublicPageLink = { id: number; title: string; slug: string };
 
 type ShopShell = {
   store: PublicStore;
   storefront: PublicStorefront;
   delivery: PublicDelivery;
+  marketing: PublicMarketing;
   pages: PublicPageLink[];
 };
 
@@ -227,33 +234,65 @@ function toPublicDelivery(
 }
 
 async function loadShopShell(shop: ActiveShop): Promise<ShopShell> {
-  const [storeSettings, storefrontSettings, banners, courierSettings, orderSettings, pages] =
-    await Promise.all([
-      prisma.storeSettings.findUnique({ where: { shopId: shop.id } }),
-      prisma.storefrontSettings.findUnique({ where: { shopId: shop.id } }),
-      prisma.banner.findMany({
-        where: { shopId: shop.id, isActive: true },
-        orderBy: { position: "asc" },
-        select: {
-          id: true,
-          imageUrl: true,
-          altText: true,
-          linkUrl: true,
-        },
-      }),
-      prisma.courierSettings.findUnique({ where: { shopId: shop.id } }),
-      prisma.orderSettings.findUnique({ where: { shopId: shop.id } }),
-      prisma.page.findMany({
-        where: { shopId: shop.id, status: "published" },
-        select: { id: true, title: true, slug: true },
-        orderBy: { id: "asc" },
-      }),
-    ]);
+  const [
+    storeSettings,
+    storefrontSettings,
+    banners,
+    courierSettings,
+    orderSettings,
+    marketingSettings,
+    pages,
+  ] = await Promise.all([
+    prisma.storeSettings.findUnique({ where: { shopId: shop.id } }),
+    prisma.storefrontSettings.findUnique({ where: { shopId: shop.id } }),
+    prisma.banner.findMany({
+      where: { shopId: shop.id, isActive: true },
+      orderBy: { position: "asc" },
+      select: {
+        id: true,
+        imageUrl: true,
+        altText: true,
+        linkUrl: true,
+      },
+    }),
+    prisma.courierSettings.findUnique({ where: { shopId: shop.id } }),
+    prisma.orderSettings.findUnique({ where: { shopId: shop.id } }),
+    prisma.marketingSettings.findUnique({
+      where: { shopId: shop.id },
+      select: {
+        facebookEnabled: true,
+        facebookPixelId: true,
+        tiktokEnabled: true,
+        tiktokPixelId: true,
+        gtmEnabled: true,
+        gtmContainerId: true,
+      },
+    }),
+    prisma.page.findMany({
+      where: { shopId: shop.id, status: "published" },
+      select: { id: true, title: true, slug: true },
+      orderBy: { id: "asc" },
+    }),
+  ]);
+
+  const fbPixelId =
+    marketingSettings?.facebookEnabled && marketingSettings.facebookPixelId?.trim()
+      ? marketingSettings.facebookPixelId.trim()
+      : null;
+  const ttPixelId =
+    marketingSettings?.tiktokEnabled && marketingSettings.tiktokPixelId?.trim()
+      ? marketingSettings.tiktokPixelId.trim()
+      : null;
+  const gtmContainerId =
+    marketingSettings?.gtmEnabled && marketingSettings.gtmContainerId?.trim()
+      ? marketingSettings.gtmContainerId.trim()
+      : null;
 
   return {
     store: toPublicStore(storeSettings, shop),
     storefront: toPublicStorefront(storefrontSettings, banners),
     delivery: toPublicDelivery(courierSettings, orderSettings),
+    marketing: { fbPixelId, ttPixelId, gtmContainerId },
     pages,
   };
 }

@@ -6,6 +6,7 @@ import OrderForm from "@/components/shared/OrderForm"
 import ProductStickyActions from "@/components/shared/ProductStickyActions"
 import ProductTrustSection from "@/components/shared/ProductTrustSection"
 import getProductsById from "@/lib/getProductsById"
+import { initStorefrontTracking, trackProductView } from "@/lib/tracking"
 import type { Product, ProductTheme } from "@/types/product"
 import { useEffect, useState, type CSSProperties } from "react"
 import {
@@ -47,7 +48,15 @@ const Ultrahot = () => {
   useEffect(() => {
     const controller = new AbortController()
     getStorefrontProduct("power-zenox", "ultrahot", controller.signal)
-      .then(setLive)
+      .then((data) => {
+        setLive(data)
+        initStorefrontTracking(data.marketing)
+        trackProductView(data.marketing, {
+          productId: data.product.id,
+          name: data.product.name,
+          price: data.product.currentPrice,
+        })
+      })
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
@@ -90,6 +99,7 @@ const Ultrahot = () => {
         isFreeShipping={live?.product.isFreeShipping}
         maxOrderQty={live?.product.maxOrderQty}
         delivery={live?.delivery}
+        marketing={live?.marketing}
         orderNote={live?.storefront.announcement.order_note}
         theme={{ ...styles, primaryBgColor: "bg-red-500" }}
         title={`আজই আপনার ULTRAHOT অর্ডার করুন`}

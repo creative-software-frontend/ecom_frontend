@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Link, useParams } from "react-router"
 import { ArrowLeft } from "lucide-react"
 import OrderForm from "@/components/shared/OrderForm"
 import { formatBdt } from "@/lib/formatPrice"
+import { trackProductView } from "@/lib/tracking"
 import NotFound from "@/pages/NotFound"
 import type { Product, ProductTheme } from "@/types/product"
 import {
@@ -87,6 +88,16 @@ const ShopProductPage = () => {
     [shopSlug, productSlug]
   )
   const { state, retry } = useStorefrontResource(load)
+
+  useEffect(() => {
+    if (state.status !== "ready") return
+    const { product, marketing } = state.data
+    trackProductView(marketing, {
+      productId: product.id,
+      name: product.name,
+      price: product.currentPrice,
+    })
+  }, [state])
 
   if (!shopSlug || !productSlug || state.status === "notFound") {
     return <NotFound />
@@ -262,6 +273,7 @@ const ShopProductPage = () => {
         isFreeShipping={product.isFreeShipping}
         maxOrderQty={product.maxOrderQty}
         delivery={state.data.delivery}
+        marketing={state.data.marketing}
         orderNote={storefront.announcement.order_note}
       />
     </StorefrontShell>
