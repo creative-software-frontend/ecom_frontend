@@ -64,7 +64,6 @@ config.bat
 docs/*
 api-tests/*
 .codegraph/*
-.vscode/mcp.json
 .gemini/settings.json
 .codegraph/.gitignore
 opencode.jsonc
