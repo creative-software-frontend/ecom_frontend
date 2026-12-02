@@ -31,6 +31,7 @@ export type AuditAction =
   | "product.delete"
   | "product.block"
   | "product.unblock"
+  | "product.stock_update"
   | "order.create"
   | "order.status_update"
   | "order.courier_dispatch"

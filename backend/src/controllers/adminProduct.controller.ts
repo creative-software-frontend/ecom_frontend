@@ -1,14 +1,24 @@
 import type { Request, Response } from "express";
+import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import { parseId } from "../lib/parseId.js";
 import { sendPrismaError } from "../lib/prismaError.js";
 import { prisma } from "../lib/prisma.js";
 import { logAudit } from "../lib/auditLog.js";
+import { sendValidationError } from "../lib/validation.js";
 import {
   formatProductValidationErrors,
   productInputSchema,
   type ProductInput,
 } from "../schemas/product.schema.js";
+
+const updateProductStockSchema = z.object({
+  stockQuantity: z.coerce
+    .number({ error: "Stock quantity must be a whole number" })
+    .int("Stock quantity must be a whole number")
+    .min(0, "Stock cannot be negative")
+    .max(1_000_000),
+});
 
 /* ================================================================
    Helpers
@@ -319,6 +329,64 @@ export async function updateProduct(req: Request, res: Response) {
     const handled = sendPrismaError(error, res);
     if (handled) return handled;
     console.error("Error updating product:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function updateProductStock(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  const id = parseId(req.params.id);
+  if (id === null) {
+    return res
+      .status(404)
+      .json({ success: false, message: "Product not found" });
+  }
+
+  try {
+    const existing = await prisma.product.findFirst({
+      where: { id, shopId },
+    });
+    if (!existing) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Product not found" });
+    }
+
+    const parsed = updateProductStockSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, parsed.error);
+    }
+
+    const { stockQuantity } = parsed.data;
+    const inStock = stockQuantity > 0;
+
+    const updated = await prisma.product.update({
+      where: { id, shopId },
+      data: { stockQuantity, inStock },
+    });
+
+    void logAudit({
+      req,
+      action: "product.stock_update",
+      entityType: "product",
+      entityId: id,
+      metadata: {
+        previousStock: existing.stockQuantity,
+        stockQuantity,
+        inStock,
+      },
+      targetShopId: shopId,
+    });
+
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    const handled = sendPrismaError(error, res);
+    if (handled) return handled;
+    console.error("Error updating product stock:", error);
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
