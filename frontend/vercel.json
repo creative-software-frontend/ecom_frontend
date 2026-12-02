@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://ecom-frontend-ji3i.onrender.com/api/:path*"
+      "destination": "https://dzkom.demo-bd.com/api/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://ecom-frontend-ji3i.onrender.com/uploads/:path*"
+      "destination": "https://dzkom.demo-bd.com/uploads/:path*"
     },
     {
       "source": "/(.*)",
