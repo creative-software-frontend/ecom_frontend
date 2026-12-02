@@ -7,6 +7,36 @@ import type {
 } from "../types/smsGateway"
 
 const BASE = "/shop/settings/sms/gateway"
+const LOGS_BASE = "/shop/settings/sms/logs"
+
+export type SmsLogStatus = "sent" | "failed"
+
+export type SmsLog = {
+  id: number
+  orderId: number | null
+  event: string
+  title: string
+  mobile: string
+  message: string
+  status: SmsLogStatus
+  errorMessage: string | null
+  createdAt: string
+}
+
+export type SmsLogsResult = {
+  items: SmsLog[]
+  total: number
+  page: number
+  limit: number
+}
+
+export type SmsLogsFilter = "all" | SmsLogStatus
+
+export type SmsLogsQueryParams = {
+  page?: number
+  limit?: number
+  status?: SmsLogsFilter
+}
 
 /** Shop-scoped custom SMS gateway. The API key is write-only. */
 export const smsGatewayApi = {
@@ -35,6 +65,19 @@ export const smsGatewayApi = {
   disconnect(): Promise<SmsGatewayAccount> {
     return apiRequest<SmsGatewayAccount>(`${BASE}/credentials`, {
       method: "DELETE",
+    })
+  },
+
+  listLogs(
+    params: SmsLogsQueryParams = {},
+    signal?: AbortSignal
+  ): Promise<SmsLogsResult> {
+    const query = new URLSearchParams()
+    query.set("page", String(params.page ?? 1))
+    query.set("limit", String(params.limit ?? 20))
+    query.set("status", params.status ?? "all")
+    return apiRequest<SmsLogsResult>(`${LOGS_BASE}?${query.toString()}`, {
+      signal,
     })
   },
 }

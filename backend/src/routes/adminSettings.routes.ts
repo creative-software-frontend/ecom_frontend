@@ -30,6 +30,7 @@ import {
 import {
   disconnectSmsGateway,
   getSmsGateway,
+  listSmsLogs,
   testSmsGateway,
   toggleSmsGateway,
   upsertSmsGateway,
@@ -111,6 +112,9 @@ router.get("/sms/templates", requirePermission("settings", "read"), listSmsTempl
 router.post("/sms/templates", requirePermission("settings", "create"), createSmsTemplate);
 router.put("/sms/templates/:id", requirePermission("settings", "update"), updateSmsTemplate);
 router.delete("/sms/templates/:id", requirePermission("settings", "delete"), deleteSmsTemplate);
+
+// SMS log history (shop-scoped, never exposes credentials)
+router.get("/sms/logs", requirePermission("settings", "read"), listSmsLogs);
 
 // Custom HTTP REST SMS gateway (shop-scoped, encrypted credentials)
 router.get(

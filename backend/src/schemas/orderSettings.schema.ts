@@ -29,6 +29,31 @@ export const orderSettingsSchema = z.object({
       .min(0)
       .max(1_000_000),
   }),
+  // Per-status order SMS automation. Optional until the shop saves it once.
+  status_sms: z
+    .object({
+      pending: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      confirmed: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      shipped: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      delivered: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      cancelled: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+    })
+    .optional(),
   // Beta features — optional in payload; UI sends them disabled (all false, 65).
   // Accepting them now means enabling later requires zero backend changes.
   mobile_verification: z.object({ enabled: z.boolean() }).optional(),

@@ -6,6 +6,7 @@ import {
   type OrderStatus,
 } from "../constants/order.js";
 import { logAudit } from "../lib/auditLog.js";
+import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
 import { createAdminOrder } from "../lib/createAdminOrder.js";
@@ -488,6 +489,20 @@ export async function superUpdateOrderStatus(req: Request, res: Response) {
       return res
         .status(404)
         .json({ success: false, message: "Order not found" });
+    }
+
+    if (orderStatus !== undefined && orderStatus !== currentOrder.status) {
+      void dispatchOrderStatusSms({
+        shopId: currentOrder.shopId,
+        orderId: currentOrder.id,
+        orderNumber: updated.orderNumber,
+        status: orderStatus,
+        customerName: updated.customerName,
+        customerPhone: updated.customerPhone,
+        total: updated.total,
+        productNames: updated.items.map((item) => item.product.name),
+        trackingCode: updated.shipments[0]?.trackingCode ?? null,
+      });
     }
 
     void logAudit({

@@ -1,5 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { smsGatewayApi } from "../api/smsGatewayApi"
+import type { SmsLogsQueryParams } from "../api/smsGatewayApi"
 import type {
   SmsGatewayAccount,
   TestSmsGatewayInput,
@@ -13,11 +19,27 @@ export const SMS_GATEWAY_QUERY_KEY = [
   "gateway",
 ] as const
 
+export const SMS_LOGS_QUERY_KEY = [
+  "admin",
+  "settings",
+  "sms",
+  "logs",
+] as const
+
 export function useSmsGatewayQuery() {
   return useQuery({
     queryKey: SMS_GATEWAY_QUERY_KEY,
     queryFn: ({ signal }) => smsGatewayApi.get(signal),
     staleTime: 30 * 1000,
+  })
+}
+
+export function useSmsLogsQuery(params: SmsLogsQueryParams) {
+  return useQuery({
+    queryKey: [...SMS_LOGS_QUERY_KEY, params],
+    queryFn: ({ signal }) => smsGatewayApi.listLogs(params, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 15 * 1000,
   })
 }
 

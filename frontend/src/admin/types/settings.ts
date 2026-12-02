@@ -77,6 +77,23 @@ export type StorefrontSettings = {
   brand_colors: StorefrontBrandColors
 }
 
+export type OrderStatusSmsKey =
+  | "pending"
+  | "confirmed"
+  | "shipped"
+  | "delivered"
+  | "cancelled"
+
+export type OrderStatusSmsEntry = {
+  enabled: boolean
+  template: string
+}
+
+export type OrderStatusSmsSettings = Record<
+  OrderStatusSmsKey,
+  OrderStatusSmsEntry
+>
+
 // Order settings form shape (used by OrdersTab)
 export type OrderSettings = {
   duplicate_block: {
@@ -91,6 +108,8 @@ export type OrderSettings = {
     outside_dhaka: number
     free_delivery_above: number
   }
+  // Per-status order SMS automation (optional until first save)
+  status_sms?: OrderStatusSmsSettings
   // Beta features — always disabled in UI for now
   mobile_verification: { enabled: boolean }
   sms_confirmation: { enabled: boolean }

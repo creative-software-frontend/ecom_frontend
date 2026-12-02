@@ -25,12 +25,16 @@ import {
   useOrderSettingsQuery,
   useUpdateOrderSettingsMutation,
 } from "../../../hooks/useSettingsQuery"
-import { ApiError } from "../../../api/client"
+import { apiRequest, ApiError } from "../../../api/client"
 import { getErrorMessage } from "../../../lib/errors"
 import {
   orderSettingsSchema,
   type OrderSettingsFormValues,
 } from "../../../schemas/orderSettingsSchema"
+import type {
+  OrderSettings,
+  OrderStatusSmsSettings,
+} from "../../../types/settings"
 import { useAuth } from "../../../auth/AuthProvider"
 import { can } from "../../../lib/permissions"
 
@@ -41,12 +45,49 @@ const FORM_FIELD_PATHS: readonly FieldPath<OrderSettingsFormValues>[] = [
   "delivery_charges.inside_dhaka",
   "delivery_charges.outside_dhaka",
   "delivery_charges.free_delivery_above",
+  "status_sms.pending.enabled",
+  "status_sms.pending.template",
+  "status_sms.confirmed.enabled",
+  "status_sms.confirmed.template",
+  "status_sms.shipped.enabled",
+  "status_sms.shipped.template",
+  "status_sms.delivered.enabled",
+  "status_sms.delivered.template",
+  "status_sms.cancelled.enabled",
+  "status_sms.cancelled.template",
   "mobile_verification.enabled",
   "sms_confirmation.enabled",
   "vpn_protection.enabled",
   "courier_protection.enabled",
   "courier_protection.min_success_ratio",
 ]
+
+const DEFAULT_STATUS_SMS: OrderStatusSmsSettings = {
+  pending: { enabled: false, template: "Pending Orders" },
+  confirmed: { enabled: false, template: "Confirmed Orders" },
+  shipped: { enabled: false, template: "Delivery Update" },
+  delivered: { enabled: false, template: "Delivery Update" },
+  cancelled: { enabled: false, template: "Pending Orders" },
+}
+
+function mergeStatusSms(
+  input: Partial<OrderStatusSmsSettings> | undefined = undefined
+): OrderStatusSmsSettings {
+  return {
+    pending: { ...DEFAULT_STATUS_SMS.pending, ...input?.pending },
+    confirmed: { ...DEFAULT_STATUS_SMS.confirmed, ...input?.confirmed },
+    shipped: { ...DEFAULT_STATUS_SMS.shipped, ...input?.shipped },
+    delivered: { ...DEFAULT_STATUS_SMS.delivered, ...input?.delivered },
+    cancelled: { ...DEFAULT_STATUS_SMS.cancelled, ...input?.cancelled },
+  }
+}
+
+function toFormValues(data: OrderSettings): OrderSettingsFormValues {
+  return {
+    ...data,
+    status_sms: mergeStatusSms(data.status_sms),
+  }
+}
 
 const EMPTY_ORDER_SETTINGS: OrderSettingsFormValues = {
   duplicate_block: { enabled: false, minutes: 15 },
@@ -56,6 +97,7 @@ const EMPTY_ORDER_SETTINGS: OrderSettingsFormValues = {
     outside_dhaka: 0,
     free_delivery_above: 0,
   },
+  status_sms: mergeStatusSms(),
   mobile_verification: { enabled: false },
   sms_confirmation: { enabled: false },
   vpn_protection: { enabled: false },
@@ -150,6 +192,40 @@ const ORDER_SMS_STATUS_OPTIONS: {
   },
 ]
 
+const STATUS_SMS_FIELDS = {
+  pending: {
+    enabled: "status_sms.pending.enabled",
+    template: "status_sms.pending.template",
+  },
+  confirmed: {
+    enabled: "status_sms.confirmed.enabled",
+    template: "status_sms.confirmed.template",
+  },
+  shipped: {
+    enabled: "status_sms.shipped.enabled",
+    template: "status_sms.shipped.template",
+  },
+  delivered: {
+    enabled: "status_sms.delivered.enabled",
+    template: "status_sms.delivered.template",
+  },
+  cancelled: {
+    enabled: "status_sms.cancelled.enabled",
+    template: "status_sms.cancelled.template",
+  },
+} as const satisfies Record<
+  OrderSmsStatus,
+  {
+    enabled: FieldPath<OrderSettingsFormValues>
+    template: FieldPath<OrderSettingsFormValues>
+  }
+>
+
+type SmsTemplateOption = {
+  id: number | string
+  name: string
+}
+
 /* ================================================================
    OrdersTab
    ================================================================ */
@@ -165,15 +241,9 @@ export default function OrdersTab() {
     variant: "success" | "error"
     message: string
   } | null>(null)
-  const [statusSmsSettings, setStatusSmsSettings] = useState<
-    Record<OrderSmsStatus, { enabled: boolean; template: string }>
-  >({
-    pending: { enabled: false, template: "Pending Orders" },
-    confirmed: { enabled: true, template: "Confirmed Orders" },
-    shipped: { enabled: false, template: "Delivery Update" },
-    delivered: { enabled: false, template: "Delivery Update" },
-    cancelled: { enabled: false, template: "Pending Orders" },
-  })
+  const [customTemplates, setCustomTemplates] = useState<SmsTemplateOption[]>(
+    []
+  )
 
   const {
     control,
@@ -190,12 +260,48 @@ export default function OrdersTab() {
 
   // Sync API data into form once loaded (and after save via queryClient.setQueryData)
   useEffect(() => {
-    if (data) reset(data)
+    if (data) reset(toFormValues(data))
   }, [data, reset])
+
+  // Custom templates extend the three built-in options in every status select.
+  useEffect(() => {
+    const controller = new AbortController()
+
+    void apiRequest<SmsTemplateOption[]>("/shop/settings/sms/templates", {
+      signal: controller.signal,
+    })
+      .then((templates) => {
+        setCustomTemplates(
+          templates.filter(
+            (template) =>
+              typeof template.name === "string" && template.name.trim() !== ""
+          )
+        )
+      })
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") return
+        // Built-in templates remain available if custom templates fail to load.
+        setCustomTemplates([])
+      })
+
+    return () => controller.abort()
+  }, [])
 
   // Live toggle state drives conditional content visibility
   const duplicateBlockEnabled = watch("duplicate_block.enabled")
   const locationFieldsEnabled = watch("location_fields.enabled")
+  const statusSmsValues = watch("status_sms")
+  const enabledStatusSmsCount = Object.values(statusSmsValues ?? {}).filter(
+    (item) => item?.enabled === true
+  ).length
+  const templateOptionNames = Array.from(
+    new Set([
+      "Confirmed Orders",
+      "Pending Orders",
+      "Delivery Update",
+      ...customTemplates.map((template) => template.name.trim()),
+    ])
+  )
 
   async function onSubmit(values: OrderSettingsFormValues) {
     if (!canUpdate) return
@@ -233,7 +339,9 @@ export default function OrdersTab() {
       activeTab="orders"
       isDirty={canUpdate && isDirty}
       isSaving={updateMutation.isPending}
-      onDiscard={canUpdate ? () => data && reset(data) : undefined}
+      onDiscard={
+        canUpdate ? () => data && reset(toFormValues(data)) : undefined
+      }
       onSave={canUpdate ? handleSubmit(onSubmit) : undefined}
     >
       {saveNotice && (
@@ -427,25 +535,6 @@ export default function OrdersTab() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {/* Mobile number verification */}
-              <ComingSoonCard
-                icon={<Smartphone className="size-4" />}
-                title="Mobile number verification"
-                description="Send 4-digit OTP via SMS before order confirmation to verify phone authenticity."
-              >
-                <div className="flex items-end justify-between gap-2">
-                  <span className="text-xs text-(--text-muted)">
-                    OTP Provider: Greenweb / Banglalink
-                  </span>
-                  <FormToggle
-                    checked={false}
-                    onChange={() => undefined}
-                    disabled
-                    aria-label="Mobile verification (coming soon)"
-                  />
-                </div>
-              </ComingSoonCard>
-
               {/* Order status SMS automation */}
               <div className="rounded-md border border-(--border-light) bg-(--bg-surface) md:col-span-2">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-(--border-light) p-4">
@@ -474,7 +563,15 @@ export default function OrdersTab() {
 
                 <div className="divide-y divide-(--border-light)">
                   {ORDER_SMS_STATUS_OPTIONS.map((status) => {
-                    const setting = statusSmsSettings[status.id]
+                    const fields = STATUS_SMS_FIELDS[status.id]
+                    const templateValue =
+                      statusSmsValues?.[status.id]?.template ??
+                      status.defaultTemplate
+                    const templateOptions = templateOptionNames.includes(
+                      templateValue
+                    )
+                      ? templateOptionNames
+                      : [templateValue, ...templateOptionNames]
 
                     return (
                       <div
@@ -495,39 +592,42 @@ export default function OrdersTab() {
                           </div>
                         </div>
 
-                        <select
-                          value={setting.template}
-                          onChange={(event) =>
-                            setStatusSmsSettings((current) => ({
-                              ...current,
-                              [status.id]: {
-                                ...current[status.id],
-                                template: event.target.value,
-                              },
-                            }))
-                          }
-                          disabled={!canUpdate || !setting.enabled}
-                          className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs text-(--text-primary) outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                          aria-label={`${status.label} SMS template`}
-                        >
-                          <option>Confirmed Orders</option>
-                          <option>Pending Orders</option>
-                          <option>Delivery Update</option>
-                        </select>
+                        <Controller
+                          control={control}
+                          name={fields.template}
+                          render={({ field }) => (
+                            <select
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              onBlur={field.onBlur}
+                              ref={field.ref}
+                              disabled={
+                                !canUpdate ||
+                                statusSmsValues?.[status.id]?.enabled !== true
+                              }
+                              className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs text-(--text-primary) outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                              aria-label={`${status.label} SMS template`}
+                            >
+                              {templateOptions.map((name) => (
+                                <option key={name} value={name}>
+                                  {name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        />
 
-                        <FormToggle
-                          checked={setting.enabled}
-                          disabled={!canUpdate}
-                          onChange={(enabled) =>
-                            setStatusSmsSettings((current) => ({
-                              ...current,
-                              [status.id]: {
-                                ...current[status.id],
-                                enabled,
-                              },
-                            }))
-                          }
-                          aria-label={`Enable ${status.label} SMS`}
+                        <Controller
+                          control={control}
+                          name={fields.enabled}
+                          render={({ field }) => (
+                            <FormToggle
+                              checked={field.value ?? false}
+                              disabled={!canUpdate}
+                              onChange={field.onChange}
+                              aria-label={`Enable ${status.label} SMS`}
+                            />
+                          )}
                         />
                       </div>
                     )
@@ -536,20 +636,32 @@ export default function OrdersTab() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-light) px-4 py-3">
                   <p className="text-[11px] text-(--text-muted)">
-                    Backend automation coming soon. এখন শুধু UI configuration
-                    preview।
+                    SMS পাঠানো হয় অর্ডার status বদলালে। প্রতিটি attempt SMS
+                    logs-এ সংরক্ষণ করা হয়।
                   </p>
                   <span className="rounded-full bg-(--status-delivered-bg) px-2.5 py-1 text-xs font-medium text-(--status-delivered-text)">
-                    {
-                      Object.values(statusSmsSettings).filter(
-                        (item) => item.enabled
-                      ).length
-                    }{" "}
-                    statuses enabled
+                    {enabledStatusSmsCount} statuses enabled
                   </span>
                 </div>
               </div>
-
+              {/* Mobile number verification */}
+              <ComingSoonCard
+                icon={<Smartphone className="size-4" />}
+                title="Mobile number verification"
+                description="Send 4-digit OTP via SMS before order confirmation to verify phone authenticity."
+              >
+                <div className="flex items-end justify-between gap-2">
+                  <span className="text-xs text-(--text-muted)">
+                    OTP Provider: Greenweb / Banglalink
+                  </span>
+                  <FormToggle
+                    checked={false}
+                    onChange={() => undefined}
+                    disabled
+                    aria-label="Mobile verification (coming soon)"
+                  />
+                </div>
+              </ComingSoonCard>
               {/* VPN protection */}
               <ComingSoonCard
                 icon={<Globe className="size-4" />}

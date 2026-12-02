@@ -157,6 +157,7 @@ model Order {
   createdAt       DateTime    @default(now()) @map("created_at")
   items           OrderItem[]
   shipments       CourierShipment[]
+  smsLogs         SmsLog[]
 
   @@index([shopId, createdAt])
   @@index([assignedToId])
@@ -311,6 +312,10 @@ model OrderSettings {
   deliveryInsideDhaka   Int     @default(70) @map("delivery_inside_dhaka")
   deliveryOutsideDhaka  Int     @default(120) @map("delivery_outside_dhaka")
   freeDeliveryAbove     Int     @default(2000) @map("free_delivery_above")
+
+  // Per-status order SMS configuration:
+  // { pending|confirmed|shipped|delivered|cancelled: { enabled, template } }
+  statusSms Json? @map("status_sms")
 
   // Beta flags — always false in UI, but stored so toggling is one-line change later
   mobileVerificationEnabled Boolean @default(false) @map("mobile_verification_enabled")
@@ -527,6 +532,31 @@ model SmsGatewayAccount {
 // Raw upstream payloads are sanitized before they reach this table.
 // ==================================================================
 
+// ==================================================================
+// SMS logs — one row per attempted order-status or gateway-test SMS.
+// Secrets are never written here; only the rendered message + outcome.
+// ==================================================================
+
+model SmsLog {
+  id           Int      @id @default(autoincrement())
+  shopId       Int      @map("shop_id")
+  orderId      Int?     @map("order_id")
+  event        String   @db.VarChar(40)
+  title        String   @db.VarChar(180)
+  mobile       String   @db.VarChar(32)
+  message      String   @db.Text
+  status       String   @db.VarChar(20) // "sent" | "failed"
+  errorMessage String?  @map("error_message") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  shop  Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, createdAt])
+  @@index([orderId])
+  @@map("sms_logs")
+}
+
 model CourierShipment {
   id            Int       @id @default(autoincrement())
   orderId       Int       @map("order_id")
@@ -585,6 +615,7 @@ model Shop {
   courierSettings      CourierSettings?
   courierAccounts      CourierAccount[]
   courierShipments     CourierShipment[]
+  smsLogs              SmsLog[]
   smsGatewayAccount    SmsGatewayAccount?
   storeSettings        StoreSettings?
   storefrontSettings   StorefrontSettings?

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Wallet, CheckCircle2, Key } from "lucide-react"
+import { CheckCircle2, Key, Radio } from "lucide-react"
 import { SettingsLayout } from "../SettingsLayout"
 import { SmsCampaignCard } from "./sms/SmsCampaignCard.tsx"
 import { PaymentCard } from "../../PaymentCard.tsx"
@@ -7,10 +7,34 @@ import { SmsRechargeCard } from "../../RechargeCard.tsx"
 import { SmsLogsTable } from "./sms/SmsLogsTable"
 import type { PaymentMethod } from "../../PaymentCard"
 import { useNavigate } from "react-router"
+import {
+  StatusBadge,
+  type StatusBadgeVariant,
+} from "../../common/StatusBadge"
+import { useSmsGatewayQuery } from "../../../hooks/useSmsGatewayQuery"
+import type { SmsGatewayStatus } from "../../../types/smsGateway"
+
+const STATUS_META: Record<
+  SmsGatewayStatus,
+  { label: string; variant: StatusBadgeVariant }
+> = {
+  connected: { label: "Connected", variant: "success" },
+  ready: { label: "Ready", variant: "info" },
+  not_connected: { label: "Not Configured", variant: "inactive" },
+  error: { label: "Error", variant: "danger" },
+}
 
 export default function SmsTab() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("qr")
   const navigate = useNavigate()
+  const gatewayQuery = useSmsGatewayQuery()
+
+  const statusMeta = gatewayQuery.isError
+    ? { label: "Unavailable", variant: "warning" as const }
+    : gatewayQuery.isLoading
+      ? { label: "Checking…", variant: "info" as const }
+      : (STATUS_META[gatewayQuery.data?.status ?? "not_connected"] ??
+        STATUS_META.not_connected)
 
   return (
     <SettingsLayout activeTab="sms">
@@ -28,14 +52,16 @@ export default function SmsTab() {
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-2">
-              <Wallet className="size-4 text-(--primary)" />
+              <Radio className="size-4 text-(--primary)" />
               <div>
                 <p className="text-[10px] font-semibold tracking-wider text-(--text-muted) uppercase">
-                  Gateway Balance
+                  Gateway Status
                 </p>
-                <p className="text-sm font-bold text-(--text-primary) tabular-nums">
-                  ৳ 120.40
-                </p>
+                <StatusBadge
+                  variant={statusMeta.variant}
+                  label={statusMeta.label}
+                  ariaLive="polite"
+                />
               </div>
             </div>
             <button

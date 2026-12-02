@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { dispatchPurchaseTelemetry } from "../lib/marketingTelemetry.js";
+import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
 import {
   calculateDeliveryCharge,
@@ -196,6 +197,17 @@ export async function createOrder(req: Request, res: Response) {
           shopId: true,
         },
       });
+    });
+
+    void dispatchOrderStatusSms({
+      shopId: cart.shopId,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: "pending",
+      customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      total: order.total,
+      productNames: cart.items.map((item) => item.name),
     });
 
     void dispatchPurchaseTelemetry({

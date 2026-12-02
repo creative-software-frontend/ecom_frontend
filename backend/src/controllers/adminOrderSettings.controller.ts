@@ -23,6 +23,64 @@ type OrderSettingsRow = NonNullable<
   Awaited<ReturnType<typeof prisma.orderSettings.findUnique>>
 >;
 
+type OrderStatusSmsKey =
+  | "pending"
+  | "confirmed"
+  | "shipped"
+  | "delivered"
+  | "cancelled";
+
+type StatusSmsEntry = { enabled: boolean; template: string };
+
+type StatusSmsConfig = Record<OrderStatusSmsKey, StatusSmsEntry>;
+
+const STATUS_SMS_DEFAULTS: StatusSmsConfig = {
+  pending: { enabled: false, template: "Pending Orders" },
+  confirmed: { enabled: false, template: "Confirmed Orders" },
+  shipped: { enabled: false, template: "Delivery Update" },
+  delivered: { enabled: false, template: "Delivery Update" },
+  cancelled: { enabled: false, template: "Pending Orders" },
+};
+
+const ORDER_STATUS_SMS_KEYS: readonly OrderStatusSmsKey[] = [
+  "pending",
+  "confirmed",
+  "shipped",
+  "delivered",
+  "cancelled",
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Normalizes stored JSON (or null) into a complete, all-defaults config. */
+function serializeStatusSms(value: unknown): StatusSmsConfig {
+  const result = ORDER_STATUS_SMS_KEYS.reduce<StatusSmsConfig>(
+    (config, key) => {
+      config[key] = { ...STATUS_SMS_DEFAULTS[key] };
+      return config;
+    },
+    {} as StatusSmsConfig,
+  );
+
+  if (!isRecord(value)) return result;
+
+  for (const key of ORDER_STATUS_SMS_KEYS) {
+    const entry = value[key];
+    if (!isRecord(entry)) continue;
+
+    if (typeof entry.enabled === "boolean") {
+      result[key].enabled = entry.enabled;
+    }
+    if (typeof entry.template === "string" && entry.template.trim() !== "") {
+      result[key].template = entry.template.trim();
+    }
+  }
+
+  return result;
+}
+
 function toApiShape(row: OrderSettingsRow) {
   return {
     duplicate_block: {
@@ -37,6 +95,7 @@ function toApiShape(row: OrderSettingsRow) {
       outside_dhaka: row.deliveryOutsideDhaka,
       free_delivery_above: row.freeDeliveryAbove,
     },
+    status_sms: serializeStatusSms(row.statusSms),
     mobile_verification: { enabled: row.mobileVerificationEnabled },
     sms_confirmation: { enabled: row.smsConfirmationEnabled },
     vpn_protection: { enabled: row.vpnProtectionEnabled },
@@ -105,6 +164,7 @@ export async function updateOrderSettings(req: Request, res: Response) {
     deliveryInsideDhaka: d.delivery_charges.inside_dhaka,
     deliveryOutsideDhaka: d.delivery_charges.outside_dhaka,
     freeDeliveryAbove: d.delivery_charges.free_delivery_above,
+    ...(d.status_sms !== undefined && { statusSms: d.status_sms }),
     ...betaUpdate,
   };
 

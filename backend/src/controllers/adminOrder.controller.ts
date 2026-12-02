@@ -7,6 +7,7 @@ import {
 } from "../constants/order.js";
 import { logAudit } from "../lib/auditLog.js";
 import { createAdminOrder } from "../lib/createAdminOrder.js";
+import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
 import {
@@ -156,6 +157,19 @@ export async function createShopOrder(req: Request, res: Response) {
   if (!detail) {
     return res.status(404).json({ success: false, message: "Order not found" });
   }
+
+  void dispatchOrderStatusSms({
+    shopId,
+    orderId: detail.id,
+    orderNumber: detail.orderNumber,
+    status: detail.status,
+    customerName: detail.customerName,
+    customerPhone: detail.customerPhone,
+    total: detail.total,
+    productNames: detail.items.map((item) => item.product.name),
+    trackingCode: detail.shipments[0]?.trackingCode ?? null,
+  });
+
   return res.status(201).json({ success: true, data: detail });
 }
 
@@ -505,6 +519,20 @@ export async function updateOrderStatus(req: Request, res: Response) {
       return res
         .status(404)
         .json({ success: false, message: "Order not found" });
+    }
+
+    if (orderStatus !== undefined && orderStatus !== currentOrder.status) {
+      void dispatchOrderStatusSms({
+        shopId,
+        orderId: currentOrder.id,
+        orderNumber: updated.orderNumber,
+        status: orderStatus,
+        customerName: updated.customerName,
+        customerPhone: updated.customerPhone,
+        total: updated.total,
+        productNames: updated.items.map((item) => item.product.name),
+        trackingCode: updated.shipments[0]?.trackingCode ?? null,
+      });
     }
 
     void logAudit({

@@ -1,101 +1,134 @@
+import { useState } from "react"
 import DataTable, { type TableColumn } from "react-data-table-component"
 import { Download } from "lucide-react"
 import { adminDataTableStyles } from "@/admin/lib/dataTableStyles"
+import { formatTimestamp } from "@/admin/lib/formatTime"
+import { EmptyState } from "../../../common/EmptyState"
+import { ErrorState } from "../../../common/ErrorState"
+import { LoadingState } from "../../../common/LoadingState"
+import { StatusBadge } from "../../../common/StatusBadge"
+import { useSmsLogsQuery } from "../../../../hooks/useSmsGatewayQuery"
+import type {
+  SmsLog,
+  SmsLogsFilter,
+  SmsLogsQueryParams,
+} from "../../../../api/smsGatewayApi"
 
-type LogRow = {
-  id: string
-  title: string
-  recipients: number
-  charged: string
-  status: string
-  time: string
-  cost: string
-}
+const PAGE_SIZE = 10
 
-const mockLogs: LogRow[] = [
-  {
-    id: "1",
-    title: "অর্ডার কনফার্মেশন ব্যাচ #1042",
-    recipients: 184,
-    charged: "184 SMS (1 Part)",
-    status: "Delivered 100%",
-    time: "Today, 11:20 AM",
-    cost: "৳ 46.00",
-  },
-  {
-    id: "2",
-    title: "ডেলিভারি নোটিফিকেশন - কুরিয়ার ট্র্যাকিং",
-    recipients: 92,
-    charged: "184 SMS (2 Parts)",
-    status: "Delivered 98.9%",
-    time: "Yesterday, 04:45 PM",
-    cost: "৳ 46.00",
-  },
-  {
-    id: "3",
-    title: "ঈদ স্পেশাল ভাউচার কোড ক্যাম্পেইন",
-    recipients: 650,
-    charged: "650 SMS (1 Part)",
-    status: "Archived",
-    time: "12 Oct 2024",
-    cost: "৳ 162.50",
-  },
+const STATUS_FILTERS: { value: SmsLogsFilter; label: string }[] = [
+  { value: "all", label: "All statuses" },
+  { value: "sent", label: "Sent" },
+  { value: "failed", label: "Failed" },
 ]
 
+function csvCell(value: string | number | null | undefined): string {
+  const text = value === null || value === undefined ? "" : String(value)
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+function downloadLogsCsv(items: SmsLog[]) {
+  const headers = [
+    "Title",
+    "Event",
+    "Order",
+    "Mobile",
+    "Message",
+    "Status",
+    "Error",
+    "Created At",
+  ]
+  const rows = items.map((item) => [
+    item.title,
+    item.event,
+    item.orderId === null ? "" : item.orderId,
+    item.mobile,
+    item.message,
+    item.status,
+    item.errorMessage ?? "",
+    item.createdAt,
+  ])
+  const csv = [headers, ...rows]
+    .map((row) => row.map(csvCell).join(","))
+    .join("\r\n")
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = `sms-logs-${new Date().toISOString().slice(0, 10)}.csv`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
 export function SmsLogsTable() {
-  const columns: TableColumn<LogRow>[] = [
+  const [page, setPage] = useState(1)
+  const [filter, setFilter] = useState<SmsLogsFilter>("all")
+
+  const params: SmsLogsQueryParams = {
+    page,
+    limit: PAGE_SIZE,
+    status: filter,
+  }
+  const logsQuery = useSmsLogsQuery(params)
+  const items = logsQuery.data?.items ?? []
+  const total = logsQuery.data?.total ?? 0
+
+  const columns: TableColumn<SmsLog>[] = [
     {
-      name: "CAMPAIGN / TITLE",
-      minWidth: "280px",
+      name: "TITLE / EVENT",
+      minWidth: "240px",
       cell: (row) => (
-        <div className="flex items-center gap-2 py-2">
-          <span className="flex size-2 items-center justify-center rounded-full bg-(--primary)" />
-          <span className="text-sm font-medium text-(--text-primary)">
+        <div className="py-2">
+          <p className="text-sm font-medium text-(--text-primary)">
             {row.title}
-          </span>
+          </p>
+          <p className="mt-0.5 text-xs text-(--text-muted)">
+            {row.event}
+            {row.orderId !== null ? ` · Order #${row.orderId}` : ""}
+          </p>
         </div>
       ),
     },
     {
-      name: "TARGET RECIPIENTS",
+      name: "RECIPIENT",
+      minWidth: "140px",
       cell: (row) => (
-        <span className="text-xs text-(--text-muted)">
-          {row.recipients} Recipients
+        <span className="font-mono text-xs text-(--text-primary)">
+          {row.mobile}
         </span>
       ),
     },
     {
-      name: "SMS CHARGED",
+      name: "MESSAGE",
+      minWidth: "280px",
       cell: (row) => (
-        <span className="text-xs text-(--text-muted)">{row.charged}</span>
+        <div className="py-2">
+          <p className="line-clamp-2 max-w-md text-xs text-(--text-primary)">
+            {row.message}
+          </p>
+          {row.errorMessage && (
+            <p className="mt-1 line-clamp-2 max-w-md text-[11px] text-(--status-cancelled-text)">
+              {row.errorMessage}
+            </p>
+          )}
+        </div>
       ),
     },
     {
       name: "STATUS",
       cell: (row) => (
-        <span
-          className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${
-            row.status.includes("Delivered")
-              ? "bg-emerald-50 text-emerald-700"
-              : "bg-(--bg-app) text-(--text-muted)"
-          }`}
-        >
-          {row.status}
-        </span>
+        <StatusBadge
+          variant={row.status === "sent" ? "success" : "danger"}
+          label={row.status === "sent" ? "Sent" : "Failed"}
+        />
       ),
     },
     {
       name: "DISPATCH TIME",
+      minWidth: "120px",
       cell: (row) => (
-        <span className="text-xs text-(--text-muted)">{row.time}</span>
-      ),
-    },
-    {
-      name: "COST",
-      right: true,
-      cell: (row) => (
-        <span className="text-sm font-semibold text-(--text-primary) tabular-nums">
-          {row.cost}
+        <span className="text-xs text-(--text-muted)">
+          {formatTimestamp(row.createdAt)}
         </span>
       ),
     },
@@ -103,25 +136,82 @@ export function SmsLogsTable() {
 
   return (
     <div className="rounded-md border border-(--border-light) bg-(--bg-surface)">
-      <div className="flex items-center justify-between border-b border-(--border-light) p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--border-light) p-4">
         <div>
           <h2 className="text-sm font-semibold text-(--text-primary)">
-            Recent SMS Broadcast Logs
+            SMS Delivery Logs
           </h2>
           <p className="text-xs text-(--text-muted)">
-            Delivery reports dispatched through Dhaka Telecom SMS Hub
+            Every order-status and gateway test attempt, newest first.
           </p>
         </div>
-        <button className="flex items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium hover:bg-(--bg-app)">
-          <Download className="size-3.5" /> Export Logs
-        </button>
+        <div className="flex items-center gap-2">
+          <select
+            value={filter}
+            onChange={(event) => {
+              setFilter(event.target.value as SmsLogsFilter)
+              setPage(1)
+            }}
+            className="h-8 rounded-md border border-(--border-light) bg-(--bg-app) px-2 text-xs text-(--text-primary) outline-none"
+            aria-label="Filter SMS logs by status"
+          >
+            {STATUS_FILTERS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => downloadLogsCsv(items)}
+            disabled={items.length === 0}
+            className="flex items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-app) disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="size-3.5" /> Export Logs
+          </button>
+        </div>
       </div>
-      <DataTable
-        columns={columns}
-        data={mockLogs}
-        customStyles={adminDataTableStyles}
-        pagination={false}
-      />
+
+      {logsQuery.isLoading ? (
+        <LoadingState className="px-4 py-10 text-center text-sm text-(--text-muted)">
+          Loading SMS logs…
+        </LoadingState>
+      ) : logsQuery.isError ? (
+        <ErrorState
+          message="Failed to load SMS logs."
+          onRetry={() => void logsQuery.refetch()}
+          className="px-4 py-10 text-center text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-2 rounded border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary)"
+        />
+      ) : items.length === 0 ? (
+        <EmptyState
+          title="No SMS logs yet"
+          description="Order-status messages and gateway test messages will appear here once sent."
+          className="px-4 py-10 text-center text-sm text-(--text-muted)"
+        />
+      ) : (
+        <DataTable
+          className="admin-data-table"
+          ariaLabel="SMS delivery logs"
+          keyField="id"
+          columns={columns}
+          data={items}
+          customStyles={adminDataTableStyles}
+          responsive
+          pagination
+          paginationServer
+          paginationTotalRows={total}
+          paginationDefaultPage={page}
+          paginationPerPage={PAGE_SIZE}
+          paginationRowsPerPageOptions={[PAGE_SIZE]}
+          onChangePage={setPage}
+          noDataComponent={
+            <div className="px-4 py-10 text-center text-sm text-(--text-muted)">
+              No SMS logs found.
+            </div>
+          }
+        />
+      )}
     </div>
   )
 }

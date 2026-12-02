@@ -30,6 +30,31 @@ export const orderSettingsSchema = z.object({
       .min(0)
       .max(1000000),
   }),
+  // Per-status order SMS automation. Optional until the first save.
+  status_sms: z
+    .object({
+      pending: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      confirmed: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      shipped: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      delivered: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+      cancelled: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
+    })
+    .optional(),
   // Beta features — schema accepts but UI is read-only
   mobile_verification: z.object({ enabled: z.boolean() }),
   sms_confirmation: z.object({ enabled: z.boolean() }),

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { encryptSecret, maskSecret } from "../lib/crypto.js";
@@ -31,6 +32,17 @@ const SMS_GATEWAY_LOCKED_MESSAGE =
 
 const NOT_CONFIGURED_MESSAGE =
   "Configure the gateway endpoint URL and API key before enabling or testing SMS.";
+
+const smsLogsQuerySchema = z.object({
+  page: z.coerce.number().int("Page must be an integer").min(1).default(1),
+  limit: z.coerce
+    .number()
+    .int("Limit must be an integer")
+    .min(1)
+    .max(100)
+    .default(20),
+  status: z.enum(["all", "sent", "failed"]).default("all"),
+});
 
 function getShopIdOrForbid(req: Request, res: Response): number | null {
   const shopId = req.user?.shopId;
@@ -96,6 +108,51 @@ export async function getSmsGateway(req: Request, res: Response) {
     return res.json({ success: true, data: toSafeSmsGatewayAccount(row) });
   } catch (error) {
     console.error("Error loading SMS gateway:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function listSmsLogs(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  const parsed = smsLogsQuerySchema.safeParse(req.query);
+  if (!parsed.success) return sendValidationError(res, parsed.error);
+
+  const { page, limit, status } = parsed.data;
+  const where: Prisma.SmsLogWhereInput = { shopId };
+  if (status !== "all") where.status = status;
+
+  try {
+    const [items, total] = await Promise.all([
+      prisma.smsLog.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          orderId: true,
+          event: true,
+          title: true,
+          mobile: true,
+          message: true,
+          status: true,
+          errorMessage: true,
+          createdAt: true,
+        },
+      }),
+      prisma.smsLog.count({ where }),
+    ]);
+
+    return res.json({
+      success: true,
+      data: { items, total, page, limit },
+    });
+  } catch (error) {
+    console.error("Error loading SMS logs:", error);
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
@@ -302,6 +359,24 @@ export async function testSmsGateway(req: Request, res: Response) {
         testedAt: new Date(),
       },
     });
+
+    try {
+      await prisma.smsLog.create({
+        data: {
+          shopId,
+          orderId: null,
+          event: "test",
+          title: "Gateway Test SMS",
+          mobile: parsed.data.mobile,
+          message: parsed.data.message,
+          status: result.ok ? "sent" : "failed",
+          errorMessage: result.ok ? null : result.message.slice(0, 255),
+        },
+      });
+    } catch (logError) {
+      // Test result is authoritative; a log write must not hide it.
+      console.error("Error saving SMS gateway test log:", logError);
+    }
 
     void logAudit({
       req,
