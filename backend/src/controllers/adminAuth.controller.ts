@@ -93,7 +93,14 @@ type UserWithRelations = NonNullable<
   Awaited<ReturnType<typeof prisma.user.findUnique>>
 > & {
   role: { id: number; name: string; displayName: string; permissions: unknown };
-  shop: { id: number; name: string; slug: string; status: string } | null;
+  shop: {
+    id: number;
+    name: string;
+    slug: string;
+    status: string;
+    accountBalance: Prisma.Decimal;
+    smsBalance: Prisma.Decimal;
+  } | null;
 };
 
 function toAuthResponse(user: UserWithRelations) {
@@ -112,6 +119,8 @@ function toAuthResponse(user: UserWithRelations) {
           name: user.shop.name,
           slug: user.shop.slug,
           status: user.shop.status,
+          accountBalance: Number(user.shop.accountBalance ?? 0),
+          smsBalance: Number(user.shop.smsBalance ?? 0),
         }
       : null,
     createdAt: user.createdAt,

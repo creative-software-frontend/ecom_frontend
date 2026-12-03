@@ -1,39 +1,29 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import DataTable, { type TableColumn } from "react-data-table-component"
-import { Copy, Check, Wallet } from "lucide-react"
+import { Check, Copy, Wallet } from "lucide-react"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { formatOrderDate, formatTaka } from "../../lib/orderStatus"
-import { MOCK_RECHARGE_RECORDS } from "../../data/rechargeHistoryMock"
+import { getErrorMessage } from "../../lib/errors"
+import { useDebouncedValue } from "../../hooks/useDebouncedValue"
+import { useShopRechargesQuery } from "../../hooks/useRechargeQuery"
+import { StatusBadge } from "../common/StatusBadge"
+import { LoadingState } from "../common/LoadingState"
+import { ErrorState } from "../common/ErrorState"
+import { EmptyState } from "../common/EmptyState"
 import type {
   RechargePurpose,
   RechargeRecord,
   RechargeStatus,
+  RechargeStatusFilter,
 } from "../../types/recharge"
 
 const statusConfig: Record<
   RechargeStatus,
-  { label: string; className: string; dot: string }
+  { label: string; variant: "warning" | "success" | "danger" }
 > = {
-  success: {
-    label: "Success",
-    className: "bg-emerald-50 text-emerald-700",
-    dot: "bg-emerald-500",
-  },
-  pending: {
-    label: "Pending",
-    className: "bg-amber-50 text-amber-700",
-    dot: "bg-amber-500",
-  },
-  failed: {
-    label: "Failed",
-    className: "bg-red-50 text-red-700",
-    dot: "bg-red-500",
-  },
-  expired: {
-    label: "Expired",
-    className: "bg-(--bg-table-header) text-(--text-muted)",
-    dot: "bg-(--text-muted)",
-  },
+  pending: { label: "Pending", variant: "warning" },
+  approved: { label: "Approved", variant: "success" },
+  rejected: { label: "Rejected", variant: "danger" },
 }
 
 const methodLabels: Record<string, string> = {
@@ -42,17 +32,12 @@ const methodLabels: Record<string, string> = {
   qr: "QR",
 }
 
-function StatusChip({ status }: { status: RechargeStatus }) {
-  const cfg = statusConfig[status]
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${cfg.className}`}
-    >
-      <span className={`size-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-    </span>
-  )
-}
+const FILTER_TABS: { value: RechargeStatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+]
 
 function TrxCell({ trxId }: { trxId: string }) {
   const [copied, setCopied] = useState(false)
@@ -74,12 +59,12 @@ function TrxCell({ trxId }: { trxId: string }) {
       </span>
       <button
         type="button"
-        onClick={handleCopy}
+        onClick={() => void handleCopy()}
         className="rounded p-0.5 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
         aria-label="Copy transaction ID"
       >
         {copied ? (
-          <Check className="size-3 text-emerald-600" />
+          <Check className="size-3 text-(--status-delivered-text)" />
         ) : (
           <Copy className="size-3" />
         )}
@@ -99,59 +84,40 @@ export function RechargeHistory({
   title = "Recharge History",
   description,
 }: RechargeHistoryProps) {
-  const records = useMemo(
-    () => MOCK_RECHARGE_RECORDS.filter((r) => r.purpose === purpose),
-    [purpose]
-  )
-
-  const [statusFilter, setStatusFilter] = useState<"all" | RechargeStatus>(
-    "all"
-  )
+  const [statusFilter, setStatusFilter] =
+    useState<RechargeStatusFilter>("all")
   const [search, setSearch] = useState("")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const debouncedSearch = useDebouncedValue(search, 300)
 
-  const counts = useMemo(
+  const listParams = useMemo(
     () => ({
-      all: records.length,
-      success: records.filter((r) => r.status === "success").length,
-      pending: records.filter((r) => r.status === "pending").length,
-      failed: records.filter(
-        (r) => r.status === "failed" || r.status === "expired"
-      ).length,
+      purpose,
+      status: statusFilter,
+      q: debouncedSearch.trim() || undefined,
+      page,
+      limit: pageSize,
     }),
-    [records]
+    [purpose, statusFilter, debouncedSearch, page, pageSize]
   )
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return records
-      .filter((r) => {
-        if (statusFilter === "success" && r.status !== "success") return false
-        if (statusFilter === "pending" && r.status !== "pending") return false
-        if (
-          statusFilter === "failed" &&
-          r.status !== "failed" &&
-          r.status !== "expired"
-        )
-          return false
-        if (q) {
-          if (
-            !r.trxId.toLowerCase().includes(q) &&
-            !r.amount.toString().includes(q)
-          ) {
-            return false
-          }
-        }
-        return true
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      )
-  }, [records, statusFilter, search])
+  const query = useShopRechargesQuery(listParams)
+  const items = query.data?.items ?? []
+  const summary = query.data?.summary
+  const counts = {
+    all:
+      (summary?.pendingCount ?? 0) +
+      (summary?.approvedCount ?? 0) +
+      (summary?.rejectedCount ?? 0),
+    pending: summary?.pendingCount ?? 0,
+    approved: summary?.approvedCount ?? 0,
+    rejected: summary?.rejectedCount ?? 0,
+  }
 
-  const successTotal = records
-    .filter((r) => r.status === "success")
-    .reduce((sum, r) => sum + r.amount, 0)
+  useEffect(() => {
+    setPage(1)
+  }, [purpose, statusFilter, debouncedSearch])
 
   const columns: TableColumn<RechargeRecord>[] = [
     {
@@ -164,9 +130,30 @@ export function RechargeHistory({
       ),
     },
     {
-      name: "TRANSACTION ID",
-      minWidth: "160px",
-      cell: (row) => <TrxCell trxId={row.trxId} />,
+      name: "USER TRXID",
+      minWidth: "150px",
+      cell: (row) => <TrxCell trxId={row.userTrxId} />,
+    },
+    {
+      name: "VERIFIED TRXID",
+      minWidth: "180px",
+      cell: (row) => {
+        if (row.status === "approved" && row.internalTrxId) {
+          return <TrxCell trxId={row.internalTrxId} />
+        }
+        if (row.status === "pending") {
+          return (
+            <span className="text-xs text-(--status-pending-text)">
+              Pending verification
+            </span>
+          )
+        }
+        return (
+          <span className="text-xs text-(--text-muted) italic opacity-60">
+            —
+          </span>
+        )
+      },
     },
     {
       name: "METHOD",
@@ -190,14 +177,17 @@ export function RechargeHistory({
     {
       name: "STATUS",
       width: "120px",
-      cell: (row) => <StatusChip status={row.status} />,
+      cell: (row) => {
+        const config = statusConfig[row.status]
+        return <StatusBadge variant={config.variant} label={config.label} />
+      },
     },
     {
       name: "NOTE",
       minWidth: "180px",
       cell: (row) =>
-        row.note ? (
-          <span className="text-xs text-(--text-muted)">{row.note}</span>
+        row.adminNote ? (
+          <span className="text-xs text-(--text-muted)">{row.adminNote}</span>
         ) : (
           <span className="text-xs text-(--text-muted) italic opacity-60">
             —
@@ -224,7 +214,7 @@ export function RechargeHistory({
         <span className="text-xs text-(--text-muted)">
           Total recharged:{" "}
           <strong className="font-semibold text-(--text-primary) tabular-nums">
-            {formatTaka(successTotal)}
+            {formatTaka(summary?.totalApprovedAmount ?? 0)}
           </strong>
         </span>
       </div>
@@ -232,23 +222,23 @@ export function RechargeHistory({
       {/* Filter tabs + search */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-light) bg-(--bg-table-header) px-4 py-2">
         <div className="flex flex-wrap items-center gap-1">
-          {(["all", "success", "pending", "failed"] as const).map((key) => {
-            const label =
-              key === "all" ? "All" : key.charAt(0).toUpperCase() + key.slice(1)
-            const count = counts[key]
-            const isActive = statusFilter === key
+          {FILTER_TABS.map((tab) => {
+            const isActive = statusFilter === tab.value
             return (
               <button
-                key={key}
+                key={tab.value}
                 type="button"
-                onClick={() => setStatusFilter(key)}
+                onClick={() => setStatusFilter(tab.value)}
                 className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                   isActive
                     ? "bg-(--primary) text-white"
                     : "text-(--text-muted) hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
                 }`}
               >
-                {label} <span className="ml-1 opacity-75">({count})</span>
+                {tab.label}{" "}
+                <span className="ml-1 opacity-75 tabular-nums">
+                  ({counts[tab.value]})
+                </span>
               </button>
             )
           })}
@@ -257,39 +247,69 @@ export function RechargeHistory({
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search TrxID or amount"
+          placeholder="Search TrxID or account"
           className="h-8 w-56 rounded-md border border-(--border-light) bg-(--bg-surface) px-2.5 text-xs text-(--text-primary) transition-all outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
         />
       </div>
 
-      {/* Table or empty */}
-      {records.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-          <Wallet className="size-8 text-(--text-muted) opacity-50" />
-          <p className="text-sm font-medium text-(--text-primary)">
-            No recharge records yet
-          </p>
-          <p className="text-xs text-(--text-muted)">
-            Your recharge history will appear here once you submit a payment.
-          </p>
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-          <p className="text-sm font-medium text-(--text-primary)">
-            No records match your filters
-          </p>
-          <p className="text-xs text-(--text-muted)">
-            Try changing the status filter or search query.
-          </p>
-        </div>
+      {/* Table or state */}
+      {query.isLoading ? (
+        <LoadingState
+          className="flex items-center justify-center py-12 text-sm text-(--text-muted)"
+          ariaLabel="Loading recharge history"
+        >
+          Loading recharge history…
+        </LoadingState>
+      ) : query.isError && !query.data ? (
+        <ErrorState
+          className="space-y-3 px-4 py-12 text-center"
+          messageClassName="text-sm text-(--text-muted)"
+          buttonClassName="h-8 rounded-md bg-(--primary) px-3 text-sm font-medium text-white hover:bg-(--primary-hover)"
+          message={getErrorMessage(
+            query.error,
+            "Could not load recharge history."
+          )}
+          onRetry={() => void query.refetch()}
+        />
+      ) : items.length === 0 ? (
+        counts.all === 0 ? (
+          <EmptyState
+            title="No recharge records yet"
+            description="Your recharge history will appear here once you submit a payment."
+            className="flex flex-col items-center justify-center gap-2 py-12 text-center"
+            titleClassName="text-sm font-medium text-(--text-primary)"
+            descriptionClassName="text-xs text-(--text-muted)"
+          />
+        ) : (
+          <EmptyState
+            title="No records match your filters"
+            description="Try changing the status filter or search query."
+            className="flex flex-col items-center justify-center gap-2 py-12 text-center"
+            titleClassName="text-sm font-medium text-(--text-primary)"
+            descriptionClassName="text-xs text-(--text-muted)"
+          />
+        )
       ) : (
         <DataTable
+          key={`${purpose}-${statusFilter}-${debouncedSearch}`}
           columns={columns}
-          data={filtered}
+          data={items}
           customStyles={adminDataTableStyles}
           pagination
-          paginationPerPage={10}
+          paginationServer
+          paginationTotalRows={query.data?.total ?? 0}
+          paginationPerPage={pageSize}
           paginationRowsPerPageOptions={[10, 20, 50]}
+          onChangePage={(nextPage) => setPage(nextPage)}
+          onChangeRowsPerPage={(nextPerPage, nextPage) => {
+            setPageSize(nextPerPage)
+            setPage(nextPage)
+          }}
+          noDataComponent={
+            <p className="py-10 text-center text-sm text-(--text-muted)">
+              No recharge records found.
+            </p>
+          }
         />
       )}
     </section>

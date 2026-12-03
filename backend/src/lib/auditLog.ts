@@ -77,6 +77,10 @@ export type AuditAction =
   | "sms.gateway_lock"
   | "sms.gateway_unlock"
   | "sms.campaign_broadcast"
+  | "recharge.submit"
+  | "recharge.amount_update"
+  | "recharge.approve"
+  | "recharge.reject"
   | "upload.image";
 
 export async function logAudit(params: {

@@ -1,6 +1,12 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/requireAuth.js";
+import { requirePermission } from "../middleware/requirePermission.js";
 import { uploadScreenshot } from "../middleware/uploadScreenshot.js";
+import {
+  getShopRechargeBalance,
+  listShopRecharges,
+  submitRecharge,
+} from "../controllers/adminRecharge.controller.js";
 import { extractRechargeDetails } from "../controllers/rechargeExtract.controller.js";
 import rateLimit from "express-rate-limit";
 
@@ -20,6 +26,19 @@ const ocrRateLimit = rateLimit({
 
 const router = Router();
 router.use(requireAuth);
-router.post("/extract", ocrRateLimit, uploadScreenshot, extractRechargeDetails);
+
+router.get(
+  "/balance",
+  requirePermission("settings", "read"),
+  getShopRechargeBalance,
+);
+router.get("/", requirePermission("settings", "read"), listShopRecharges);
+router.post("/", requirePermission("settings", "update"), submitRecharge);
+router.post(
+  "/extract",
+  ocrRateLimit,
+  uploadScreenshot,
+  extractRechargeDetails,
+);
 
 export default router;

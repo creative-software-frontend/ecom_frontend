@@ -8,6 +8,7 @@ import { shopMenu } from "./menu"
 import { superAdminMenu } from "./menuSuperAdmin"
 import { SettingsSkeleton } from "../components/settings/SettingsLayout"
 import { APP_NAME } from "@/lib/appConfig"
+const logo = "/logo.png"
 
 export function AdminLayout() {
   const { state } = useAuth()
@@ -24,8 +25,9 @@ export function AdminLayout() {
       <div className="flex min-h-dvh">
         <aside className="admin-sidebar-shell sticky top-0 z-21 hidden h-dvh flex-col lg:flex">
           {/* admin-sidebar-brand */}
-          <div className="flex h-14 items-center bg-(--bg-surface) px-4 text-lg font-semibold">
-            {brandLabel}
+          <div className="flex h-14 items-center bg-(--bg-surface) text-lg font-semibold">
+            {/* {brandLabel} */}
+            <img src={logo} alt="Logo" className="h-20" />
           </div>
           <Sidebar menu={menu} />
         </aside>

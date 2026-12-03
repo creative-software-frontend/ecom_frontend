@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CheckCircle2, Key, Radio } from "lucide-react"
+import { CheckCircle2, Key, Radio, Wallet } from "lucide-react"
 import { SettingsLayout } from "../SettingsLayout"
 import { SmsCampaignCard } from "./sms/SmsCampaignCard.tsx"
 import { PaymentCard } from "../../PaymentCard.tsx"
@@ -12,6 +12,8 @@ import {
   type StatusBadgeVariant,
 } from "../../common/StatusBadge"
 import { useSmsGatewayQuery } from "../../../hooks/useSmsGatewayQuery"
+import { useShopBalanceQuery } from "../../../hooks/useRechargeQuery"
+import { formatTaka } from "../../../lib/orderStatus"
 import type { SmsGatewayStatus } from "../../../types/smsGateway"
 
 const STATUS_META: Record<
@@ -28,6 +30,8 @@ export default function SmsTab() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("qr")
   const navigate = useNavigate()
   const gatewayQuery = useSmsGatewayQuery()
+  const balanceQuery = useShopBalanceQuery()
+  const smsBalance = balanceQuery.data?.smsBalance ?? 0
 
   const statusMeta = gatewayQuery.isError
     ? { label: "Unavailable", variant: "warning" as const }
@@ -50,7 +54,18 @@ export default function SmsTab() {
               up gateway balance.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-2">
+              <Wallet className="size-4 text-(--primary)" />
+              <div>
+                <p className="text-[10px] font-semibold tracking-wider text-(--text-muted) uppercase">
+                  SMS Balance
+                </p>
+                <p className="text-sm font-bold text-(--text-primary) tabular-nums">
+                  {formatTaka(smsBalance)}
+                </p>
+              </div>
+            </div>
             <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-2">
               <Radio className="size-4 text-(--primary)" />
               <div>

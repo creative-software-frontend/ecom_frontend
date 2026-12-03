@@ -23,6 +23,8 @@ import {
 } from "../../api/newsApi"
 import { getInitials } from "../../lib/initials"
 import { relativeTime } from "../../lib/formatTime"
+import { formatTaka } from "../../lib/orderStatus"
+import { useShopBalanceQuery } from "../../hooks/useRechargeQuery"
 import { Sidebar } from "./Sidebar"
 import type { MenuItem } from "../menu"
 
@@ -44,6 +46,12 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const isShopAdmin = currentUser?.role === "shop_admin"
   const profilePath = isSuperAdmin ? "/admin/profile" : "/shop/profile"
   const newsPath = isSuperAdmin ? "/admin/news" : "/shop/news"
+
+  const balanceQuery = useShopBalanceQuery(isShopAdmin)
+  const accountBalance =
+    balanceQuery.data?.accountBalance ??
+    currentUser?.shop?.accountBalance ??
+    0
 
   const newsQuery = useQuery<NewsItemDto[]>({
     queryKey: isSuperAdmin
@@ -154,7 +162,7 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
             >
               <Wallet className="size-4 shrink-0 text-primary" />
               <p className="mt-0.5 text-sm font-bold text-(--text-primary) tabular-nums">
-                ৳ 0.00
+                {formatTaka(accountBalance)}
               </p>
               <ChevronDown
                 className={`size-3.5 shrink-0 text-(--text-muted) transition-transform ${walletOpen ? "rotate-180" : ""}`}
@@ -172,7 +180,7 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
                     Available Balance
                   </p>
                   <p className="mt-0.5 text-sm font-bold text-(--text-primary) tabular-nums">
-                    ৳ 0.00
+                    {formatTaka(accountBalance)}
                   </p>
                 </div>
                 <button

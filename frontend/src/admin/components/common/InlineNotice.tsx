@@ -11,6 +11,7 @@ type InlineNoticeProps = {
   ariaLive?: "polite" | "assertive"
   tabIndex?: number
   rootRef?: Ref<HTMLDivElement>
+  children?: React.ReactNode
 }
 
 export function InlineNotice({
@@ -24,6 +25,7 @@ export function InlineNotice({
   ariaLive,
   tabIndex,
   rootRef,
+  children,
 }: InlineNoticeProps) {
   return (
     <div
@@ -34,6 +36,8 @@ export function InlineNotice({
       ref={rootRef}
     >
       <span>{message}</span>
+
+      {children && <div>{children}</div>}
       <button
         type="button"
         aria-label={dismissLabel}

@@ -5,7 +5,13 @@ import type { Request, Response } from "express";
 import sharp from "sharp";
 import { logAudit } from "../lib/auditLog.js";
 
-const UPLOAD_FOLDERS = ["products", "brands", "banners", "logos"] as const;
+const UPLOAD_FOLDERS = [
+  "products",
+  "brands",
+  "banners",
+  "logos",
+  "recharges",
+] as const;
 type UploadFolder = (typeof UPLOAD_FOLDERS)[number];
 
 function isUploadFolder(value: unknown): value is UploadFolder {

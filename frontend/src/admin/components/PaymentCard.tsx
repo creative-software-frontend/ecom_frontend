@@ -1,4 +1,12 @@
-import { Info, Copy, ShieldCheck, History } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import {
+  Check,
+  CircleAlert,
+  Copy,
+  History,
+  Info,
+  ShieldCheck,
+} from "lucide-react"
 
 export type PaymentMethod = "bkash" | "nagad" | "qr"
 
@@ -39,7 +47,38 @@ export function PaymentCard({
   onMethodChange,
   onHistoryClick,
 }: PaymentCardProps) {
+  const [copyStatus, setCopyStatus] = useState<"idle" | "success" | "error">(
+    "idle"
+  )
+  const copyFeedbackTimeout = useRef<number | null>(null)
   const steps = method === "qr" ? QR_STEPS : PAYMENT_STEPS[method]
+
+  useEffect(
+    () => () => {
+      if (copyFeedbackTimeout.current !== null) {
+        window.clearTimeout(copyFeedbackTimeout.current)
+      }
+    },
+    []
+  )
+
+  async function handleCopyMerchantNumber() {
+    if (copyFeedbackTimeout.current !== null) {
+      window.clearTimeout(copyFeedbackTimeout.current)
+    }
+
+    try {
+      await navigator.clipboard.writeText(MERCHANT_NUMBER)
+      setCopyStatus("success")
+    } catch {
+      setCopyStatus("error")
+    }
+
+    copyFeedbackTimeout.current = window.setTimeout(
+      () => setCopyStatus("idle"),
+      1500
+    )
+  }
 
   return (
     <div className="flex h-full flex-col rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
@@ -104,30 +143,62 @@ export function PaymentCard({
               {step}
             </p>
             {method !== "qr" && i === 2 && (
-              <button
-                type="button"
-                onClick={() =>
-                  void navigator.clipboard.writeText(MERCHANT_NUMBER)
-                }
-                className="flex items-center gap-1 rounded border border-(--border-light) px-2 py-0.5 text-xs text-(--text-muted) hover:bg-(--bg-app)"
-              >
-                <Copy className="size-3" /> কপি করুন
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyMerchantNumber()}
+                  className="flex min-h-6 items-center gap-1 rounded border border-(--border-light) px-2 py-0.5 text-xs text-(--text-muted) hover:bg-(--bg-app)"
+                >
+                  {copyStatus === "success" ? (
+                    <>
+                      <Check
+                        aria-hidden="true"
+                        className="size-3 text-(--status-delivered-text)"
+                      />
+                      <span className="text-(--status-delivered-text)">
+                        কপি হয়েছে
+                      </span>
+                    </>
+                  ) : copyStatus === "error" ? (
+                    <>
+                      <CircleAlert
+                        aria-hidden="true"
+                        className="size-3 text-(--status-cancelled-text)"
+                      />
+                      <span className="text-(--status-cancelled-text)">
+                        কপি করা যায়নি
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy aria-hidden="true" className="size-3" />
+                      কপি করুন
+                    </>
+                  )}
+                </button>
+                <span className="sr-only" role="status">
+                  {copyStatus === "success"
+                    ? "কপি হয়েছে"
+                    : copyStatus === "error"
+                      ? "কপি করা যায়নি"
+                      : ""}
+                </span>
+              </>
             )}
           </div>
         ))}
       </div>
 
-      <div className="mt-4 flex items-start gap-2 rounded-md bg-emerald-50 p-3 text-emerald-800">
+      <div className="mt-4 flex items-start gap-2 rounded-md border border-(--status-delivered-bg) bg-(--status-delivered-bg)/50 p-3 text-(--status-delivered-text)">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
         <div>
           <p className="text-xs font-semibold">
             পেমেন্ট পরবর্তী পদক্ষেপ (Important Next Step):
           </p>
           <p className="mt-0.5 text-[11px] leading-relaxed">
-            পেমেন্ট সফল হওয়ার পর স্ক্রিনশট নিয়ে আমাদের WhatsApp গ্রুপে পাঠিয়ে
-            দিন। অভ্যন্তরীণ টিম ৫ মিনিটের মধ্যে অটোমেটিক রিচার্জ সম্পন্ন করে
-            নিবে।
+            পেমেন্ট সফল হওয়ার পর পেমেন্টের স্ক্রিনশট এখানে আপলোড করুন এবং পাশের
+            রিচার্জ ফর্মে TrxID ও পরিমাণ দিয়ে সাবমিট করুন। অ্যাডমিন আপনার পেমেন্ট
+            যাচাই করে অনুমোদন দিলে ব্যালেন্স স্বয়ংক্রিয়ভাবে যোগ হবে।
           </p>
         </div>
       </div>

@@ -28,6 +28,8 @@ export type AdminUser = {
     name: string
     slug: string
     status: string
+    accountBalance?: number
+    smsBalance?: number
   } | null
   createdAt?: string
   updatedAt?: string

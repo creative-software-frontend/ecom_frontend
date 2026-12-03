@@ -38,8 +38,20 @@ import adminSuperProductRoutes from "./adminSuperProduct.routes.js";
 import adminSuperOrderRoutes from "./adminSuperOrder.routes.js";
 import adminSuperNewsRoutes from "./adminSuperNews.routes.js";
 import adminSuperSupportRoutes from "./adminSuperSupport.routes.js";
+import {
+  approveRecharge,
+  listSuperRecharges,
+  rejectRecharge,
+  updateRechargeAmount,
+} from "../controllers/adminSuperRecharge.controller.js";
 
 const router = Router();
+const rechargeRouter = Router();
+
+rechargeRouter.get("/", listSuperRecharges);
+rechargeRouter.patch("/:id/amount", updateRechargeAmount);
+rechargeRouter.post("/:id/approve", approveRecharge);
+rechargeRouter.post("/:id/reject", rejectRecharge);
 
 // Everything under /api/admin/super requires both auth AND super_admin role.
 router.use(requireAuth);
@@ -99,6 +111,9 @@ router.use("/news", adminSuperNewsRoutes);
 
 // Support inbox
 router.use("/support", adminSuperSupportRoutes);
+
+// Shop recharge requests — list, adjust, approve, reject
+router.use("/recharges", rechargeRouter);
 
 // Audit log
 router.get("/audit", listAuditLogs);

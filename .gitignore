@@ -75,6 +75,7 @@ AGENTS.md
 repomix-output.xml
 backend/docs/*
 
+
 # --- Local image uploads (never commit uploaded images) ---
 backend/uploads/*
 !backend/uploads/.gitkeep

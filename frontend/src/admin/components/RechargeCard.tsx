@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import { Link } from "react-router"
 import {
   CheckCircle2,
   ImagePlus,
@@ -10,12 +11,25 @@ import {
 } from "lucide-react"
 import BanglaQR from "@/assets/images/payment/BanglaQR.jpeg"
 import type { PaymentMethod } from "./PaymentCard"
-import { apiRequest, ApiError } from "../api/client"
+import { ApiError, apiRequest } from "../api/client"
+import { uploadImage } from "../api/uploadApi"
+import { InlineNotice } from "./common/InlineNotice"
+import { useSubmitRechargeMutation } from "../hooks/useRechargeQuery"
+import { getErrorMessage } from "../lib/errors"
 
 type RechargePaymentCardProps = {
   purpose: "sms" | "general"
   method: PaymentMethod
   onMethodChange: (method: PaymentMethod) => void
+}
+
+function readFieldError(error: ApiError): string {
+  const fieldErrors = error.fieldErrors
+  if (fieldErrors) {
+    const messages = Object.values(fieldErrors)
+    if (messages.length > 0) return messages.join(" ")
+  }
+  return error.message || "Recharge request could not be submitted."
 }
 
 export function RechargePaymentCard({
@@ -26,8 +40,16 @@ export function RechargePaymentCard({
   const [showQrPreview, setShowQrPreview] = useState(false)
   const [proofScreenshot, setProofScreenshot] = useState<File | null>(null)
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null)
+  const [proofImageUrl, setProofImageUrl] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submittedTrxId, setSubmittedTrxId] = useState<string | null>(null)
   const qrCloseButtonRef = useRef<HTMLButtonElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const proofRequestRef = useRef(0)
   const isSmsRecharge = purpose === "sms"
+  const submitMutation = useSubmitRechargeMutation()
 
   // Auto-extracted field values
   const [accountValue, setAccountValue] = useState("")
@@ -63,13 +85,20 @@ export function RechargePaymentCard({
     }
   }, [proofPreviewUrl])
 
-  async function handleScreenshotChange(file: File | null) {
-    if (!file) return
-
+  function resetScreenshotState() {
     if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl)
+    setProofScreenshot(null)
+    setProofPreviewUrl(null)
+    setProofImageUrl(null)
+    setExtracting(false)
+    setExtracted(false)
+    setExtractionError(null)
+    setUploading(false)
+    setUploadError(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
 
-    setProofScreenshot(file)
-    setProofPreviewUrl(URL.createObjectURL(file))
+  async function extractDetails(file: File, requestId: number) {
     setExtracting(true)
     setExtracted(false)
     setExtractionError(null)
@@ -91,6 +120,8 @@ export function RechargePaymentCard({
         body: formData,
       })
 
+      if (proofRequestRef.current !== requestId) return
+
       if (result.trxId) setTrxIdValue(result.trxId)
       if (result.account) setAccountValue(result.account)
       if (result.amount) setAmountValue(String(result.amount))
@@ -103,28 +134,126 @@ export function RechargePaymentCard({
       }
       setExtracted(true)
     } catch (error) {
+      if (proofRequestRef.current !== requestId) return
       const message =
         error instanceof ApiError
           ? error.message
           : "স্ক্রিনশট পড়া যায়নি — ম্যানুয়ালি তথ্য পূরণ করুন"
       setExtractionError(message)
     } finally {
-      setExtracting(false)
+      if (proofRequestRef.current === requestId) setExtracting(false)
     }
   }
 
-  function handleRemoveScreenshot() {
+  async function uploadProof(file: File, requestId: number) {
+    setUploading(true)
+    setUploadError(null)
+    setProofImageUrl(null)
+
+    try {
+      const result = await uploadImage(file, "recharges")
+      if (proofRequestRef.current !== requestId) return
+      setProofImageUrl(result.url)
+    } catch (error) {
+      if (proofRequestRef.current !== requestId) return
+      setUploadError(
+        getErrorMessage(
+          error,
+          "স্ক্রিনশট আপলোড করা যায়নি — ম্যানুয়ালি তথ্য দিয়ে সাবমিট করুন"
+        )
+      )
+    } finally {
+      if (proofRequestRef.current === requestId) setUploading(false)
+    }
+  }
+
+  async function handleScreenshotChange(file: File | null) {
+    if (!file) return
+
     if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl)
-    setProofScreenshot(null)
-    setProofPreviewUrl(null)
-    setExtracting(false)
-    setExtracted(false)
+
+    const requestId = proofRequestRef.current + 1
+    proofRequestRef.current = requestId
+    setProofScreenshot(file)
+    setProofPreviewUrl(URL.createObjectURL(file))
+    setSubmitError(null)
+    setSubmittedTrxId(null)
+
+    await Promise.all([
+      extractDetails(file, requestId),
+      uploadProof(file, requestId),
+    ])
+  }
+
+  function handleRemoveScreenshot() {
+    proofRequestRef.current += 1
+    resetScreenshotState()
+    setSubmitError(null)
+    setSubmittedTrxId(null)
     // Keep account/trxId values so user doesn't lose typed corrections
   }
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSubmitError(null)
+    setSubmittedTrxId(null)
+
+    const accountNumber = accountValue.trim()
+    const userTrxId = trxIdValue.trim().toUpperCase()
+    const amount = Number(amountValue)
+
+    if (uploading) {
+      setSubmitError("স্ক্রিনশট আপলোড শেষ হওয়া পর্যন্ত অপেক্ষা করুন।")
+      return
+    }
+    if (accountNumber.length < 3) {
+      setSubmitError("যে নম্বর বা অ্যাকাউন্ট থেকে পেমেন্ট করেছেন সেটি দিন।")
+      return
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setSubmitError("রিচার্জের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।")
+      return
+    }
+    if (userTrxId.length < 3) {
+      setSubmitError("কমপক্ষে ৩ অক্ষরের একটি TrxID দিন।")
+      return
+    }
+
+    try {
+      const created = await submitMutation.mutateAsync({
+        purpose,
+        method,
+        accountNumber,
+        userTrxId,
+        amount,
+        proofImageUrl,
+      })
+
+      setAccountValue("")
+      setTrxIdValue("")
+      setAmountValue("")
+      proofRequestRef.current += 1
+      resetScreenshotState()
+      setSubmittedTrxId(created.userTrxId)
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setSubmitError(readFieldError(error))
+      } else {
+        setSubmitError(
+          getErrorMessage(error, "রিচার্জ অনুরোধ সাবমিট করা যায়নি।")
+        )
+      }
+    }
+  }
+
+  const busy = submitMutation.isPending || uploading
+
   return (
     <>
-      <div className="flex h-full flex-col rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
+      <form
+        onSubmit={(event) => void handleSubmit(event)}
+        className="flex h-full flex-col rounded-md border border-(--border-light) bg-(--bg-surface) p-4"
+      >
         <div className="mb-4">
           <h2 className="text-sm font-semibold text-(--text-primary)">
             {isSmsRecharge ? "SMS ব্যালেন্স রিচার্জ" : "অ্যাকাউন্ট রিচার্জ"}
@@ -144,18 +273,21 @@ export function RechargePaymentCard({
             </label>
             <div className="grid grid-cols-3 gap-2">
               <button
+                type="button"
                 onClick={() => onMethodChange("qr")}
                 className={`flex h-10 items-center justify-center rounded-md border font-bold ${method === "qr" ? "border-(--primary) bg-(--primary-soft) text-(--primary)" : "border-(--border-light) text-(--text-muted) hover:bg-(--bg-app)"}`}
               >
                 Bangla QR
               </button>
               <button
+                type="button"
                 onClick={() => onMethodChange("bkash")}
                 className={`flex h-10 items-center justify-center rounded-md border font-bold ${method === "bkash" ? "border-(--primary) bg-(--primary-soft) text-(--primary)" : "border-(--border-light) text-(--text-muted) hover:bg-(--bg-app)"}`}
               >
                 bKash (বিকাশ)
               </button>
               <button
+                type="button"
                 onClick={() => onMethodChange("nagad")}
                 className={`flex h-10 items-center justify-center rounded-md border font-bold ${method === "nagad" ? "border-(--primary) bg-(--primary-soft) text-(--primary)" : "border-(--border-light) text-(--text-muted) hover:bg-(--bg-app)"}`}
               >
@@ -277,10 +409,10 @@ export function RechargePaymentCard({
                           const current = proofScreenshot
                           void handleScreenshotChange(current)
                         }}
-                        disabled={extracting}
+                        disabled={extracting || uploading}
                         className="rounded px-2 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-50 disabled:opacity-50"
                       >
-                        {extracting ? "Retrying…" : "Retry"}
+                        {extracting || uploading ? "Retrying…" : "Retry"}
                       </button>
                     )}
                     <button
@@ -296,6 +428,7 @@ export function RechargePaymentCard({
             )}
 
             <input
+              ref={fileInputRef}
               id="recharge-proof-screenshot"
               type="file"
               accept="image/*"
@@ -314,15 +447,44 @@ export function RechargePaymentCard({
                 স্ক্রিনশট থেকে TrxID ও অ্যাকাউন্ট নম্বর পড়া হচ্ছে…
               </p>
             )}
+            {uploading && (
+              <p
+                className="mt-1.5 flex items-center gap-1 text-[11px] text-(--primary)"
+                aria-live="polite"
+              >
+                <Loader2 className="size-3 animate-spin" />
+                প্রমাণ স্ক্রিনশট আপলোড হচ্ছে…
+              </p>
+            )}
+            {proofImageUrl && !uploading && (
+              <p
+                className="mt-1.5 flex items-center gap-1 text-[11px] text-(--status-delivered-text)"
+                aria-live="polite"
+              >
+                <Check className="size-3" />
+                প্রমাণ স্ক্রিনশট সংযুক্ত হয়েছে
+              </p>
+            )}
             {extracted && !extracting && (
               <p
-                className="mt-1.5 flex items-center gap-1 text-[11px] text-emerald-600"
+                className="mt-1.5 flex items-center gap-1 text-[11px] text-(--status-delivered-text)"
                 aria-live="polite"
               >
                 <Check className="size-3" />
                 তথ্য স্বয়ংক্রিয়ভাবে পূরণ হয়েছে — প্রয়োজনে সম্পাদনা করতে
                 পারবেন
               </p>
+            )}
+            {uploadError && (
+              <InlineNotice
+                message={uploadError}
+                variant="error"
+                onDismiss={() => setUploadError(null)}
+                dismissLabel="Dismiss upload error"
+                ariaLive="polite"
+                className="mt-2 flex items-start justify-between gap-2 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-[11px] text-(--status-cancelled-text)"
+                dismissClassName="shrink-0 text-xs font-medium hover:underline"
+              />
             )}
           </div>
 
@@ -335,7 +497,7 @@ export function RechargePaymentCard({
                   : "যে নম্বর থেকে টাকা পাঠিয়েছেন *"}
               </label>
               {extracted && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-(--status-delivered-bg) px-1.5 py-0.5 text-[10px] font-medium text-(--status-delivered-text)">
                   <Sparkles className="size-2.5" />
                   Auto-filled
                 </span>
@@ -363,6 +525,8 @@ export function RechargePaymentCard({
             </label>
             <input
               type="number"
+              min="1"
+              step="0.01"
               value={amountValue}
               onChange={(e) => setAmountValue(e.target.value)}
               placeholder="৳ 500"
@@ -389,7 +553,7 @@ export function RechargePaymentCard({
                 TrxID (লেনদেন আইডি) *
               </label>
               {extracted && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-(--status-delivered-bg) px-1.5 py-0.5 text-[10px] font-medium text-(--status-delivered-text)">
                   <Sparkles className="size-2.5" />
                   Auto-filled
                 </span>
@@ -403,15 +567,58 @@ export function RechargePaymentCard({
               className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 font-mono text-sm tracking-wide transition-colors outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
             />
           </div>
+
+          {submitError && (
+            <InlineNotice
+              message={submitError}
+              variant="error"
+              onDismiss={() => setSubmitError(null)}
+              dismissLabel="Dismiss submit error"
+              ariaLive="assertive"
+              className="flex items-start justify-between gap-2 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+              dismissClassName="shrink-0 text-xs font-medium hover:underline"
+            />
+          )}
+
+          {submittedTrxId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-(--status-delivered-bg) bg-(--status-delivered-bg)/50 px-3 py-2 text-xs text-(--status-delivered-text)">
+              <InlineNotice
+                message={`রিচার্জ অনুরোধ সাবমিট হয়েছে (TrxID: ${submittedTrxId})। অ্যাডমিন যাচাই করার পর ব্যালেন্স যোগ হবে।`}
+                variant="success"
+                onDismiss={() => setSubmittedTrxId(null)}
+                dismissLabel="Dismiss success notice"
+                ariaLive="polite"
+                className="flex flex-1 items-start justify-between gap-2"
+                dismissClassName="shrink-0 text-xs font-medium hover:underline"
+              >
+                <Link
+                  to={`/shop/recharge/history?purpose=${purpose}`}
+                  className="shrink-0 font-medium whitespace-nowrap underline underline-offset-2 hover:opacity-80"
+                >
+                  View recharge history
+                </Link>
+              </InlineNotice>
+            </div>
+          )}
         </div>
 
-        <button className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-(--primary) text-sm font-semibold text-white transition-colors hover:bg-(--primary-hover)">
-          <CheckCircle2 className="size-4" />
-          {isSmsRecharge
-            ? "SMS ব্যালেন্স রিচার্জ নিশ্চিত করুন"
-            : "অ্যাকাউন্ট রিচার্জ নিশ্চিত করুন"}
+        <button
+          type="submit"
+          disabled={busy}
+          className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-(--primary) text-sm font-semibold text-white transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitMutation.isPending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <CheckCircle2 className="size-4" />
+          )}
+          {submitMutation.isPending
+            ? "সাবমিট হচ্ছে…"
+            : isSmsRecharge
+              ? "SMS ব্যালেন্স রিচার্জ নিশ্চিত করুন"
+              : "অ্যাকাউন্ট রিচার্জ নিশ্চিত করুন"}
         </button>
-      </div>
+      </form>
 
       {showQrPreview && (
         <div
