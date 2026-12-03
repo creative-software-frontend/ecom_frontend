@@ -48,7 +48,7 @@ const LingLong = () => {
   // Static content renders immediately; live DB values enhance it when ready.
   useEffect(() => {
     const controller = new AbortController()
-    getStorefrontProduct("power-zenox", "ling-long", controller.signal)
+    getStorefrontProduct("dzkom", "ling-long", controller.signal)
       .then((data) => {
         setLive(data)
         initStorefrontTracking(data.marketing)

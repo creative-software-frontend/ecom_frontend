@@ -59,11 +59,9 @@ export function ShopsTable({
               href="#"
               className="flex items-center gap-1 text-xs text-(--text-muted) hover:text-primary"
             >
-              {row.slug}.powerzenox.com <ExternalLink className="size-3" />
+              {row.slug}.dzkom.com <ExternalLink className="size-3" />
             </a>
-            <p className="mt-0.5 text-xs text-(--text-muted)">
-              {row.division}
-            </p>
+            <p className="mt-0.5 text-xs text-(--text-muted)">{row.division}</p>
           </div>
         </div>
       ),

@@ -255,7 +255,7 @@ export default function StoreTab() {
               <FormField
                 label="Store name"
                 required
-                placeholder="Power Zenox"
+                placeholder="DZKOM"
                 error={errors.name?.message}
                 {...register("name")}
               />

@@ -38,16 +38,13 @@ export const testSmsGatewaySchema = z.object({
   mobile: z
     .string()
     .trim()
-    .regex(
-      /^01[3-9]\d{8}$/,
-      "Enter a valid BD mobile number (01XXXXXXXXX)",
-    ),
+    .regex(/^01[3-9]\d{8}$/, "Enter a valid BD mobile number (01XXXXXXXXX)"),
   message: z
     .string()
     .trim()
     .min(1)
     .max(320)
-    .default("Power Zenox SMS gateway test message."),
+    .default("DZKOM SMS gateway test message."),
 });
 
 export const lockSmsGatewaySchema = z.object({

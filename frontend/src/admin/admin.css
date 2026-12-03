@@ -152,12 +152,6 @@ button {
    Use rem-based Tailwind utilities only — no arbitrary px sizes.
    ========================================================== */
 
-/* Legacy semantic helper still used by the dashboard quick actions. */
-.admin-root .admin-text-dense {
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
-}
-
 /* Marquee preview (optional, for a true scrolling preview) */
 @keyframes admin-marquee {
   from {

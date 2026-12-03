@@ -862,7 +862,7 @@ const OrderForm = (props: OrderFormProps) => {
           {trustBadges.map(({ label, icon }) => (
             <div
               key={label}
-              className={`flex min-h-14 flex-col items-center justify-center gap-2 rounded-lg px-2 text-[11px] font-bold uppercase ${isLightTheme ? "text-gray-500" : "text-white/60"}`}
+              className={`flex min-h-14 flex-col items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold uppercase ${isLightTheme ? "text-gray-500" : "text-white/60"}`}
             >
               {icon}
               {label}

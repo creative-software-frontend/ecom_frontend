@@ -27,13 +27,13 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   const shop = await prisma.shop.findFirst({
     where: {
-      OR: [{ slug: "power-zenox" }, { name: "Power Zenox" }],
+      OR: [{ slug: "dzkom" }, { name: "DZKOM" }],
     },
     select: { id: true, name: true, slug: true },
   });
 
   if (!shop) {
-    throw new Error("Power Zenox shop not found. Cannot backfill order shopId.");
+    throw new Error("DZKOM shop not found. Cannot backfill order shopId.");
   }
 
   const updatedCount = await prisma.$executeRaw`

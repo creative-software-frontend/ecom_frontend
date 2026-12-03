@@ -357,9 +357,7 @@ function InvoiceSheet({
           <p className="text-[10px] text-gray-400">Thank you for your order.</p>
           <p className="text-[10px] text-gray-400">
             Powered by{" "}
-            <span className="font-semibold text-gray-600">
-              power zenox
-            </span>{" "}
+            <span className="font-semibold text-gray-600">DZKOM</span>{" "}
           </p>
         </div>
       </div>

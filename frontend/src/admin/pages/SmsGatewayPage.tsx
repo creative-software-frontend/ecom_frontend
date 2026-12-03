@@ -103,7 +103,7 @@ export default function SmsGatewayPage() {
 
   const [testMobile, setTestMobile] = useState("")
   const [testMessage, setTestMessage] = useState(
-    "Power Zenox SMS gateway test message."
+    "DZKOM SMS gateway test message."
   )
 
   const [notice, setNotice] = useState<{
@@ -463,7 +463,7 @@ export default function SmsGatewayPage() {
                   type="text"
                   value={senderId}
                   onChange={(event) => setSenderId(event.target.value)}
-                  placeholder="e.g. PowerZenox"
+                  placeholder="e.g. DZKOM"
                   disabled={formDisabled}
                   className={inputClass}
                 />

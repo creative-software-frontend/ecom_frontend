@@ -77,7 +77,7 @@ export function TopShopsCard({ shops }: { shops: TopShopSummary[] }) {
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-(--text-muted)">
-                    <span className="truncate">{shop.slug}.powerzenox.com</span>
+                    <span className="truncate">{shop.slug}.dzkom.com</span>
                     <span className="shrink-0 tabular-nums">
                       {shop.ordersToday} orders
                     </span>

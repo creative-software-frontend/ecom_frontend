@@ -125,7 +125,7 @@ export function CreateBrandModal({
             </label>
             <input
               type="text"
-              placeholder="e.g. Power Zenox"
+              placeholder="e.g. DZKOM"
               className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
               {...register("name")}
             />

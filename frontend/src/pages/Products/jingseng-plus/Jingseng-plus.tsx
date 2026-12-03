@@ -43,7 +43,7 @@ const JingsengPlus = () => {
   // Static content renders immediately; live DB values enhance it when ready.
   useEffect(() => {
     const controller = new AbortController()
-    getStorefrontProduct("power-zenox", "jingseng-plus", controller.signal)
+    getStorefrontProduct("dzkom", "jingseng-plus", controller.signal)
       .then((data) => {
         setLive(data)
         initStorefrontTracking(data.marketing)

@@ -155,7 +155,7 @@ export function InviteUserModal({
               </label>
               <input
                 type="email"
-                placeholder="user@powerzenox.com"
+                placeholder="user@dzkom.com"
                 className="block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm transition-all outline-none focus:border-primary focus:bg-(--bg-surface) focus:ring-2 focus:ring-(--primary)/20"
                 {...register("email")}
               />

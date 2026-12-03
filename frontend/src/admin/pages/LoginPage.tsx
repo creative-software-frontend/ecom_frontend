@@ -44,7 +44,7 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
     defaultValues: import.meta.env.DEV
       ? {
-          email: "test-admin@powerzenox.com",
+          email: "test-admin@dzkom.com",
           password: "TestPassword123",
         }
       : { email: "", password: "" },
@@ -259,7 +259,7 @@ export function LoginPage() {
                   id="admin-email"
                   type="email"
                   autoComplete="username"
-                  placeholder="abdur.razzaq@powerzenox.com"
+                  placeholder="abdur.razzaq@dzkom.com"
                   aria-invalid={Boolean(
                     errors.email || (errorMessage && !isRateLimited)
                   )}

@@ -786,7 +786,7 @@ export function ProductForm({
                   {metaTitle || "Product Title"}
                 </p>
                 <p className="text-xs text-green-700">
-                  https://powerzenox.com/products/...
+                  https://dzkom.com/products/...
                 </p>
                 <p className="mt-1 text-xs text-(--text-muted)">
                   {metaDescription || "No description provided."}
