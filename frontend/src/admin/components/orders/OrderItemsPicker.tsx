@@ -88,7 +88,7 @@ export function OrderItemsPicker({
             Order Items
           </h2>
         </div>
-        <span className="text-[11px] text-(--text-muted)">SKU Live Sync</span>
+        <span className="text-xs text-(--text-muted)">SKU Live Sync</span>
       </div>
 
       <div className="space-y-3 px-5 py-4">
@@ -123,7 +123,7 @@ export function OrderItemsPicker({
                     <p className="truncate font-medium text-(--text-primary)">
                       {p.name}
                     </p>
-                    <p className="text-[11px] text-(--text-muted)">
+                    <p className="text-xs text-(--text-muted)">
                       {p.sku} ·{" "}
                       {p.stockQuantity > 0
                         ? `${p.stockQuantity} in stock`
@@ -150,7 +150,7 @@ export function OrderItemsPicker({
         ) : (
           <div className="overflow-hidden rounded-md border border-(--border-light)">
             <table className="w-full text-sm">
-              <thead className="bg-(--bg-table-header) text-[11px] tracking-wider text-(--text-muted) uppercase">
+              <thead className="bg-(--bg-table-header) text-xs tracking-wider text-(--text-muted) uppercase">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Product</th>
                   <th className="px-3 py-2 text-center font-medium">Qty</th>
@@ -192,7 +192,7 @@ export function OrderItemsPicker({
                           <Plus className="size-3" />
                         </button>
                       </div>
-                      <p className="mt-1 text-center text-[10px] text-(--text-muted)">
+                      <p className="mt-1 text-center text-xs text-(--text-muted)">
                         {stock === undefined
                           ? ""
                           : stock > 0

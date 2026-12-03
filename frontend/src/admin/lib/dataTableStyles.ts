@@ -23,7 +23,7 @@ export const adminDataTableStyles: TableStyles = {
   headCells: {
     style: {
       color: "var(--text-muted)",
-      fontSize: "11px",
+      fontSize: "0.75rem",
       fontWeight: 600,
       textTransform: "uppercase" as const,
       letterSpacing: "0.05em",
@@ -43,7 +43,7 @@ export const adminDataTableStyles: TableStyles = {
       paddingLeft: "12px",
       paddingRight: "12px",
       color: "var(--text-primary)",
-      fontSize: "13px",
+      fontSize: "0.875rem",
     },
   },
   pagination: {
@@ -52,7 +52,7 @@ export const adminDataTableStyles: TableStyles = {
       borderTop: "1px solid var(--border-light)",
       backgroundColor: "var(--bg-surface)",
       color: "var(--text-muted)",
-      fontSize: "12px",
+      fontSize: "0.75rem",
     },
     pageButtonsStyle: {
       fill: "var(--text-muted)",

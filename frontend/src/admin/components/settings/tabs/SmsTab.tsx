@@ -58,7 +58,7 @@ export default function SmsTab() {
             <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-2">
               <Wallet className="size-4 text-(--primary)" />
               <div>
-                <p className="text-[10px] font-semibold tracking-wider text-(--text-muted) uppercase">
+                <p className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
                   SMS Balance
                 </p>
                 <p className="text-sm font-bold text-(--text-primary) tabular-nums">
@@ -69,7 +69,7 @@ export default function SmsTab() {
             <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-2">
               <Radio className="size-4 text-(--primary)" />
               <div>
-                <p className="text-[10px] font-semibold tracking-wider text-(--text-muted) uppercase">
+                <p className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
                   Gateway Status
                 </p>
                 <StatusBadge

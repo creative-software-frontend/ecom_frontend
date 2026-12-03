@@ -51,7 +51,7 @@ export function TopVerticalsCard({
                 <span className="text-sm font-bold text-(--text-primary) tabular-nums">
                   {totalSkus.toLocaleString("en-BD")}
                 </span>
-                <span className="text-[9px] font-medium text-(--text-muted) uppercase">
+                <span className="text-xs font-medium text-(--text-muted) uppercase">
                   SKUs
                 </span>
               </div>

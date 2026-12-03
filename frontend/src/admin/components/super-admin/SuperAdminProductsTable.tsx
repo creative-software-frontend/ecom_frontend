@@ -125,7 +125,7 @@ export function SuperAdminProductsTable({
               {formatTaka(selling)}
             </span>
             {buying > 0 ? (
-              <span className="text-[11px] text-(--text-muted) tabular-nums">
+              <span className="text-xs text-(--text-muted) tabular-nums">
                 Buy {formatTaka(buying)}
                 <span
                   className={`ml-1 font-medium ${
@@ -137,7 +137,7 @@ export function SuperAdminProductsTable({
                 </span>
               </span>
             ) : (
-              <span className="text-[11px] text-(--text-muted) italic">
+              <span className="text-xs text-(--text-muted) italic">
                 No cost set
               </span>
             )}
@@ -157,7 +157,7 @@ export function SuperAdminProductsTable({
         const status = getSuperAdminProductStatus(row)
         return (
           <span
-            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${statusChipStyles[status]}`}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${statusChipStyles[status]}`}
           >
             <span className="size-1.5 rounded-full bg-current" />
             {statusLabels[status]}

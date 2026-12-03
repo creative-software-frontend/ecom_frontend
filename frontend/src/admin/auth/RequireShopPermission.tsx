@@ -11,7 +11,7 @@ export function ShopAccessDenied() {
         <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-(--bg-surface-hover)">
           <ShieldAlert className="size-6 text-(--text-muted)" aria-hidden="true" />
         </span>
-        <h1 className="mt-4 text-lg font-semibold text-(--text-primary)">
+        <h1 className="mt-4 text-xl font-bold text-(--text-primary)">
           Access Denied (403)
         </h1>
         <p className="mt-2 text-sm text-(--text-muted)">

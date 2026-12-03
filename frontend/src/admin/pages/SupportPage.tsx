@@ -205,7 +205,7 @@ export default function SupportPage() {
       {/* ── Page Header ── */}
       <div className="flex items-center justify-between border-b border-(--border-light) bg-(--bg-surface) px-6 py-4 print:hidden">
         <div>
-          <h1 className="text-lg font-bold text-(--text-primary)">Support</h1>
+          <h1 className="text-xl font-bold text-(--text-primary)">Support</h1>
           <p className="mt-0.5 text-xs text-(--text-muted)">
             Your conversations with our support team.
           </p>
@@ -337,7 +337,7 @@ export default function SupportPage() {
                   <p className="mt-1 line-clamp-1 text-xs font-medium text-(--text-primary)">
                     {item.title}
                   </p>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] text-(--text-muted)">
+                  <p className="mt-0.5 line-clamp-2 text-xs text-(--text-muted)">
                     {item.preview ?? "No messages"}
                   </p>
                 </button>
@@ -355,7 +355,7 @@ export default function SupportPage() {
                 </span>
               </span>
             </div>
-            <span className="text-[10px] text-(--text-muted)">9 AM – 10 PM</span>
+            <span className="text-xs text-(--text-muted)">9 AM – 10 PM</span>
           </div>
         </div>
 
@@ -444,7 +444,7 @@ export default function SupportPage() {
                   className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 {ticket.status === "closed" && (
-                  <p className="mt-1 text-[11px] text-(--text-muted)">
+                  <p className="mt-1 text-xs text-(--text-muted)">
                     This ticket is closed.
                   </p>
                 )}
@@ -532,7 +532,7 @@ function ChatBubble({ message }: { message: SupportMessageDto }) {
           <div className="rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-xs whitespace-pre-wrap text-white">
             {message.message}
           </div>
-          <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-(--text-muted)">
+          <div className="mt-1 flex items-center justify-end gap-1 text-xs text-(--text-muted)">
             <span title={relativeTime(message.createdAt)}>{time}</span>
             <CheckCheck className="size-3 text-primary" />
           </div>
@@ -543,14 +543,14 @@ function ChatBubble({ message }: { message: SupportMessageDto }) {
 
   return (
     <div className="flex items-end gap-2">
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-white">
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
         PZ
       </div>
       <div className="max-w-[75%]">
         <div className="rounded-2xl rounded-tl-sm bg-(--bg-surface) px-4 py-3 text-xs whitespace-pre-wrap text-(--text-primary) shadow-sm">
           {message.message}
         </div>
-        <div className="mt-1 flex items-center gap-1 text-[10px] text-(--text-muted)">
+        <div className="mt-1 flex items-center gap-1 text-xs text-(--text-muted)">
           <Clock className="size-3" />
           <span title={relativeTime(message.createdAt)}>{time}</span>
           <span>· {message.sender.name}</span>
@@ -657,7 +657,7 @@ function NewTicketModal({
             onChange={(event) => setDescription(event.target.value)}
             className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2.5 text-xs text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-primary focus:ring-1 focus:ring-primary"
           />
-          <p className="mt-1 text-right text-[10px] text-(--text-muted)">
+          <p className="mt-1 text-right text-xs text-(--text-muted)">
             {description.length} / {MAX}
           </p>
         </div>

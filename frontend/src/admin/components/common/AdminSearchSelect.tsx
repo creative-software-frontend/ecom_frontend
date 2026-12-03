@@ -159,7 +159,7 @@ export function AdminSearchSelect({
               ))}
             </Combobox.List>
             {hiddenCount > 0 ? (
-              <p className="border-t border-(--border-light) bg-(--bg-app) px-2.5 py-1.5 text-[11px] text-(--text-muted)">
+              <p className="border-t border-(--border-light) bg-(--bg-app) px-2.5 py-1.5 text-xs text-(--text-muted)">
                 Showing first {visibleItems.length} of {filteredItems.length}{" "}
                 matches — type to narrow
               </p>

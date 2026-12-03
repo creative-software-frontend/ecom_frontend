@@ -32,7 +32,7 @@ export function TopSellingItemsCard({ items }: { items: TopSellingItem[] }) {
           ) : (
             items.map((item, index) => (
               <li key={item.id} className="flex items-center gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-(--bg-table-header) text-[11px] font-bold text-(--text-muted) tabular-nums">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-(--bg-table-header) text-xs font-bold text-(--text-muted) tabular-nums">
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -44,7 +44,7 @@ export function TopSellingItemsCard({ items }: { items: TopSellingItem[] }) {
                       {formatTaka(item.revenue)}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-(--text-muted)">
+                  <div className="mt-1 flex items-center justify-between gap-2 text-xs text-(--text-muted)">
                     <span className="truncate">{item.category}</span>
                     <span className="shrink-0 tabular-nums">
                       {item.unitsSold} units

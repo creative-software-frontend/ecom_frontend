@@ -316,7 +316,7 @@ export function CreateOrderForm({
             Add a new customer order manually
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
           <span className="size-1.5 rounded-full bg-emerald-500" />
           Live Inventory
         </span>
@@ -345,7 +345,7 @@ export function CreateOrderForm({
                   Customer Information
                 </h2>
               </div>
-              <span className="text-[11px] text-(--text-muted)">
+              <span className="text-xs text-(--text-muted)">
                 Bangladesh Delivery
               </span>
             </div>
@@ -371,7 +371,7 @@ export function CreateOrderForm({
                     }`}
                   />
                   {errors.customerName && (
-                    <p className="mt-1 text-[11px] text-red-600">
+                    <p className="mt-1 text-xs text-red-600">
                       {errors.customerName}
                     </p>
                   )}
@@ -398,7 +398,7 @@ export function CreateOrderForm({
                     />
                   </div>
                   {errors.customerPhone && (
-                    <p className="mt-1 text-[11px] text-red-600">
+                    <p className="mt-1 text-xs text-red-600">
                       {errors.customerPhone}
                     </p>
                   )}
@@ -427,7 +427,7 @@ export function CreateOrderForm({
                   />
                 </div>
                 {errors.customerAddress && (
-                  <p className="mt-1 text-[11px] text-red-600">
+                  <p className="mt-1 text-xs text-red-600">
                     {errors.customerAddress}
                   </p>
                 )}
@@ -487,7 +487,7 @@ export function CreateOrderForm({
                   }}
                 />
                 {errors.items && (
-                  <p className="mt-1 text-[11px] text-red-600">{errors.items}</p>
+                  <p className="mt-1 text-xs text-red-600">{errors.items}</p>
                 )}
               </>
             )}
@@ -558,15 +558,15 @@ export function CreateOrderForm({
             subtotal={subtotal}
           />
           {errors.shippingZoneId && (
-            <p className="-mt-2 text-[11px] text-red-600">
+            <p className="-mt-2 text-xs text-red-600">
               {errors.shippingZoneId}
             </p>
           )}
           {errors.discount && (
-            <p className="-mt-2 text-[11px] text-red-600">{errors.discount}</p>
+            <p className="-mt-2 text-xs text-red-600">{errors.discount}</p>
           )}
           {errors.advance && (
-            <p className="-mt-2 text-[11px] text-red-600">{errors.advance}</p>
+            <p className="-mt-2 text-xs text-red-600">{errors.advance}</p>
           )}
 
           <OrderDetailsCard
@@ -585,7 +585,7 @@ export function CreateOrderForm({
             onSourceChange={setSource}
           />
           {errors.assignedToId && (
-            <p className="-mt-2 text-[11px] text-red-600">
+            <p className="-mt-2 text-xs text-red-600">
               {errors.assignedToId}
             </p>
           )}
@@ -599,7 +599,7 @@ export function CreateOrderForm({
             <CheckCircle2 className="size-4" />
             {createMutation.isPending ? "Creating order…" : "Create Order"}
           </button>
-          <p className="text-center text-[11px] text-(--text-muted)">
+          <p className="text-center text-xs text-(--text-muted)">
             Inventory will be immediately reserved.
           </p>
         </div>

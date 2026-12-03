@@ -68,7 +68,7 @@ export function QuickStockModal({
     <DialogShell
       title="Quick Stock Update"
       subtitle={
-        <p className="mt-1 text-[11px] text-(--text-muted) tabular-nums">
+        <p className="mt-1 text-xs text-(--text-muted) tabular-nums">
           #{product.id} · {product.slug}
         </p>
       }
@@ -147,7 +147,7 @@ export function QuickStockModal({
                 <Plus className="size-4" />
               </button>
             </div>
-            <p className="mt-1 text-[11px] text-(--text-muted) tabular-nums">
+            <p className="mt-1 text-xs text-(--text-muted) tabular-nums">
               Whole numbers from {MIN_STOCK} to {MAX_STOCK.toLocaleString("en-BD")}.
             </p>
           </div>

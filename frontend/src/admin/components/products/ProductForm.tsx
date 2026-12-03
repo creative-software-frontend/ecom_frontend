@@ -779,13 +779,13 @@ export function ProductForm({
                 </div>
               </div>
               <div className="mt-4 rounded-md border border-(--border-light) bg-(--bg-app) p-3">
-                <span className="text-[10px] font-semibold text-(--text-muted) uppercase">
+                <span className="text-xs font-semibold text-(--text-muted) uppercase">
                   Search Engine Preview
                 </span>
                 <p className="mt-1 cursor-pointer text-xs text-blue-600 hover:underline">
                   {metaTitle || "Product Title"}
                 </p>
-                <p className="text-[11px] text-green-700">
+                <p className="text-xs text-green-700">
                   https://powerzenox.com/products/...
                 </p>
                 <p className="mt-1 text-xs text-(--text-muted)">
@@ -801,7 +801,7 @@ export function ProductForm({
             <SettingsCard
               title="Pricing & Stock"
               badge={
-                <span className="rounded bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
+                <span className="rounded bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700">
                   Profit: ৳ {profit} ({profitPercent}%)
                 </span>
               }
@@ -914,7 +914,7 @@ export function ProductForm({
                         className="size-full object-cover"
                       />
                       {index === 0 && (
-                        <span className="absolute top-1 left-1 rounded bg-(--primary) px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                        <span className="absolute top-1 left-1 rounded bg-(--primary) px-1.5 py-0.5 text-xs font-semibold text-white">
                           Primary
                         </span>
                       )}

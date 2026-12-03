@@ -211,7 +211,7 @@ export function InviteShopUserModal({
               <p className="text-xs font-semibold text-(--text-primary)">
                 Active account
               </p>
-              <p className="text-[10px] text-(--text-muted)">
+              <p className="text-xs text-(--text-muted)">
                 If off, user cannot log in until activated
               </p>
             </div>

@@ -221,7 +221,7 @@ export default function SuperAdminProductsPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-bold text-(--text-primary)">
+            <h1 className="text-xl font-bold text-(--text-primary)">
               Products
             </h1>
             <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--primary)">
@@ -312,7 +312,7 @@ export default function SuperAdminProductsPage() {
           </>
         }
         notice={
-          <div className="flex items-start gap-2 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/50 p-2.5 text-[11px] text-(--status-pending-text)">
+          <div className="flex items-start gap-2 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/50 p-2.5 text-xs text-(--status-pending-text)">
             <Ban className="mt-0.5 size-3.5 shrink-0" />
             <span>
               The product remains in this list so you can unblock it later. The

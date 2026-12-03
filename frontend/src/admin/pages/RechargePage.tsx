@@ -22,7 +22,7 @@ export default function RechargePage() {
         </button>
         <div className="flex items-center gap-2">
           <Wallet className="size-5 text-(--primary)" />
-          <h1 className="text-xl font-semibold text-(--text-primary)">
+          <h1 className="text-xl font-bold text-(--text-primary)">
             Account Recharge
           </h1>
         </div>

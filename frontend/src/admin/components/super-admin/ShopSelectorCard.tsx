@@ -39,12 +39,12 @@ export function ShopSelectorCard({
               {locked ? "Shop (locked)" : "Create product for which shop?"}
             </h2>
             {locked ? (
-              <span className="inline-flex items-center gap-1 rounded bg-(--bg-table-header) px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-(--text-muted) uppercase">
+              <span className="inline-flex items-center gap-1 rounded bg-(--bg-table-header) px-1.5 py-0.5 text-xs font-bold tracking-wider text-(--text-muted) uppercase">
                 <Lock className="size-2.5" /> Locked
               </span>
             ) : (
               <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
+                className={`rounded px-1.5 py-0.5 text-xs font-bold tracking-wider uppercase ${
                   selected
                     ? "bg-(--status-delivered-bg) text-(--status-delivered-text)"
                     : "bg-red-50 text-red-600"
@@ -79,12 +79,12 @@ export function ShopSelectorCard({
           </div>
 
           {!locked && !selected ? (
-            <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
+            <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-amber-700">
               <AlertCircle className="size-3.5 shrink-0" />
               Please select a shop before filling out the form below.
             </div>
           ) : selected ? (
-            <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-(--status-delivered-text)">
+            <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-(--status-delivered-text)">
               <CheckCircle2 className="size-3.5 shrink-0" />
               {locked ? (
                 <>

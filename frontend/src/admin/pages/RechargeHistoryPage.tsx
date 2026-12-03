@@ -27,7 +27,7 @@ export default function RechargeHistoryPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-(--text-primary)">
+            <h1 className="text-xl font-bold text-(--text-primary)">
               Recharge History
             </h1>
             <p className="mt-1 text-sm text-(--text-muted)">

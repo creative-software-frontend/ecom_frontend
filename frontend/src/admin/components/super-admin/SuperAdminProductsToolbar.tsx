@@ -94,7 +94,7 @@ export function SuperAdminProductsToolbar({
         </select>
       </div>
 
-      <span className="text-[11px] text-(--text-muted) tabular-nums">
+      <span className="text-xs text-(--text-muted) tabular-nums">
         Showing {visibleCount} of {totalCount}
       </span>
     </div>

@@ -107,7 +107,7 @@ export function SmsLogsTable() {
             {row.message}
           </p>
           {row.errorMessage && (
-            <p className="mt-1 line-clamp-2 max-w-md text-[11px] text-(--status-cancelled-text)">
+            <p className="mt-1 line-clamp-2 max-w-md text-xs text-(--status-cancelled-text)">
               {row.errorMessage}
             </p>
           )}

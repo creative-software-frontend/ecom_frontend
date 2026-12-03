@@ -108,7 +108,7 @@ export default function CustomersPage() {
             <p className="truncate text-xs text-(--text-muted) tabular-nums">
               {customer.phone}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-(--text-muted)">
+            <p className="mt-0.5 truncate text-xs text-(--text-muted)">
               {customer.address || "No address"}
             </p>
           </div>
@@ -135,7 +135,7 @@ export default function CustomersPage() {
               <p className="text-xs font-semibold text-(--text-primary) tabular-nums">
                 {customer.totalOrders} total
               </p>
-              <p className="text-[11px] text-(--text-muted) tabular-nums">
+              <p className="text-xs text-(--text-muted) tabular-nums">
                 {customer.validOrders} valid · {invalid} cancelled/returned
               </p>
             </div>

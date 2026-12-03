@@ -183,7 +183,7 @@ export default function SupportPage() {
       {/* ── Page Header ── */}
       <div className="flex flex-col gap-3 border-b border-(--border-light) bg-(--bg-surface) px-6 py-4 print:hidden sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-bold text-(--text-primary)">
+          <h1 className="text-xl font-bold text-(--text-primary)">
             Support Inbox
           </h1>
           <p className="mt-0.5 text-xs text-(--text-muted)">
@@ -210,16 +210,16 @@ export default function SupportPage() {
               </option>
             ))}
           </select>
-          <span className="rounded-full bg-(--bg-app) px-2.5 py-1 text-[11px] font-medium text-(--text-muted) tabular-nums">
+          <span className="rounded-full bg-(--bg-app) px-2.5 py-1 text-xs font-medium text-(--text-muted) tabular-nums">
             Total {counts.total}
           </span>
-          <span className="rounded-full bg-(--status-pending-bg) px-2.5 py-1 text-[11px] font-medium text-(--status-pending-text) tabular-nums">
+          <span className="rounded-full bg-(--status-pending-bg) px-2.5 py-1 text-xs font-medium text-(--status-pending-text) tabular-nums">
             Open {counts.open}
           </span>
-          <span className="rounded-full bg-(--status-delivered-bg) px-2.5 py-1 text-[11px] font-medium text-(--status-delivered-text) tabular-nums">
+          <span className="rounded-full bg-(--status-delivered-bg) px-2.5 py-1 text-xs font-medium text-(--status-delivered-text) tabular-nums">
             Answered {counts.answered}
           </span>
-          <span className="rounded-full bg-(--bg-app) px-2.5 py-1 text-[11px] font-medium text-(--text-muted) tabular-nums">
+          <span className="rounded-full bg-(--bg-app) px-2.5 py-1 text-xs font-medium text-(--text-muted) tabular-nums">
             Closed {counts.closed}
           </span>
         </div>
@@ -322,14 +322,14 @@ export default function SupportPage() {
                     />
                   </div>
                   {item.shop && (
-                    <p className="mt-1 truncate text-[11px] text-(--text-muted)">
+                    <p className="mt-1 truncate text-xs text-(--text-muted)">
                       🏪 {item.shop.name}
                     </p>
                   )}
                   <p className="mt-1 line-clamp-1 text-xs font-medium text-(--text-primary)">
                     {item.title}
                   </p>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] text-(--text-muted)">
+                  <p className="mt-0.5 line-clamp-2 text-xs text-(--text-muted)">
                     {item.preview ?? "No messages"}
                   </p>
                 </button>
@@ -439,7 +439,7 @@ export default function SupportPage() {
                   className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 {ticket.status === "closed" && (
-                  <p className="mt-1 text-[11px] text-(--text-muted)">
+                  <p className="mt-1 text-xs text-(--text-muted)">
                     Reopen ticket to reply
                   </p>
                 )}
@@ -496,7 +496,7 @@ function ChatBubble({ message }: { message: SupportMessageDto }) {
           <div className="rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-xs whitespace-pre-wrap text-white">
             {message.message}
           </div>
-          <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-(--text-muted)">
+          <div className="mt-1 flex items-center justify-end gap-1 text-xs text-(--text-muted)">
             <span title={relativeTime(message.createdAt)}>{time}</span>
             <CheckCheck className="size-3 text-primary" />
           </div>
@@ -507,14 +507,14 @@ function ChatBubble({ message }: { message: SupportMessageDto }) {
 
   return (
     <div className="flex items-end gap-2">
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-(--primary-soft) text-[10px] font-bold text-primary">
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-(--primary-soft) text-xs font-bold text-primary">
         {message.sender.name.slice(0, 1).toUpperCase()}
       </div>
       <div className="max-w-[75%]">
         <div className="rounded-2xl rounded-tl-sm bg-(--bg-surface) px-4 py-3 text-xs whitespace-pre-wrap text-(--text-primary) shadow-sm">
           {message.message}
         </div>
-        <div className="mt-1 flex items-center gap-1 text-[10px] text-(--text-muted)">
+        <div className="mt-1 flex items-center gap-1 text-xs text-(--text-muted)">
           <Clock className="size-3" />
           <span title={relativeTime(message.createdAt)}>{time}</span>
           <span>· {message.sender.name}</span>

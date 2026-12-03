@@ -52,7 +52,7 @@ export function TopShopsCard({ shops }: { shops: TopShopSummary[] }) {
             return (
               <li key={shop.id} className="flex items-center gap-3">
                 <span
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold tabular-nums ${
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold tabular-nums ${
                     index === 0
                       ? "bg-primary text-white"
                       : "bg-(--bg-table-header) text-(--text-muted)"
@@ -67,7 +67,7 @@ export function TopShopsCard({ shops }: { shops: TopShopSummary[] }) {
                         {shop.name}
                       </p>
                       <span
-                        className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${cfg.className}`}
+                        className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-xs font-medium ${cfg.className}`}
                       >
                         {cfg.label}
                       </span>
@@ -76,7 +76,7 @@ export function TopShopsCard({ shops }: { shops: TopShopSummary[] }) {
                       {formatTaka(shop.salesToday)}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-(--text-muted)">
+                  <div className="mt-1 flex items-center justify-between gap-2 text-xs text-(--text-muted)">
                     <span className="truncate">{shop.slug}.powerzenox.com</span>
                     <span className="shrink-0 tabular-nums">
                       {shop.ordersToday} orders

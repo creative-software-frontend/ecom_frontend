@@ -182,10 +182,10 @@ export default function NewsPage() {
                   <span className="text-xl leading-none font-bold tracking-tight text-(--text-primary) sm:text-2xl">
                     {day}
                   </span>
-                  <span className="text-[11px] leading-none font-bold tracking-wider text-(--text-muted) uppercase sm:mt-1">
+                  <span className="text-xs leading-none font-bold tracking-wider text-(--text-muted) uppercase sm:mt-1">
                     {month}
                   </span>
-                  <span className="text-[10px] leading-none text-(--text-muted) opacity-80 sm:mt-0.5">
+                  <span className="text-xs leading-none text-(--text-muted) opacity-80 sm:mt-0.5">
                     {year}
                   </span>
                 </div>
@@ -196,24 +196,24 @@ export default function NewsPage() {
                       {relativeTime(news.publishedAt)}
                     </span>
                     <span className="text-xs text-(--border-hover)">•</span>
-                    <span className="inline-flex items-center gap-1 rounded-md bg-(--bg-surface-hover) px-2 py-0.5 text-[10px] font-medium text-(--text-muted)">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-(--bg-surface-hover) px-2 py-0.5 text-xs font-medium text-(--text-muted)">
                       <Tag className="size-2.5" />
                       {categoryLabels[news.category]}
                     </span>
                     {news.isPinned && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-(--primary-soft) px-2 py-0.5 text-[10px] font-semibold text-(--primary)">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--primary)">
                         <Pin className="size-2.5" />
                         Pinned
                       </span>
                     )}
                   </div>
 
-                  <h2 className="text-sm leading-relaxed font-bold text-(--text-primary) sm:text-[15px]">
+                  <h2 className="text-sm leading-relaxed font-bold text-(--text-primary) sm:text-base">
                     {news.title}
                   </h2>
 
                   {news.description && (
-                    <p className="mt-2 text-xs leading-relaxed text-(--text-muted) sm:text-[13px]">
+                    <p className="mt-2 text-xs leading-relaxed text-(--text-muted) sm:text-sm">
                       {news.description}
                     </p>
                   )}

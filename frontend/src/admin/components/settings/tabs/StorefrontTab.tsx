@@ -75,7 +75,7 @@ function BannerThumb({ src, alt }: { src: string | null; alt: string }) {
           No image
         </div>
       )}
-      <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-medium text-white tabular-nums">
+      <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">
         1600 × 600
       </span>
     </div>

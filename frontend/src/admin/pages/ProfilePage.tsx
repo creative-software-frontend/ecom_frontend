@@ -593,7 +593,7 @@ export function ProfilePage() {
                 <dd className="mt-0.5 text-xs font-semibold text-(--text-primary)">
                   HTTP-Only JWT Cookie
                 </dd>
-                <dd className="mt-0.5 text-[11px] text-(--text-muted)">
+                <dd className="mt-0.5 text-xs text-(--text-muted)">
                   8-hour session lifespan
                 </dd>
               </div>
@@ -610,7 +610,7 @@ export function ProfilePage() {
                     ? "Super Administrator"
                     : "Store Administrator"}
                 </dd>
-                <dd className="mt-0.5 text-[11px] text-(--text-muted)">
+                <dd className="mt-0.5 text-xs text-(--text-muted)">
                   {user.role === "super_admin"
                     ? "Full platform management"
                     : "Full catalog & store access"}
@@ -627,7 +627,7 @@ export function ProfilePage() {
                 <dd className="mt-0.5 text-xs font-semibold text-(--text-primary)">
                   {formatLongDate(user.createdAt)}
                 </dd>
-                <dd className="mt-0.5 text-[11px] text-(--text-muted)">
+                <dd className="mt-0.5 text-xs text-(--text-muted)">
                   Account verified
                 </dd>
               </div>

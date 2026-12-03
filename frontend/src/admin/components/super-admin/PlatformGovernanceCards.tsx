@@ -112,11 +112,11 @@ export function TrialShopsAttentionCard({
                 <p className="truncate text-xs font-medium text-(--text-primary)">
                   {shop.name}
                 </p>
-                <p className="truncate text-[11px] text-(--text-muted)">
+                <p className="truncate text-xs text-(--text-muted)">
                   {shop.slug}
                 </p>
               </div>
-              <time className="shrink-0 rounded bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
+              <time className="shrink-0 rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">
                 {formatDate(shop.trialEndsAt)}
               </time>
             </li>

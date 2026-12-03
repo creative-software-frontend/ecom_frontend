@@ -95,7 +95,7 @@ export function UsersTable({
           roleBadgeMap[row.role] || "bg-(--bg-table-header) text-(--text-muted)"
         return (
           <span
-            className={`inline-flex items-center rounded-md px-2 py-1 text-[11px] font-medium tracking-wider uppercase ${badgeClass}`}
+            className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium tracking-wider uppercase ${badgeClass}`}
           >
             {row.roleDisplayName}
           </span>

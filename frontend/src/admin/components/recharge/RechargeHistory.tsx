@@ -207,7 +207,7 @@ export function RechargeHistory({
               {title}
             </h2>
             {description && (
-              <p className="text-[11px] text-(--text-muted)">{description}</p>
+              <p className="text-xs text-(--text-muted)">{description}</p>
             )}
           </div>
         </div>

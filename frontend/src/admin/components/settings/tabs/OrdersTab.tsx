@@ -676,7 +676,7 @@ export default function OrdersTab() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-light) px-4 py-3">
-                      <p className="text-[11px] text-(--text-muted)">
+                      <p className="text-xs text-(--text-muted)">
                         SMS পাঠানো হয় অর্ডার status বদলালে। প্রতিটি attempt SMS
                         logs-এ সংরক্ষণ করা হয়।
                       </p>

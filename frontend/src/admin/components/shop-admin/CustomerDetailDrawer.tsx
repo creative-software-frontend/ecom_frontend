@@ -67,7 +67,7 @@ export function CustomerDetailDrawer({
       title="Customer Details"
       placement="drawer"
       subtitle={
-        <p className="mt-0.5 text-[11px] text-(--text-muted) tabular-nums">
+        <p className="mt-0.5 text-xs text-(--text-muted) tabular-nums">
           {phone}
         </p>
       }
@@ -128,7 +128,7 @@ export function CustomerDetailDrawer({
 
               <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-(--border-light) pt-3">
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-(--text-muted) uppercase">
                     Total orders
                   </dt>
                   <dd className="mt-0.5 text-sm font-bold text-(--text-primary) tabular-nums">
@@ -136,7 +136,7 @@ export function CustomerDetailDrawer({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-(--text-muted) uppercase">
                     Valid spent
                   </dt>
                   <dd className="mt-0.5 text-sm font-bold text-(--text-primary) tabular-nums">
@@ -193,14 +193,14 @@ export function CustomerDetailDrawer({
                           <StatusBadge
                             variant={statusConfig.variant}
                             label={statusConfig.label}
-                            className="px-1.5! py-0! text-[10px]!"
+                            className="px-1.5! py-0!"
                           />
                           <StatusBadge
                             variant={paymentConfig.variant}
                             label={paymentConfig.label}
-                            className="px-1.5! py-0! text-[10px]!"
+                            className="px-1.5! py-0!"
                           />
-                          <span className="text-[11px] text-(--text-muted)">
+                          <span className="text-xs text-(--text-muted)">
                             {formatDate(order.createdAt)}
                           </span>
                         </div>
@@ -209,7 +209,7 @@ export function CustomerDetailDrawer({
                           {order.items.map((item) => (
                             <li
                               key={item.id}
-                              className="flex items-center justify-between gap-2 text-[11px]"
+                              className="flex items-center justify-between gap-2 text-xs"
                             >
                               <span className="min-w-0 truncate text-(--text-muted)">
                                 {item.product.name} ×{" "}

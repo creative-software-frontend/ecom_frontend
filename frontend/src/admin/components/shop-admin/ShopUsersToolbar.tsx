@@ -55,7 +55,7 @@ export function ShopUsersToolbar({
           <option value="inactive">Inactive</option>
         </select>
       </div>
-      <span className="text-[11px] text-(--text-muted)">
+      <span className="text-xs text-(--text-muted)">
         Showing {totalCount} users
       </span>
     </div>

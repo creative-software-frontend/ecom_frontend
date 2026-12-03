@@ -458,7 +458,7 @@ export function SmsCampaignCard() {
                   key={v}
                   type="button"
                   onClick={() => setTemplate((prev) => `${prev} ${v}`)}
-                  className="rounded border border-(--border-light) bg-(--bg-app) px-2 py-0.5 font-mono text-[11px] text-(--text-primary) hover:border-(--primary)"
+                  className="rounded border border-(--border-light) bg-(--bg-app) px-2 py-0.5 font-mono text-xs text-(--text-primary) hover:border-(--primary)"
                 >
                   {v}
                 </button>
@@ -539,11 +539,11 @@ export function SmsCampaignCard() {
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-(--text-primary)">
               Recipient Handset View{" "}
-              <span className="ml-1 rounded border border-(--border-light) bg-(--bg-surface) px-1.5 py-0.5 text-[10px] text-(--text-muted)">
+              <span className="ml-1 rounded border border-(--border-light) bg-(--bg-surface) px-1.5 py-0.5 text-xs text-(--text-muted)">
                 Live Preview
               </span>
             </span>
-            <span className="text-[10px] text-(--text-muted)">
+            <span className="text-xs text-(--text-muted)">
               Sender ID: {senderLabel}
             </span>
           </div>
@@ -552,12 +552,12 @@ export function SmsCampaignCard() {
               <span className="flex items-center gap-1 text-xs font-bold text-(--text-primary)">
                 <Smartphone className="size-3 text-(--primary)" /> {senderLabel} SMS
               </span>
-              <span className="text-[10px] text-(--text-muted)">Just now</span>
+              <span className="text-xs text-(--text-muted)">Just now</span>
             </div>
             <div className="rounded-md bg-(--primary-soft) p-2.5 text-sm text-(--text-primary)">
               {previewText}
             </div>
-            <p className="mt-2 text-center text-[10px] text-(--text-muted)">
+            <p className="mt-2 text-center text-xs text-(--text-muted)">
               {gatewayStatusLabel}
             </p>
           </div>

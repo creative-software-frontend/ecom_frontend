@@ -105,7 +105,7 @@ export function ResetPasswordModal({
               return (
                 <li
                   key={item.key}
-                  className={`border-b-2 pb-2 text-center text-[11px] font-medium ${
+                  className={`border-b-2 pb-2 text-center text-xs font-medium ${
                     isCurrent
                       ? "border-primary text-primary"
                       : isComplete

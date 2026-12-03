@@ -256,7 +256,7 @@ export function SettingsLayout({
           )}
         </div>
         <div className="flex items-center gap-2.5">
-          <h1 className="mt-2 text-xl font-semibold text-(--text-primary)">
+          <h1 className="mt-2 text-xl font-bold text-(--text-primary)">
             Settings
           </h1>
           {isLoading && (

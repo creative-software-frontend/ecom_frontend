@@ -273,10 +273,10 @@ export default function RechargesPage() {
           <p className="truncate text-sm font-semibold text-(--text-primary)">
             {row.shop.name}
           </p>
-          <p className="mt-0.5 truncate text-[11px] text-(--text-muted)">
+          <p className="mt-0.5 truncate text-xs text-(--text-muted)">
             /s/{row.shop.slug}
           </p>
-          <p className="mt-1 text-[11px] text-(--text-muted)">
+          <p className="mt-1 text-xs text-(--text-muted)">
             {PURPOSE_LABEL[row.purpose]} balance:{" "}
             <span className="font-semibold text-(--primary) tabular-nums">
               {formatTaka(
@@ -297,7 +297,7 @@ export default function RechargesPage() {
           <p className="truncate text-xs font-medium text-(--text-primary)">
             {row.submittedBy.name}
           </p>
-          <p className="mt-0.5 truncate text-[11px] text-(--text-muted)">
+          <p className="mt-0.5 truncate text-xs text-(--text-muted)">
             {row.submittedBy.email}
           </p>
         </div>
@@ -310,7 +310,7 @@ export default function RechargesPage() {
       cell: (row) => (
         <div className="space-y-1 py-1">
           <CopyableId value={row.userTrxId} label="Copy user TrxID" />
-          <p className="text-[11px] text-(--text-muted)">
+          <p className="text-xs text-(--text-muted)">
             {METHOD_LABEL[row.method] ?? row.method} · {row.accountNumber}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -318,16 +318,16 @@ export default function RechargesPage() {
               <button
                 type="button"
                 onClick={() => setProofTarget(row)}
-                className="inline-flex items-center gap-1 rounded border border-(--border-light) px-1.5 py-0.5 text-[11px] font-medium text-(--primary) transition-colors hover:bg-(--primary-soft)"
+                className="inline-flex items-center gap-1 rounded border border-(--border-light) px-1.5 py-0.5 text-xs font-medium text-(--primary) transition-colors hover:bg-(--primary-soft)"
               >
                 <Eye className="size-3" /> View Proof
               </button>
             ) : (
-              <span className="text-[11px] text-(--text-muted)">
+              <span className="text-xs text-(--text-muted)">
                 No proof image
               </span>
             )}
-            <span className="text-[11px] text-(--text-muted) tabular-nums">
+            <span className="text-xs text-(--text-muted) tabular-nums">
               {formatOrderDate(row.createdAt)}
             </span>
           </div>
@@ -385,7 +385,7 @@ export default function RechargesPage() {
       cell: (row) => {
         if (row.status !== "pending") {
           return (
-            <span className="inline-flex items-center gap-1 rounded-md bg-(--bg-app) px-2 py-1 text-[11px] font-medium whitespace-nowrap text-(--text-muted)">
+            <span className="inline-flex items-center gap-1 rounded-md bg-(--bg-app) px-2 py-1 text-xs font-medium whitespace-nowrap text-(--text-muted)">
               <Lock className="size-3" /> Locked
             </span>
           )
@@ -487,7 +487,7 @@ export default function RechargesPage() {
             >
               {tabPurpose === "sms" ? "SMS Recharge" : "Account Recharge"}
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                className={`rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
                   isActive
                     ? "bg-white/20 text-white"
                     : "bg-(--status-pending-bg) text-(--status-pending-text)"
@@ -626,7 +626,7 @@ export default function RechargesPage() {
         <DialogShell
           title="Payment proof"
           subtitle={
-            <p className="mt-0.5 text-[11px] text-(--text-muted)">
+            <p className="mt-0.5 text-xs text-(--text-muted)">
               {proofTarget.shop.name} · {proofTarget.userTrxId}
             </p>
           }
@@ -656,7 +656,7 @@ export default function RechargesPage() {
         <DialogShell
           title="Edit recharge amount"
           subtitle={
-            <p className="mt-0.5 text-[11px] text-(--text-muted)">
+            <p className="mt-0.5 text-xs text-(--text-muted)">
               {editTarget.shop.name} · {editTarget.userTrxId}
             </p>
           }
@@ -805,7 +805,7 @@ export default function RechargesPage() {
         <DialogShell
           title="Reject recharge"
           subtitle={
-            <p className="mt-0.5 text-[11px] text-(--text-muted)">
+            <p className="mt-0.5 text-xs text-(--text-muted)">
               {rejectTarget.shop.name} · {rejectTarget.userTrxId}
             </p>
           }

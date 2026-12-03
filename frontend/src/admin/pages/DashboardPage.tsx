@@ -20,7 +20,7 @@ export default function DashboardPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-lg font-bold text-(--text-primary)">
+            <h1 className="text-xl font-bold text-(--text-primary)">
               Dashboard
             </h1>
             <span className="flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs text-emerald-800">

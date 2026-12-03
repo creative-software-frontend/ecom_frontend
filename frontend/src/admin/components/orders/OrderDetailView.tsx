@@ -855,7 +855,7 @@ export function OrderDetailView({
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       {getCourierLabel(latestShipment.courierSlug)}
                       {latestShipment.isSandbox ? (
-                        <span className="rounded bg-(--bg-table-header) px-1.5 py-0.5 text-[10px] font-semibold text-(--text-muted)">
+                        <span className="rounded bg-(--bg-table-header) px-1.5 py-0.5 text-xs font-semibold text-(--text-muted)">
                           Sandbox
                         </span>
                       ) : null}

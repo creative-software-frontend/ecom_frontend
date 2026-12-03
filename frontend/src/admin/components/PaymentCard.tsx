@@ -195,7 +195,7 @@ export function PaymentCard({
           <p className="text-xs font-semibold">
             পেমেন্ট পরবর্তী পদক্ষেপ (Important Next Step):
           </p>
-          <p className="mt-0.5 text-[11px] leading-relaxed">
+          <p className="mt-0.5 text-xs leading-relaxed">
             পেমেন্ট সফল হওয়ার পর পেমেন্টের স্ক্রিনশট এখানে আপলোড করুন এবং পাশের
             রিচার্জ ফর্মে TrxID ও পরিমাণ দিয়ে সাবমিট করুন। অ্যাডমিন আপনার পেমেন্ট
             যাচাই করে অনুমোদন দিলে ব্যালেন্স স্বয়ংক্রিয়ভাবে যোগ হবে।

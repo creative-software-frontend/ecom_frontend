@@ -33,7 +33,7 @@ export function CatalogPageHeader({
           <ArrowLeft className="size-3" /> Back to products
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-bold text-(--text-primary)">{title}</h1>
+          <h1 className="text-xl font-bold text-(--text-primary)">{title}</h1>
           <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--primary)">
             {badgeText}
           </span>

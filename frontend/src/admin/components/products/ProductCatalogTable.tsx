@@ -169,7 +169,7 @@ export function ProductCatalogTable({
             <p className="text-xs font-semibold whitespace-nowrap text-foreground tabular-nums">
               {formatTaka(product.currentPrice)}
               {hasDiscount ? (
-                <span className="ml-1 rounded bg-(--status-pending-bg) px-1 py-0.5 text-[9px] font-bold text-(--status-pending-text)">
+                <span className="ml-1 rounded bg-(--status-pending-bg) px-1 py-0.5 text-xs font-bold text-(--status-pending-text)">
                   -{product.discountPercent}%
                 </span>
               ) : null}

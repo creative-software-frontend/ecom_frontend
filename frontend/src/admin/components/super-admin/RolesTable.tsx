@@ -141,13 +141,13 @@ export function RolesTable({
               {avatars.map((avatar, i) => (
                 <span
                   key={i}
-                  className={`flex size-6 items-center justify-center rounded-full border-2 border-(--bg-surface) text-[9px] font-bold text-white ${avatar.color}`}
+                  className={`flex size-6 items-center justify-center rounded-full border-2 border-(--bg-surface) text-xs font-bold text-white ${avatar.color}`}
                 >
                   {avatar.initials}
                 </span>
               ))}
               {remaining > 0 && (
-                <span className="z-10 flex size-6 items-center justify-center rounded-full border-2 border-(--bg-surface) bg-(--bg-surface-hover) text-[9px] font-bold text-(--text-muted)">
+                <span className="z-10 flex size-6 items-center justify-center rounded-full border-2 border-(--bg-surface) bg-(--bg-surface-hover) text-xs font-bold text-(--text-muted)">
                   +{remaining}
                 </span>
               )}

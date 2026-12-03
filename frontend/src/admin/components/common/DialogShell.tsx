@@ -61,7 +61,7 @@ export function DialogShell({
   children,
 }: DialogShellProps) {
   const heading = (
-    <h2 id={titleId} className="text-sm font-semibold text-(--text-primary)">
+    <h2 id={titleId} className="text-base font-semibold text-(--text-primary)">
       {title}
     </h2>
   )

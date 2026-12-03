@@ -89,7 +89,7 @@ export function CourierCard({
             <span className="text-xs font-semibold text-(--text-primary)">
               Today&apos;s payment mix
             </span>
-            <span className="text-[11px] text-(--text-muted)">
+            <span className="text-xs text-(--text-muted)">
               {paymentTotal} orders
             </span>
           </div>

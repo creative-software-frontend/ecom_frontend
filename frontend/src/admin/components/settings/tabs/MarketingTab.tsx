@@ -474,7 +474,7 @@ export default function MarketingTab() {
             <div>
               <label
                 htmlFor="gtm-container"
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider text-(--text-muted) uppercase"
+                className="mb-1.5 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
               >
                 Container ID
               </label>
@@ -485,13 +485,13 @@ export default function MarketingTab() {
                 autoComplete="off"
                 spellCheck={false}
                 disabled={isReadOnly}
-                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 font-mono text-[13px] tracking-wide text-(--text-primary) transition-all outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 font-mono text-sm tracking-wide text-(--text-primary) transition-all outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20 disabled:cursor-not-allowed disabled:opacity-60"
                 {...register("gtm.container_id")}
               />
               {errors.gtm?.container_id && (
                 <FieldError>{errors.gtm.container_id.message}</FieldError>
               )}
-              <p className="mt-1 text-[11px] text-(--text-muted)">
+              <p className="mt-1 text-xs text-(--text-muted)">
                 Find it at the top of your GTM dashboard (format: GTM-XXXXXXX).
                 Publicly safe to share — no secret needed.
               </p>
@@ -500,7 +500,7 @@ export default function MarketingTab() {
             <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-3">
               <div className="flex items-start gap-2">
                 <Info className="mt-0.5 size-3.5 shrink-0 text-(--text-muted)" />
-                <p className="text-[11px] leading-relaxed text-(--text-muted)">
+                <p className="text-xs leading-relaxed text-(--text-muted)">
                   Container is injected into storefront pages on next deploy. For
                   server-side tagging (sGTM), configure the separate
                   server-container URL — not managed here.

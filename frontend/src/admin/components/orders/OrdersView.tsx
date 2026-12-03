@@ -427,7 +427,7 @@ export function OrdersView({
             {row.orderNumber}
           </Link>
         ),
-        width: "110px",
+        width: "120px",
       },
       ...(showShopColumn
         ? [
@@ -510,7 +510,7 @@ export function OrdersView({
                 {formatTaka(selling)}
               </span>
               {buying > 0 ? (
-                <span className="text-[11px] text-(--text-muted) tabular-nums">
+                <span className="text-xs text-(--text-muted) tabular-nums">
                   Buy {formatTaka(buying)}
                   <span
                     className={`ml-1 font-medium ${
@@ -523,7 +523,7 @@ export function OrdersView({
                   </span>
                 </span>
               ) : (
-                <span className="text-[11px] text-(--text-muted) italic">
+                <span className="text-xs text-(--text-muted) italic">
                   No cost set
                 </span>
               )}
@@ -566,7 +566,7 @@ export function OrdersView({
               {shipment && tracking ? (
                 <span
                   title={`${shipment.courierSlug} shipment`}
-                  className="inline-flex items-center gap-1 rounded bg-(--bg-table-header) px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-(--text-muted)"
+                  className="inline-flex items-center gap-1 rounded bg-(--bg-table-header) px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-(--text-muted)"
                 >
                   {COURIER_ABBR[shipment.courierSlug] ??
                     shipment.courierSlug.slice(0, 2).toUpperCase()}{" "}
@@ -669,7 +669,7 @@ export function OrdersView({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-lg font-bold text-(--text-primary)">Orders</h1>
+            <h1 className="text-xl font-bold text-(--text-primary)">Orders</h1>
             <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-(--text-muted)">
               {total} Total
             </span>

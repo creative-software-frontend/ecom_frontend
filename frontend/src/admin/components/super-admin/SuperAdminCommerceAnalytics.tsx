@@ -69,19 +69,19 @@ export function SuperAdminCommerceAnalytics({
 
           <div className="mt-4 grid grid-cols-3 gap-2">
             <div className="rounded-md bg-(--bg-app) p-2.5">
-              <p className="text-[11px] text-(--text-muted)">Order value</p>
+              <p className="text-xs text-(--text-muted)">Order value</p>
               <p className="mt-1 text-sm font-bold text-(--text-primary) tabular-nums">
                 {formatTaka(orderPipeline.orderValue)}
               </p>
             </div>
             <div className="rounded-md bg-(--bg-app) p-2.5">
-              <p className="text-[11px] text-(--text-muted)">Unpaid amount</p>
+              <p className="text-xs text-(--text-muted)">Unpaid amount</p>
               <p className="mt-1 text-sm font-bold text-amber-700 tabular-nums">
                 {formatTaka(orderPipeline.unpaidAmount)}
               </p>
             </div>
             <div className="rounded-md bg-(--bg-app) p-2.5">
-              <p className="text-[11px] text-(--text-muted)">
+              <p className="text-xs text-(--text-muted)">
                 Est. gross profit
               </p>
               <p className="mt-1 text-sm font-bold text-emerald-700 tabular-nums">
@@ -116,7 +116,7 @@ export function SuperAdminCommerceAnalytics({
               )
             })}
           </div>
-          <p className="mt-3 text-[10px] text-(--text-muted)">
+          <p className="mt-3 text-xs text-(--text-muted)">
             Profit calculated from products with buying price set.
           </p>
         </section>
@@ -173,7 +173,7 @@ export function SuperAdminCommerceAnalytics({
               </p>
             </div>
           </div>
-          <p className="mt-3 text-[10px] text-(--text-muted)">
+          <p className="mt-3 text-xs text-(--text-muted)">
             Low-stock count excludes blocked products.
           </p>
         </section>

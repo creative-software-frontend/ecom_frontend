@@ -130,7 +130,7 @@ export function CreateBrandModal({
               {...register("name")}
             />
             {errors.name && <FieldError>{errors.name.message}</FieldError>}
-            <p className="mt-1 text-[10px] text-(--text-muted)">
+            <p className="mt-1 text-xs text-(--text-muted)">
               URL slug will be auto-generated from this name.
             </p>
           </div>
@@ -175,7 +175,7 @@ export function CreateBrandModal({
               <p className="text-xs font-semibold text-(--text-primary)">
                 Active
               </p>
-              <p className="text-[10px] text-(--text-muted)">
+              <p className="text-xs text-(--text-muted)">
                 Show this brand in product forms immediately
               </p>
             </div>

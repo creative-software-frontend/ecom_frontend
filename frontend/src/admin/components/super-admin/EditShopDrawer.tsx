@@ -110,7 +110,7 @@ export function EditShopDrawer({
       titleId="edit-shop-title"
       placement="drawer"
       subtitle={
-        <p className="font-mono text-[11px] text-(--text-muted)">{shop.slug}</p>
+        <p className="font-mono text-xs text-(--text-muted)">{shop.slug}</p>
       }
       icon={<Store className="size-4" />}
       closeDisabled={isSubmitting}
@@ -139,7 +139,7 @@ export function EditShopDrawer({
               {...register("name")}
             />
             {errors.name && <FieldError>{errors.name.message}</FieldError>}
-            <p className="mt-1 flex items-start gap-1 text-[11px] text-(--text-muted)">
+            <p className="mt-1 flex items-start gap-1 text-xs text-(--text-muted)">
               <Info className="mt-0.5 size-3 shrink-0" />
               Changing the name does not change the URL slug — existing links
               stay valid.
@@ -199,7 +199,7 @@ export function EditShopDrawer({
             {errors.mobile && <FieldError>{errors.mobile.message}</FieldError>}
           </div>
 
-          <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-2.5 text-[11px] text-(--text-muted)">
+          <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-2.5 text-xs text-(--text-muted)">
             <span className="flex items-center gap-1.5">
               <Lock className="size-3 shrink-0" />
               URL slug and status are managed separately.

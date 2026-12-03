@@ -216,7 +216,7 @@ export default function ShopUsersPage() {
           onToggleStatus={setUserToToggle}
         />
       </section>
-      <div className="flex items-start gap-2 rounded-md border border-(--border-light) bg-(--bg-app) p-3 text-[11px] leading-relaxed text-(--text-muted)">
+      <div className="flex items-start gap-2 rounded-md border border-(--border-light) bg-(--bg-app) p-3 text-xs leading-relaxed text-(--text-muted)">
         <Info className="mt-0.5 size-4 shrink-0 text-(--primary)" />
         <p>
           Shop administrators can manage permissions and staff credentials for

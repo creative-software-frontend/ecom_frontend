@@ -244,7 +244,7 @@ export default function ProductsPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-bold text-foreground">Products</h1>
+            <h1 className="text-xl font-bold text-foreground">Products</h1>
             <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-primary">
               {metrics.activeProducts} SKUs Active
             </span>

@@ -408,7 +408,7 @@ export default function ReportsPage() {
                   <StatusBadge
                     variant={status.variant}
                     label={status.label}
-                    className="px-2! py-0.5! text-[11px]!"
+                    className="px-2! py-0.5!"
                   />
                   <span className="text-sm font-semibold text-(--text-primary) tabular-nums">
                     {summary.statusCounts[status.key]}
@@ -444,7 +444,7 @@ export default function ReportsPage() {
           ) : summary ? (
             <div className="mt-3 space-y-4">
               <div>
-                <p className="text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase">
+                <p className="text-xs font-semibold tracking-wide text-(--text-muted) uppercase">
                   Orders by method
                 </p>
                 <dl className="mt-2 space-y-2">
@@ -464,7 +464,7 @@ export default function ReportsPage() {
               </div>
 
               <div className="border-t border-(--border-light) pt-3">
-                <p className="text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase">
+                <p className="text-xs font-semibold tracking-wide text-(--text-muted) uppercase">
                   Revenue by payment status
                 </p>
                 <dl className="mt-2 space-y-2">
@@ -534,7 +534,7 @@ export default function ReportsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-(--border-light) bg-(--bg-table-header) text-[11px] uppercase tracking-wide text-(--text-muted)">
+                <tr className="border-b border-(--border-light) bg-(--bg-table-header) text-xs uppercase tracking-wide text-(--text-muted)">
                   <th className="px-4 py-2 font-semibold">#</th>
                   <th className="px-4 py-2 font-semibold">Product</th>
                   <th className="px-4 py-2 text-right font-semibold">
@@ -561,7 +561,7 @@ export default function ReportsPage() {
                       <p className="font-semibold text-(--text-primary)">
                         {product.name}
                       </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-(--text-muted)">
+                      <p className="mt-0.5 font-mono text-xs text-(--text-muted)">
                         {product.slug}
                       </p>
                     </td>
