@@ -20,6 +20,7 @@ import { LoadingState } from "../components/common/LoadingState"
 import { MetricCard } from "../components/products/MetricCard"
 import { ProductCatalogFilters } from "../components/products/ProductCatalogFilters"
 import { ProductCatalogTable } from "../components/products/ProductCatalogTable"
+import { QuickStockModal } from "../components/products/QuickStockModal"
 import { ProductReplenishmentNotice } from "../components/products/ProductReplenishmentNotice"
 import {
   filterProducts,
@@ -116,6 +117,7 @@ export default function ProductsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [noticeDismissed, setNoticeDismissed] = useState(false)
+  const [stockTarget, setStockTarget] = useState<Product | null>(null)
 
   // product delete
   const deleteState = useProductDelete(() => {
@@ -216,6 +218,21 @@ export default function ProductsPage() {
     setError(null)
     setLoading(true)
     setReloadKey((key) => key + 1)
+  }
+
+  function applyStockUpdate(updated: Product) {
+    setProducts((current) =>
+      current.map((product) =>
+        product.id === updated.id
+          ? {
+              ...product,
+              stockQuantity: updated.stockQuantity,
+              inStock: updated.inStock,
+              updatedAt: updated.updatedAt,
+            }
+          : product
+      )
+    )
   }
 
   const formattedStock = new Intl.NumberFormat("en-BD").format(
@@ -359,6 +376,7 @@ export default function ProductsPage() {
               onPageChange={changePage}
               onPageSizeChange={changePageSize}
               onDelete={deleteState.open}
+              onQuickStock={canUpdate ? setStockTarget : undefined}
               canUpdate={canUpdate}
               canDelete={canDelete}
             />
@@ -380,6 +398,14 @@ export default function ProductsPage() {
               onCancel={deleteState.close}
               onConfirm={deleteState.confirm}
             />
+            {stockTarget ? (
+              <QuickStockModal
+                key={stockTarget.id}
+                product={stockTarget}
+                onClose={() => setStockTarget(null)}
+                onSuccess={applyStockUpdate}
+              />
+            ) : null}
           </div>
         )}
       </section>

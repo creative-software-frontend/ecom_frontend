@@ -120,5 +120,5 @@ app.use(
 
 // health check route
 app.get("/", (_req, res) => {
-  res.json({ success: true, message: "Server is healthy." });
+  res.send("Backend is running");
 });

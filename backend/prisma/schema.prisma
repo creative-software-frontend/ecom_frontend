@@ -132,32 +132,32 @@ model Category {
 }
 
 model Order {
-  id              Int         @id @default(autoincrement())
-  orderNumber     String      @unique @map("order_number")
-  customerName    String      @map("customer_name")
-  customerPhone   String      @map("customer_phone")
-  customerAddress String      @map("customer_address")
+  id              Int               @id @default(autoincrement())
+  orderNumber     String            @unique @map("order_number")
+  customerName    String            @map("customer_name")
+  customerPhone   String            @map("customer_phone")
+  customerAddress String            @map("customer_address")
   notes           String?
-  deliveryArea    String      @map("delivery_area")
-  deliveryCharge  Int         @map("delivery_charge")
+  deliveryArea    String            @map("delivery_area")
+  deliveryCharge  Int               @map("delivery_charge")
   subtotal        Int
-  discount        Int         @default(0)
-  advance         Int         @default(0)
+  discount        Int               @default(0)
+  advance         Int               @default(0)
   total           Int
-  paymentMethod   String      @default("cod") @map("payment_method")
-  paymentStatus   String      @default("unpaid") @map("payment_status")
-  status          String      @default("pending")
+  paymentMethod   String            @default("cod") @map("payment_method")
+  paymentStatus   String            @default("unpaid") @map("payment_status")
+  status          String            @default("pending")
   source          String?
   courier         String?
-  courierNote     String?     @map("courier_note") @db.Text
-  assignedToId    Int?        @map("assigned_to_id")
-  assignedTo      User?       @relation("OrderAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
-  shopId          Int         @map("shop_id")
-  shop            Shop        @relation(fields: [shopId], references: [id])
-  createdAt       DateTime    @default(now()) @map("created_at")
+  courierNote     String?           @map("courier_note") @db.Text
+  assignedToId    Int?              @map("assigned_to_id")
+  assignedTo      User?             @relation("OrderAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  shopId          Int               @map("shop_id")
+  shop            Shop              @relation(fields: [shopId], references: [id])
   items           OrderItem[]
   shipments       CourierShipment[]
   smsLogs         SmsLog[]
+  createdAt       DateTime          @default(now()) @map("created_at")
 
   @@index([shopId, createdAt])
   @@index([assignedToId])
@@ -185,34 +185,33 @@ model Review {
   rating    Int
   comment   String   @db.Text
   status    String   @default("pending")
-  createdAt DateTime @default(now()) @map("created_at")
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
 
   @@map("reviews")
 }
 
 model User {
-  id               Int       @id @default(autoincrement())
-  email            String    @unique
-  passwordHash     String    @map("password_hash")
-  name             String    @default("Admin")
-  mobile           String?   @unique
-  roleId           Int       @map("role_id")
-  shopId           Int?      @map("shop_id")
-  status           String    @default("active")
-  emailVerifiedAt  DateTime? @map("email_verified_at")
-  mobileVerifiedAt DateTime? @map("mobile_verified_at")
-  lastLoginAt      DateTime? @map("last_login_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
-
-  role                 Role              @relation(fields: [roleId], references: [id])
-  shop                 Shop?             @relation(fields: [shopId], references: [id])
-  auditLogs            AuditLog[]
-  newsPosts            News[]
-  assignedOrders       Order[]           @relation("OrderAssignee")
+  id                    Int              @id @default(autoincrement())
+  email                 String           @unique
+  passwordHash          String           @map("password_hash")
+  name                  String           @default("Admin")
+  mobile                String?          @unique
+  roleId                Int              @map("role_id")
+  shopId                Int?             @map("shop_id")
+  status                String           @default("active")
+  emailVerifiedAt       DateTime?        @map("email_verified_at")
+  mobileVerifiedAt      DateTime?        @map("mobile_verified_at")
+  lastLoginAt           DateTime?        @map("last_login_at")
+  role                  Role             @relation(fields: [roleId], references: [id])
+  shop                  Shop?            @relation(fields: [shopId], references: [id])
+  auditLogs             AuditLog[]
+  newsPosts             News[]
+  assignedOrders        Order[]          @relation("OrderAssignee")
   createdSupportTickets SupportTicket[]  @relation("SupportTicketCreator")
-  supportMessages      SupportMessage[]  @relation("SupportMessageSender")
+  supportMessages       SupportMessage[] @relation("SupportMessageSender")
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
 
   @@map("users")
 }
@@ -349,9 +348,8 @@ model MarketingSettings {
   gtmEnabled     Boolean @default(false) @map("gtm_enabled")
   gtmContainerId String? @map("gtm_container_id")
 
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   updatedAt DateTime @updatedAt @map("updated_at")
-
-  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@map("marketing_settings")
 }
@@ -408,20 +406,21 @@ model Coupon {
 // ==================================================================
 
 model Page {
-  id            Int      @id @default(autoincrement())
+  id            Int    @id @default(autoincrement())
   title         String
   slug          String
-  shopId        Int      @map("shop_id")
-  shop          Shop     @relation(fields: [shopId], references: [id])
-  contentHtml   String   @map("content_html") @db.LongText
-  status        String   @default("draft") // "published" | "draft"
-  language      String   @default("EN")
-  lastEditedBy  String   @map("last_edited_by")
-  revisionCount Int      @default(1) @map("revision_count")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  shopId        Int    @map("shop_id")
+  shop          Shop   @relation(fields: [shopId], references: [id])
+  contentHtml   String @map("content_html") @db.LongText
+  status        String @default("draft") // "published" | "draft"
+  language      String @default("EN")
+  lastEditedBy  String @map("last_edited_by")
+  revisionCount Int    @default(1) @map("revision_count")
 
   revisions PageRevision[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@unique([shopId, slug])
   @@index([shopId, status])
@@ -456,9 +455,8 @@ model CourierSettings {
   subDhakaFee       Int      @default(100) @map("sub_dhaka_fee")
   outsideDhakaFee   Int      @default(130) @map("outside_dhaka_fee")
   freeDeliveryAbove Int      @default(2000) @map("free_delivery_above")
+  shop              Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   updatedAt         DateTime @updatedAt @map("updated_at")
-
-  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@map("courier_settings")
 }
@@ -470,31 +468,32 @@ model CourierSettings {
 // ==================================================================
 
 model CourierAccount {
-  id               Int       @id @default(autoincrement())
-  shopId           Int       @map("shop_id")
-  slug             String    @db.VarChar(30) // steadfast | pathao | redx | carrybee
-  enabled          Boolean   @default(false)
-  isLocked         Boolean   @default(false) @map("is_locked")
-  isSandbox        Boolean   @default(false) @map("is_sandbox")
-  baseUrl          String?   @map("base_url") @db.VarChar(255)
-  apiKey           String?   @map("api_key") @db.Text
-  secretKey        String?   @map("secret_key") @db.Text
-  clientId         String?   @map("client_id") @db.VarChar(255)
-  clientSecret     String?   @map("client_secret") @db.Text
-  username         String?   @db.VarChar(255)
-  password         String?   @db.Text
-  storeId          String?   @map("store_id") @db.VarChar(255)
-  accessToken      String?   @map("access_token") @db.Text
-  clientContext    String?   @map("client_context") @db.VarChar(255)
-  credentialsLegacy String?  @map("credentials_legacy") @db.Text
-  status           String    @default("not_connected") @db.VarChar(20)
-  statusMessage    String?   @map("status_message") @db.VarChar(255)
-  balance          Decimal?  @db.Decimal(12, 2)
-  checkedAt        DateTime? @map("checked_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  id                Int       @id @default(autoincrement())
+  shopId            Int       @map("shop_id")
+  slug              String    @db.VarChar(30) // steadfast | pathao | redx | carrybee
+  enabled           Boolean   @default(false)
+  isLocked          Boolean   @default(false) @map("is_locked")
+  isSandbox         Boolean   @default(false) @map("is_sandbox")
+  baseUrl           String?   @map("base_url") @db.VarChar(255)
+  apiKey            String?   @map("api_key") @db.Text
+  secretKey         String?   @map("secret_key") @db.Text
+  clientId          String?   @map("client_id") @db.VarChar(255)
+  clientSecret      String?   @map("client_secret") @db.Text
+  username          String?   @db.VarChar(255)
+  password          String?   @db.Text
+  storeId           String?   @map("store_id") @db.VarChar(255)
+  accessToken       String?   @map("access_token") @db.Text
+  clientContext     String?   @map("client_context") @db.VarChar(255)
+  credentialsLegacy String?   @map("credentials_legacy") @db.Text
+  status            String    @default("not_connected") @db.VarChar(20)
+  statusMessage     String?   @map("status_message") @db.VarChar(255)
+  balance           Decimal?  @db.Decimal(12, 2)
+  checkedAt         DateTime? @map("checked_at")
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@unique([shopId, slug])
   @@index([shopId, enabled])
@@ -519,10 +518,11 @@ model SmsGatewayAccount {
   status        String    @default("not_connected") @db.VarChar(20)
   statusMessage String?   @map("status_message") @db.VarChar(255)
   testedAt      DateTime? @map("tested_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("sms_gateway_accounts")
 }
@@ -538,19 +538,20 @@ model SmsGatewayAccount {
 // ==================================================================
 
 model SmsLog {
-  id           Int      @id @default(autoincrement())
-  shopId       Int      @map("shop_id")
-  orderId      Int?     @map("order_id")
-  event        String   @db.VarChar(40)
-  title        String   @db.VarChar(180)
-  mobile       String   @db.VarChar(32)
-  message      String   @db.Text
-  status       String   @db.VarChar(20) // "sent" | "failed"
-  errorMessage String?  @map("error_message") @db.VarChar(255)
-  createdAt    DateTime @default(now()) @map("created_at")
+  id           Int     @id @default(autoincrement())
+  shopId       Int     @map("shop_id")
+  orderId      Int?    @map("order_id")
+  event        String  @db.VarChar(40)
+  title        String  @db.VarChar(180)
+  mobile       String  @db.VarChar(32)
+  message      String  @db.Text
+  status       String  @db.VarChar(20) // "sent" | "failed"
+  errorMessage String? @map("error_message") @db.VarChar(255)
 
   shop  Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
   order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
 
   @@index([shopId, createdAt])
   @@index([orderId])
@@ -574,11 +575,12 @@ model CourierShipment {
   errorMessage  String?   @map("error_message") @db.VarChar(255)
   rawResponse   Json?     @map("raw_response")
   dispatchedAt  DateTime? @map("dispatched_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   shop  Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([orderId, createdAt])
   @@index([shopId, courierSlug])
@@ -598,78 +600,82 @@ model Shop {
   expiryDate  DateTime? @map("expiry_date")
   mobile      String?
   address     String?   @db.Text
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
 
   users     User[]
   auditLogs AuditLog[]
 
-  products        Product[]
-  brands          Brand[]
-  categories      Category[]
-  smsTemplates    SmsTemplate[]
-  orders          Order[]
-  coupons         Coupon[]
-  pages           Page[]
-  supportTickets       SupportTicket[]
-  courierSettings      CourierSettings?
-  courierAccounts      CourierAccount[]
-  courierShipments     CourierShipment[]
-  smsLogs              SmsLog[]
-  smsGatewayAccount    SmsGatewayAccount?
-  storeSettings        StoreSettings?
-  storefrontSettings   StorefrontSettings?
-  orderSettings        OrderSettings?
-  marketingSettings    MarketingSettings?
-  banners              Banner[]
+  products           Product[]
+  brands             Brand[]
+  categories         Category[]
+  smsTemplates       SmsTemplate[]
+  orders             Order[]
+  coupons            Coupon[]
+  pages              Page[]
+  supportTickets     SupportTicket[]
+  courierSettings    CourierSettings?
+  courierAccounts    CourierAccount[]
+  courierShipments   CourierShipment[]
+  smsLogs            SmsLog[]
+  smsGatewayAccount  SmsGatewayAccount?
+  storeSettings      StoreSettings?
+  storefrontSettings StorefrontSettings?
+  orderSettings      OrderSettings?
+  marketingSettings  MarketingSettings?
+  banners            Banner[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("shops")
 }
 
 model SmsTemplate {
-  id        Int      @id @default(autoincrement())
-  shopId    Int      @map("shop_id")
-  name      String
-  message   String   @db.Text
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id      Int    @id @default(autoincrement())
+  shopId  Int    @map("shop_id")
+  name    String
+  message String @db.Text
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([shopId, createdAt])
   @@map("sms_templates")
 }
 
 model Role {
-  id          Int      @id @default(autoincrement())
-  name        String   @unique
-  displayName String   @map("display_name")
+  id          Int     @id @default(autoincrement())
+  name        String  @unique
+  displayName String  @map("display_name")
   scope       String
-  permissions Json     @default("{}")
-  isSystem    Boolean  @default(false) @map("is_system")
-  description String?  @db.Text
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  permissions Json    @default("{}")
+  isSystem    Boolean @default(false) @map("is_system")
+  description String? @db.Text
 
   users User[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("roles")
 }
 
 model AuditLog {
-  id         Int      @id @default(autoincrement())
-  userId     Int      @map("user_id")
-  shopId     Int?     @map("shop_id")
+  id         Int     @id @default(autoincrement())
+  userId     Int     @map("user_id")
+  shopId     Int?    @map("shop_id")
   action     String
-  entityType String?  @map("entity_type")
-  entityId   String?  @map("entity_id")
+  entityType String? @map("entity_type")
+  entityId   String? @map("entity_id")
   metadata   Json?
-  ipAddress  String?  @map("ip_address")
-  userAgent  String?  @map("user_agent") @db.Text
-  createdAt  DateTime @default(now()) @map("created_at")
+  ipAddress  String? @map("ip_address")
+  userAgent  String? @map("user_agent") @db.Text
 
   user User  @relation(fields: [userId], references: [id])
   shop Shop? @relation(fields: [shopId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
   @@index([userId])
@@ -693,12 +699,13 @@ model SupportTicket {
   status        String    @default("open") // "open" | "answered" | "closed"
   lastMessageAt DateTime  @default(now()) @map("last_message_at")
   closedAt      DateTime? @map("closed_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   shop      Shop             @relation(fields: [shopId], references: [id])
   createdBy User             @relation("SupportTicketCreator", fields: [createdById], references: [id])
   messages  SupportMessage[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([shopId, status, lastMessageAt])
   @@index([status, lastMessageAt])
@@ -706,15 +713,16 @@ model SupportTicket {
 }
 
 model SupportMessage {
-  id         Int      @id @default(autoincrement())
-  ticketId   Int      @map("ticket_id")
-  senderId   Int      @map("sender_id")
-  senderType String   @map("sender_type") // "shop" | "support"
-  message    String   @db.Text
-  createdAt  DateTime @default(now()) @map("created_at")
+  id         Int    @id @default(autoincrement())
+  ticketId   Int    @map("ticket_id")
+  senderId   Int    @map("sender_id")
+  senderType String @map("sender_type") // "shop" | "support"
+  message    String @db.Text
 
   ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  sender User           @relation("SupportMessageSender", fields: [senderId], references: [id])
+  sender User          @relation("SupportMessageSender", fields: [senderId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
 
   @@index([ticketId, createdAt])
   @@map("support_messages")

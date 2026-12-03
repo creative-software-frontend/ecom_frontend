@@ -1,11 +1,13 @@
 import {
   Archive,
+  BarChart3,
   LayoutGridCircles,
   LifeBuoy,
   Newspaper,
   Package,
   Settings,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react"
 import type { PermissionCheck } from "../lib/permissions"
@@ -53,6 +55,20 @@ export const shopMenu: MenuItem[] = [
     badge: 0,
     icon: Archive,
     anyPermission: [["products", "read"]],
+  },
+  {
+    type: "link",
+    label: "Customers",
+    href: "/shop/customers",
+    icon: UsersRound,
+    anyPermission: [["orders", "read"]],
+  },
+  {
+    type: "link",
+    label: "Reports",
+    href: "/shop/reports",
+    icon: BarChart3,
+    anyPermission: [["orders", "read"]],
   },
   {
     type: "link",

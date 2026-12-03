@@ -131,6 +131,16 @@ export const productsApi = {
     })
   },
 
+  updateStock(id: number | string, stockQuantity: number): Promise<Product> {
+    return apiRequest<Product>(
+      `${BASE}/${encodeURIComponent(String(id))}/stock`,
+      {
+        method: "PATCH",
+        body: { stockQuantity },
+      }
+    )
+  },
+
   remove(id: number | string): Promise<void> {
     return apiRequest<void>(`${BASE}/${encodeURIComponent(String(id))}`, {
       method: "DELETE",

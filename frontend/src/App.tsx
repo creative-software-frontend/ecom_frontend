@@ -106,6 +106,10 @@ const BrandsPage = lazy(() => import("./admin/pages/shop-admin/BrandsPage"))
 const CategoriesPage = lazy(
   () => import("./admin/pages/shop-admin/CategoriesPage")
 )
+const CustomersPage = lazy(
+  () => import("./admin/pages/shop-admin/CustomersPage")
+)
+const ReportsPage = lazy(() => import("./admin/pages/shop-admin/ReportsPage"))
 const SupportPage = lazy(() => import("./admin/pages/SupportPage"))
 const NewsPage = lazy(() => import("./admin/pages/NewsPage"))
 
@@ -334,6 +338,22 @@ export function App() {
                 element={
                   <RequireShopPermission anyOf={ORDERS_READ}>
                     <OrdersPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="customers"
+                element={
+                  <RequireShopPermission anyOf={ORDERS_READ}>
+                    <CustomersPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="reports"
+                element={
+                  <RequireShopPermission anyOf={ORDERS_READ}>
+                    <ReportsPage />
                   </RequireShopPermission>
                 }
               />

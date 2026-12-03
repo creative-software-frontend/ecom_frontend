@@ -1,4 +1,4 @@
-import { ImageOff, MoreVertical, Pencil, Trash2 } from "lucide-react"
+import { ImageOff, MoreVertical, PackagePlus, Pencil, Trash2 } from "lucide-react"
 import { useState } from "react"
 import DataTable, { type TableColumn } from "react-data-table-component"
 import { Link } from "react-router"
@@ -19,6 +19,7 @@ type ProductCatalogTableProps = {
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   onDelete: (product: Product) => void
+  onQuickStock?: (product: Product) => void
   canUpdate?: boolean
   canDelete?: boolean
 }
@@ -57,6 +58,7 @@ export function ProductCatalogTable({
   onPageChange,
   onPageSizeChange,
   onDelete,
+  onQuickStock,
   canUpdate = true,
   canDelete = true,
 }: ProductCatalogTableProps) {
@@ -82,6 +84,18 @@ export function ProductCatalogTable({
               >
                 {(closeMenu) => (
                   <>
+                    {canUpdate && onQuickStock ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeMenu()
+                          onQuickStock(product)
+                        }}
+                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                      >
+                        <PackagePlus className="size-3.5" /> Quick Stock
+                      </button>
+                    ) : null}
                     {canUpdate ? (
                       <Link
                         to={`/shop/products/${product.id}/edit`}
