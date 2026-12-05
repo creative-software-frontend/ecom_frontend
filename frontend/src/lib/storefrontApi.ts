@@ -298,33 +298,33 @@ async function request<T>(
 }
 
 export function getStorefront(
-  shopSlug: string,
+  shopId: number | string,
   signal?: AbortSignal
 ): Promise<StorefrontResponse> {
   return request<StorefrontResponse>(
-    `/storefront/${encodeURIComponent(shopSlug)}`,
+    `/storefront/${encodeURIComponent(String(shopId))}`,
     { signal }
   )
 }
 
 export function getStorefrontProduct(
-  shopSlug: string,
+  shopId: number | string,
   productSlug: string,
   signal?: AbortSignal
 ): Promise<StorefrontProductResponse> {
   return request<StorefrontProductResponse>(
-    `/storefront/${encodeURIComponent(shopSlug)}/products/${encodeURIComponent(productSlug)}`,
+    `/storefront/${encodeURIComponent(String(shopId))}/products/${encodeURIComponent(productSlug)}`,
     { signal }
   )
 }
 
 export function getStorefrontPage(
-  shopSlug: string,
+  shopId: number | string,
   pageSlug: string,
   signal?: AbortSignal
 ): Promise<StorefrontPageResponse> {
   return request<StorefrontPageResponse>(
-    `/storefront/${encodeURIComponent(shopSlug)}/pages/${encodeURIComponent(pageSlug)}`,
+    `/storefront/${encodeURIComponent(String(shopId))}/pages/${encodeURIComponent(pageSlug)}`,
     { signal }
   )
 }

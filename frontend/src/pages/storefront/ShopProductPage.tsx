@@ -7,6 +7,7 @@ import { trackProductView } from "@/lib/tracking"
 import NotFound from "@/pages/NotFound"
 import type { Product, ProductTheme } from "@/types/product"
 import {
+  StorefrontApiError,
   getStorefrontProduct,
   productImages,
   productSpecifications,
@@ -77,15 +78,19 @@ function Rating({ value }: { value: number }) {
 }
 
 const ShopProductPage = () => {
-  const { shopSlug, productSlug } = useParams<{
-    shopSlug: string
+  const { shopId, productSlug } = useParams<{
+    shopId: string
     productSlug: string
   }>()
   const [activeImage, setActiveImage] = useState(0)
+  const numericShopId =
+    shopId && /^[1-9]\d*$/.test(shopId) ? Number(shopId) : null
   const load = useCallback(
     (signal: AbortSignal) =>
-      getStorefrontProduct(shopSlug ?? "", productSlug ?? "", signal),
-    [shopSlug, productSlug]
+      numericShopId === null
+        ? Promise.reject(new StorefrontApiError(404, "Store not found"))
+        : getStorefrontProduct(numericShopId, productSlug ?? "", signal),
+    [numericShopId, productSlug]
   )
   const { state, retry } = useStorefrontResource(load)
 
@@ -99,7 +104,7 @@ const ShopProductPage = () => {
     })
   }, [state])
 
-  if (!shopSlug || !productSlug || state.status === "notFound") {
+  if (numericShopId === null || !productSlug || state.status === "notFound") {
     return <NotFound />
   }
   if (state.status === "loading") {
@@ -121,7 +126,7 @@ const ShopProductPage = () => {
   const images = productImages(product.images)
   const specifications = productSpecifications(product.specifications)
   const imageIndex = images.length ? activeImage % images.length : 0
-  const backHref = `/s/${encodeURIComponent(shop.slug)}`
+  const backHref = `/s/${shop.id}`
 
   return (
     <StorefrontShell data={state.data}>

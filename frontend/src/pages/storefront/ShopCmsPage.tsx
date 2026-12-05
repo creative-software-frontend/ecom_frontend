@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react"
 import { Link, useParams } from "react-router"
 import { ArrowLeft } from "lucide-react"
 import NotFound from "@/pages/NotFound"
-import { getStorefrontPage } from "@/lib/storefrontApi"
+import { getStorefrontPage, StorefrontApiError } from "@/lib/storefrontApi"
 import {
   StorefrontError,
   StorefrontLoading,
@@ -115,18 +115,22 @@ function SafeCmsHtml({ html }: { html: string | null }) {
 }
 
 const ShopCmsPage = () => {
-  const { shopSlug, pageSlug } = useParams<{
-    shopSlug: string
+  const { shopId, pageSlug } = useParams<{
+    shopId: string
     pageSlug: string
   }>()
+  const numericShopId =
+    shopId && /^[1-9]\d*$/.test(shopId) ? Number(shopId) : null
   const load = useCallback(
     (signal: AbortSignal) =>
-      getStorefrontPage(shopSlug ?? "", pageSlug ?? "", signal),
-    [shopSlug, pageSlug]
+      numericShopId === null
+        ? Promise.reject(new StorefrontApiError(404, "Store not found"))
+        : getStorefrontPage(numericShopId, pageSlug ?? "", signal),
+    [numericShopId, pageSlug]
   )
   const { state, retry } = useStorefrontResource(load)
 
-  if (!shopSlug || !pageSlug || state.status === "notFound") {
+  if (numericShopId === null || !pageSlug || state.status === "notFound") {
     return <NotFound />
   }
   if (state.status === "loading") {
@@ -149,7 +153,7 @@ const ShopCmsPage = () => {
     <StorefrontShell data={state.data}>
       <article className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <Link
-          to={`/s/${encodeURIComponent(shop.slug)}`}
+          to={`/s/${shop.id}`}
           className="inline-flex min-h-10 items-center gap-2 rounded text-sm font-semibold text-(--sf-primary) hover:underline"
         >
           <ArrowLeft className="size-4" /> দোকানে ফিরে যান

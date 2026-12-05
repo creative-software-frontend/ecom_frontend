@@ -30,15 +30,12 @@ export function Sidebar({
   const getBadge = (item: MenuItem): string | number | undefined => {
     if (item.type !== "link") return undefined
 
-    // ----- Shop admin badges -----
     if (item.href === "/shop/orders" && stats?.pendingOrders !== undefined) {
       return stats.pendingOrders
     }
     if (item.href === "/shop/products" && stats?.totalProducts !== undefined) {
       return stats.totalProducts
     }
-
-    // ----- Super admin badges -----
     if (item.href === "/admin/users" && stats?.totalUsers !== undefined) {
       return stats.totalUsers
     }
@@ -66,9 +63,9 @@ export function Sidebar({
                     }`}
                   >
                     <Icon className="icon-size shrink-0" />
-                    {!collapsed && (
-                      <span className="truncate">{item.label}</span>
-                    )}
+                    <span className={`truncate ${collapsed ? "hidden" : ""}`}>
+                      {item.label}
+                    </span>
                   </div>
                 </li>
               )
@@ -104,22 +101,24 @@ export function Sidebar({
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="relative flex shrink-0 items-center justify-center">
                       <Icon className="icon-size" />
-                      {collapsed && showBadge && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500"
-                        />
-                      )}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -top-1 -right-1 size-2 rounded-full bg-amber-500 ${
+                          collapsed && showBadge ? "block" : "hidden"
+                        }`}
+                      />
                     </span>
-                    {!collapsed && (
-                      <span className="truncate">{item.label}</span>
-                    )}
+                    <span className={`truncate ${collapsed ? "hidden" : ""}`}>
+                      {item.label}
+                    </span>
                   </div>
-                  {!collapsed && showBadge && (
-                    <span className="shrink-0 rounded-full bg-(--status-pending-bg) px-2 py-0.5 text-xs font-semibold text-(--status-pending-text) tabular-nums">
-                      {badge}
-                    </span>
-                  )}
+                  <span
+                    className={`shrink-0 rounded-full bg-(--status-pending-bg) px-2 py-0.5 text-xs font-semibold text-(--status-pending-text) tabular-nums ${
+                      !collapsed && showBadge ? "inline-flex" : "hidden"
+                    }`}
+                  >
+                    {badge ?? ""}
+                  </span>
                 </NavLink>
               </li>
             )
