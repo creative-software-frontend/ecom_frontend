@@ -223,19 +223,19 @@ export default function StoreTab() {
               disabled={!canUpdate || updateMutation.isPending}
             />
 
-            {user?.shop?.slug && (
+            {user?.shop?.id && (
               <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                   <div className="min-w-0 flex-1">
                     <CopyableField
                       label="Public Storefront URL"
-                      value={`${window.location.origin}/s/${user.shop.slug}`}
+                      value={`${window.location.origin}/s/${user.shop.id}`}
                       icon={<Lock className="size-3.5" />}
-                      hint={`Slug: ${user.shop.slug}`}
+                      hint={`Shop ID: ${user.shop.id}`}
                     />
                   </div>
                   <Link
-                    to={`/s/${user.shop.slug}`}
+                    to={`/s/${user.shop.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) hover:text-primary"
@@ -245,8 +245,8 @@ export default function StoreTab() {
                   </Link>
                 </div>
                 <p className="mt-1.5 text-xs text-(--text-muted)">
-                  Your storefront URL slug is fixed after shop creation so
-                  customer links never break when you rename your store.
+                  Your storefront URL uses a permanent shop ID, so customer
+                  links never break when you rename your store.
                 </p>
               </div>
             )}

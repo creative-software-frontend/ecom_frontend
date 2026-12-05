@@ -274,7 +274,7 @@ export default function RechargesPage() {
             {row.shop.name}
           </p>
           <p className="mt-0.5 truncate text-xs text-(--text-muted)">
-            /s/{row.shop.slug}
+            /s/{row.shop.id}
           </p>
           <p className="mt-1 text-xs text-(--text-muted)">
             {PURPOSE_LABEL[row.purpose]} balance:{" "}

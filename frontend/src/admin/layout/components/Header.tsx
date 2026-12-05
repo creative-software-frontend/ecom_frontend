@@ -156,12 +156,12 @@ export function Header({
             {currentUser.shop.name}
           </span>
         )}
-        {!isSuperAdmin && currentUser?.shop?.slug && (
+        {!isSuperAdmin && currentUser?.shop?.id && (
           <Link
-            to={`/s/${currentUser.shop.slug}`}
+            to={`/s/${currentUser.shop.id}`}
             target="_blank"
             rel="noopener noreferrer"
-            title={`Open public storefront (/s/${currentUser.shop.slug})`}
+            title={`Open public storefront (/s/${currentUser.shop.id})`}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-2.5 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) hover:text-primary"
           >
             <ExternalLink className="size-3.5 text-primary" />

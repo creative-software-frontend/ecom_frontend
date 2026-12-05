@@ -1,0 +1,426 @@
+import { useState, type FormEvent, type ReactNode } from "react"
+import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
+
+import type { LandingContactConfig } from "@/data/landingConfig"
+import LandingAction from "./LandingAction"
+import LandingBadge from "./LandingBadge"
+import SectionShell from "./SectionShell"
+
+type ContactSectionProps = {
+  config: LandingContactConfig
+}
+
+type ContactFormState = {
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  company: string
+  companySize: string
+  service: string
+  message: string
+  human: boolean
+}
+
+type ContactErrorKey = "firstName" | "email" | "company" | "human"
+type ContactErrors = Partial<Record<ContactErrorKey, string>>
+
+const EMPTY_FORM: ContactFormState = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+  company: "",
+  companySize: "",
+  service: "",
+  message: "",
+  human: false,
+}
+
+const INPUT_CLASS =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-[var(--landing-text-primary)] outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--landing-primary)] focus:ring-2 focus:ring-[var(--landing-primary-soft)]"
+
+function FormField({
+  htmlFor,
+  label,
+  error,
+  children,
+}: {
+  htmlFor: string
+  label: string
+  error?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label
+        htmlFor={htmlFor}
+        className="block text-sm font-medium text-(--landing-text-primary)"
+      >
+        {label}
+      </label>
+      {children}
+      {error ? (
+        <p className="text-xs font-medium text-(--landing-danger)">{error}</p>
+      ) : null}
+    </div>
+  )
+}
+
+export default function ContactSection({ config }: ContactSectionProps) {
+  const [form, setForm] = useState<ContactFormState>(EMPTY_FORM)
+  const [errors, setErrors] = useState<ContactErrors>({})
+  const [submitted, setSubmitted] = useState(false)
+
+  const { fields } = config.form
+  const { appointment } = config
+
+  const updateField = <Key extends keyof ContactFormState>(
+    key: Key,
+    value: ContactFormState[Key]
+  ) => {
+    setForm((current) => ({ ...current, [key]: value }))
+    setSubmitted(false)
+    if (errors[key as ContactErrorKey]) {
+      setErrors((current) => {
+        const next = { ...current }
+        delete next[key as ContactErrorKey]
+        return next
+      })
+    }
+  }
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+
+    const nextErrors: ContactErrors = {}
+    if (!form.firstName.trim())
+      nextErrors.firstName = config.form.requiredMessage
+    if (!form.email.trim()) {
+      nextErrors.email = config.form.requiredMessage
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      nextErrors.email = config.form.emailMessage
+    }
+    if (!form.company.trim()) nextErrors.company = config.form.requiredMessage
+    if (!form.human) nextErrors.human = config.form.humanCheckMessage
+
+    setErrors(nextErrors)
+
+    if (Object.keys(nextErrors).length > 0) return
+
+    setSubmitted(true)
+    setForm(EMPTY_FORM)
+  }
+
+  return (
+    <SectionShell id={config.id} className="bg-(--landing-surface-soft)">
+      <div className="grid gap-10 py-16 sm:py-20 lg:grid-cols-[0.95fr_1.05fr] lg:gap-14 lg:py-24">
+        <div className="max-w-xl">
+          <LandingBadge>{config.badge}</LandingBadge>
+          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--landing-text-primary) sm:text-4xl lg:text-5xl">
+            {config.title}
+          </h2>
+          <p className="mt-5 text-base leading-relaxed text-(--landing-text-muted)">
+            {config.subtitle}
+          </p>
+
+          <div className="relative mt-8 overflow-hidden rounded-2xl bg-linear-to-br from-(--landing-primary) to-(--landing-primary-hover) p-6 text-white shadow-[0_30px_60px_-35px_var(--landing-primary)] sm:p-7">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full border border-white/10"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-12 -left-8 size-36 rounded-full border border-white/10"
+            />
+
+            <p className="text-xs font-medium uppercase tracking-wide text-white/60">
+              {appointment.title}
+            </p>
+
+            <div className="mt-4 flex items-center gap-3">
+              <span className="flex size-12 items-center justify-center rounded-full bg-white/15 text-base font-semibold text-white ring-2 ring-white/20">
+                {appointment.initials}
+              </span>
+              <div>
+                <p className="text-base font-semibold">{appointment.name}</p>
+                <p className="text-xs text-white/70">{appointment.role}</p>
+              </div>
+            </div>
+
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-2 animate-ping rounded-full bg-white opacity-70" />
+                <span className="relative inline-flex size-2 rounded-full bg-white" />
+              </span>
+              {appointment.availability}
+            </p>
+
+            <p className="mt-4 text-sm leading-relaxed text-white/70">
+              {appointment.note}
+            </p>
+
+            <LandingAction
+              href={appointment.cta.href}
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-(--landing-primary) transition-colors hover:bg-(--landing-primary-soft)"
+            >
+              {appointment.cta.label}
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </LandingAction>
+          </div>
+        </div>
+
+        <div
+          id="demo-form"
+          className="scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_30px_70px_-50px_rgba(15,23,42,0.55)] sm:p-8"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-xl font-semibold tracking-tight text-(--landing-text-primary)">
+                {config.form.title}
+              </h3>
+              <p className="mt-1 text-sm text-(--landing-text-muted)">
+                {config.form.subtitle}
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-(--landing-surface-soft) px-3 py-1 text-xs font-medium text-(--landing-text-muted)">
+              <span className="size-1.5 rounded-full bg-(--landing-success)" />
+              {appointment.availability}
+            </span>
+          </div>
+
+          {submitted ? (
+            <div
+              role="status"
+              className="mt-5 flex items-start gap-3 rounded-xl border border-(--landing-success)/30 bg-(--landing-success)/10 p-4 text-(--landing-success)"
+            >
+              <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--landing-success) text-white">
+                <Check className="size-3.5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold">{config.form.successTitle}</p>
+                <p className="mt-0.5 text-xs leading-relaxed">
+                  {config.form.successMessage}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                htmlFor="contact-first-name"
+                label={fields.firstNameLabel}
+                error={errors.firstName}
+              >
+                <input
+                  id="contact-first-name"
+                  name="firstName"
+                  type="text"
+                  autoComplete="given-name"
+                  value={form.firstName}
+                  onChange={(event) =>
+                    updateField("firstName", event.target.value)
+                  }
+                  placeholder={fields.firstNamePlaceholder}
+                  className={INPUT_CLASS}
+                />
+              </FormField>
+
+              <FormField
+                htmlFor="contact-last-name"
+                label={fields.lastNameLabel}
+              >
+                <input
+                  id="contact-last-name"
+                  name="lastName"
+                  type="text"
+                  autoComplete="family-name"
+                  value={form.lastName}
+                  onChange={(event) =>
+                    updateField("lastName", event.target.value)
+                  }
+                  placeholder={fields.lastNamePlaceholder}
+                  className={INPUT_CLASS}
+                />
+              </FormField>
+
+              <FormField
+                htmlFor="contact-email"
+                label={fields.emailLabel}
+                error={errors.email}
+              >
+                <input
+                  id="contact-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(event) => updateField("email", event.target.value)}
+                  placeholder={fields.emailPlaceholder}
+                  className={INPUT_CLASS}
+                />
+              </FormField>
+
+              <FormField htmlFor="contact-phone" label={fields.phoneLabel}>
+                <input
+                  id="contact-phone"
+                  name="phone"
+                  type="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(event) => updateField("phone", event.target.value)}
+                  placeholder={fields.phonePlaceholder}
+                  className={INPUT_CLASS}
+                />
+              </FormField>
+
+              <FormField
+                htmlFor="contact-company"
+                label={fields.companyLabel}
+                error={errors.company}
+              >
+                <input
+                  id="contact-company"
+                  name="company"
+                  type="text"
+                  autoComplete="organization"
+                  value={form.company}
+                  onChange={(event) =>
+                    updateField("company", event.target.value)
+                  }
+                  placeholder={fields.companyPlaceholder}
+                  className={INPUT_CLASS}
+                />
+              </FormField>
+
+              <FormField
+                htmlFor="contact-company-size"
+                label={fields.companySizeLabel}
+              >
+                <div className="relative">
+                  <select
+                    id="contact-company-size"
+                    name="companySize"
+                    value={form.companySize}
+                    onChange={(event) =>
+                      updateField("companySize", event.target.value)
+                    }
+                    className={`${INPUT_CLASS} appearance-none pr-10`}
+                  >
+                    <option value="" disabled>
+                      {fields.companySizeLabel}
+                    </option>
+                    {fields.companySizeOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                </div>
+              </FormField>
+            </div>
+
+            <FormField
+              htmlFor="contact-service"
+              label={fields.serviceLabel}
+            >
+              <div className="relative">
+                <select
+                  id="contact-service"
+                  name="service"
+                  value={form.service}
+                  onChange={(event) =>
+                    updateField("service", event.target.value)
+                  }
+                  className={`${INPUT_CLASS} appearance-none pr-10`}
+                >
+                  <option value="" disabled>
+                    {fields.serviceLabel}
+                  </option>
+                  {fields.serviceOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+              </div>
+            </FormField>
+
+            <FormField
+              htmlFor="contact-message"
+              label={fields.messageLabel}
+            >
+              <textarea
+                id="contact-message"
+                name="message"
+                rows={4}
+                value={form.message}
+                onChange={(event) => updateField("message", event.target.value)}
+                placeholder={fields.messagePlaceholder}
+                className={`${INPUT_CLASS} resize-none`}
+              />
+            </FormField>
+
+            <div>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={form.human}
+                onClick={() => updateField("human", !form.human)}
+                className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
+                  form.human
+                    ? "border-[var(--landing-success)]/40 bg-[var(--landing-success)]/10"
+                    : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <span
+                  className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                    form.human
+                      ? "border-[var(--landing-success)] bg-[var(--landing-success)] text-white"
+                      : "border-slate-300 bg-white text-transparent"
+                  }`}
+                >
+                  <Check className="size-3.5" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block text-sm font-medium text-(--landing-text-primary)">
+                    {config.form.humanCheckLabel}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-(--landing-text-muted)">
+                    {config.form.humanCheckCaption}
+                  </span>
+                </span>
+              </button>
+              {errors.human ? (
+                <p className="mt-1.5 text-xs font-medium text-(--landing-danger)">
+                  {errors.human}
+                </p>
+              ) : null}
+            </div>
+
+            <p className="text-xs leading-relaxed text-(--landing-text-muted)">
+              {config.form.privacyNote}
+            </p>
+
+            <button
+              type="submit"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-(--landing-primary) px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_36px_-16px_var(--landing-primary)] transition-colors hover:bg-(--landing-primary-hover) sm:w-auto"
+            >
+              {config.form.submitLabel}
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </button>
+          </form>
+        </div>
+      </div>
+    </SectionShell>
+  )
+}
