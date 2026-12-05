@@ -15,20 +15,18 @@ function isMenuItemVisible(item: MenuItem, user: AdminUser | null): boolean {
   return true
 }
 
-export function Sidebar({ menu }: { menu: MenuItem[] }) {
+export function Sidebar({
+  menu,
+  collapsed = false,
+}: {
+  menu: MenuItem[]
+  collapsed?: boolean
+}) {
   const { data: stats } = useSidebarStats()
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
   const visibleMenu = menu.filter((item) => isMenuItemVisible(item, user))
 
-  /**
-   * Resolve a badge count for a menu item. Returns the dynamic stat
-   * when available, else falls back to whatever static badge the menu
-   * declared (usually undefined).
-   *
-   * Only returns 0 or undefined for items with no badge — the render
-   * block below skips rendering when the value is 0.
-   */
   const getBadge = (item: MenuItem): string | number | undefined => {
     if (item.type !== "link") return undefined
 
@@ -47,10 +45,7 @@ export function Sidebar({ menu }: { menu: MenuItem[] }) {
     if (item.href === "/admin/shops" && stats?.totalShops !== undefined) {
       return stats.totalShops
     }
-    // Roles / Audit intentionally have no badge — total counts are less
-    // actionable there and would clutter the sidebar.
 
-    // Fallback to whatever the menu declared statically.
     return item.badge
   }
 
@@ -58,54 +53,70 @@ export function Sidebar({ menu }: { menu: MenuItem[] }) {
     <nav className="min-h-0 flex-1 overflow-y-auto bg-(--bg-surface) px-2 py-2">
       <ul className="space-y-1">
         {visibleMenu.map((item: MenuItem) => {
-          // if (item.type === "section") {
-          //   return (
-          //     <li key={`section-${index}`} className="px-3 pt-4 pb-2">
-          //       <span className="text-xs font-bold tracking-wider text-(--text-muted) uppercase">
-          //         {item.label}
-          //       </span>
-          //     </li>
-          //   )
-          // }
-
           if (item.type === "link" && item.href) {
+            const Icon = item.icon
             if (item.disabled) {
               return (
                 <li key={item.label}>
-                  <div className="cursor-not-allowed rounded-sm px-3 py-2 text-sm font-medium text-(--text-muted) opacity-50">
-                    {item.label}
+                  <div
+                    title={collapsed ? item.label : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    className={`flex cursor-not-allowed items-center rounded-sm py-2 text-sm font-medium text-(--text-muted) opacity-50 ${
+                      collapsed ? "justify-center px-2" : "gap-2 px-3"
+                    }`}
+                  >
+                    <Icon className="icon-size shrink-0" />
+                    {!collapsed && (
+                      <span className="truncate">{item.label}</span>
+                    )}
                   </div>
                 </li>
               )
             }
-            const Icon = item.icon
+
             const badge = getBadge(item)
-            // Hide empty/zero badges — a "0" badge is noise, not signal.
             const showBadge =
               badge !== undefined &&
               badge !== null &&
               badge !== 0 &&
               badge !== ""
+            const accessibleLabel = showBadge
+              ? `${item.label} (${badge})`
+              : item.label
 
             return (
               <li key={item.label}>
                 <NavLink
                   to={item.href}
                   end={false}
+                  title={collapsed ? accessibleLabel : undefined}
+                  aria-label={collapsed ? accessibleLabel : undefined}
                   className={({ isActive }) =>
-                    `flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                    `flex items-center rounded-md py-2 text-sm font-medium transition-colors ${
+                      collapsed ? "justify-center px-2" : "justify-between px-3"
+                    } ${
                       isActive
                         ? "bg-primary font-semibold text-white"
                         : "text-(--text-primary) hover:bg-(--bg-surface-hover)"
                     }`
                   }
                 >
-                  <div className="flex items-center gap-1">
-                    <Icon className="icon-size" />
-                    <span>{item.label}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="relative flex shrink-0 items-center justify-center">
+                      <Icon className="icon-size" />
+                      {collapsed && showBadge && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500"
+                        />
+                      )}
+                    </span>
+                    {!collapsed && (
+                      <span className="truncate">{item.label}</span>
+                    )}
                   </div>
-                  {showBadge && (
-                    <span className="rounded-full bg-(--status-pending-bg) px-2 py-0.5 text-xs font-semibold text-(--status-pending-text)">
+                  {!collapsed && showBadge && (
+                    <span className="shrink-0 rounded-full bg-(--status-pending-bg) px-2 py-0.5 text-xs font-semibold text-(--status-pending-text) tabular-nums">
                       {badge}
                     </span>
                   )}

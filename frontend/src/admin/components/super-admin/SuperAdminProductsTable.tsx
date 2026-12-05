@@ -83,7 +83,7 @@ export function SuperAdminProductsTable({
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-(--text-primary)">
+            <p className="truncate text-xs font-semibold text-(--text-primary)">
               {row.name}
             </p>
             <p className="truncate text-xs text-(--text-muted)">
@@ -121,7 +121,7 @@ export function SuperAdminProductsTable({
 
         return (
           <div className="flex flex-col items-end leading-tight">
-            <span className="text-sm font-semibold text-(--text-primary) tabular-nums">
+            <span className="text-xs font-semibold text-(--text-primary) tabular-nums">
               {formatTaka(selling)}
             </span>
             {buying > 0 ? (
@@ -167,7 +167,7 @@ export function SuperAdminProductsTable({
     },
     {
       name: "ACTIONS",
-      width: "90px",
+      width: "92px",
       right: true,
       cell: (row) => (
         <PortalActionMenu

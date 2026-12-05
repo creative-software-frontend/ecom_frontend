@@ -380,7 +380,7 @@ export default function RechargesPage() {
     },
     {
       name: "ACTIONS",
-      width: "100px",
+      width: "92px",
       right: true,
       cell: (row) => {
         if (row.status !== "pending") {

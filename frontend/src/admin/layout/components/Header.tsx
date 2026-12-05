@@ -7,6 +7,8 @@ import {
   History,
   Megaphone,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pin,
   Plus,
   Wallet,
@@ -28,7 +30,15 @@ import { useShopBalanceQuery } from "../../hooks/useRechargeQuery"
 import { Sidebar } from "./Sidebar"
 import type { MenuItem } from "../menu"
 
-export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+export function Header({
+  onToggleSidebar,
+  sidebarCollapsed = false,
+  onToggleCollapse,
+}: {
+  onToggleSidebar: () => void
+  sidebarCollapsed?: boolean
+  onToggleCollapse?: () => void
+}) {
   const [userOpen, setUserOpen] = useState(false)
   const [walletOpen, setWalletOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -49,9 +59,7 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 
   const balanceQuery = useShopBalanceQuery(isShopAdmin)
   const accountBalance =
-    balanceQuery.data?.accountBalance ??
-    currentUser?.shop?.accountBalance ??
-    0
+    balanceQuery.data?.accountBalance ?? currentUser?.shop?.accountBalance ?? 0
 
   const newsQuery = useQuery<NewsItemDto[]>({
     queryKey: isSuperAdmin
@@ -125,6 +133,24 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         >
           <Menu className="h-5 w-5" />
         </button>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={
+              sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+            }
+            aria-pressed={sidebarCollapsed}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="hidden size-9 items-center justify-center rounded-md text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary) lg:inline-flex"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="size-4.5" />
+            ) : (
+              <PanelLeftClose className="size-4.5" />
+            )}
+          </button>
+        )}
         {currentUser?.shop?.name && (
           <span className="hidden items-center rounded-md border border-(--border-light) bg-(--bg-app) px-2.5 py-2 text-xs font-medium text-(--text-primary) sm:inline-flex">
             {currentUser.shop.name}
@@ -371,7 +397,7 @@ export function MobileSidebar({
   return (
     <div className="fixed inset-0 z-30 lg:hidden">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="admin-sidebar-shell absolute top-0 left-0 flex h-full flex-col">
+      <div className="admin-sidebar-shell absolute top-0 left-0 flex h-full w-60 flex-col">
         <div className="admin-sidebar-brand flex h-14 items-center justify-between bg-(--bg-surface) px-4">
           <div className="text-lg font-semibold">{brandLabel}</div>
           <button type="button" onClick={onClose} aria-label="Close sidebar">

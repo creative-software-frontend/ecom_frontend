@@ -367,7 +367,8 @@ export default function ProductsPage() {
             className="flex flex-col items-center gap-3 py-14 text-center"
           />
         ) : (
-          <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
+          //  p-4 sm:p-6
+          <div className="min-w-0 space-y-4 bg-(--bg-app)">
             <ProductCatalogTable
               products={visibleProducts}
               page={page}

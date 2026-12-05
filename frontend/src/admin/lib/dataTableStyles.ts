@@ -43,7 +43,7 @@ export const adminDataTableStyles: TableStyles = {
       paddingLeft: "12px",
       paddingRight: "12px",
       color: "var(--text-primary)",
-      fontSize: "0.875rem",
+      fontSize: "0.75rem",
     },
   },
   pagination: {

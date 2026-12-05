@@ -120,7 +120,7 @@ export function ShopsTable({
     },
     {
       name: "ACTIONS",
-      width: "90px",
+      width: "92px",
       right: true,
       cell: (row) => {
         const isActive = row.status === "active"

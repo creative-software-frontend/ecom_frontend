@@ -202,7 +202,7 @@ export default function NewsPage() {
     },
     {
       name: "ACTIONS",
-      width: "80px",
+      width: "92px",
       right: true,
       cell: (row) => (
         <PortalActionMenu

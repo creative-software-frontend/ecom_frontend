@@ -460,7 +460,7 @@ export function OrdersView({
         sortable: true,
         cell: (row) => (
           <div className="space-y-0.5 py-0.5">
-            <div className="font-medium text-(--text-primary)">
+            <div className="font-semibold text-(--text-primary)">
               {row.customerName}
             </div>
             <div className="text-xs text-(--text-muted) tabular-nums">
@@ -506,7 +506,7 @@ export function OrdersView({
 
           return (
             <div className="flex flex-col items-end leading-tight">
-              <span className="text-sm font-semibold text-(--text-primary) tabular-nums">
+              <span className="text-xs font-semibold text-(--text-primary) tabular-nums">
                 {formatTaka(selling)}
               </span>
               {buying > 0 ? (
@@ -580,7 +580,7 @@ export function OrdersView({
       {
         id: "actions",
         name: "Actions",
-        width: "90px",
+        width: "92px",
         right: true,
         ignoreRowClick: true,
         cell: (row) => (
