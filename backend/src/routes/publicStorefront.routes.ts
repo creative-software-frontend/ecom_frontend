@@ -7,8 +7,8 @@ import {
 
 const router = Router();
 
-router.get("/:shopSlug", getPublicStorefront);
-router.get("/:shopSlug/products/:productSlug", getPublicStorefrontProduct);
-router.get("/:shopSlug/pages/:pageSlug", getPublicStorefrontPage);
+router.get("/:shopId", getPublicStorefront);
+router.get("/:shopId/products/:productSlug", getPublicStorefrontProduct);
+router.get("/:shopId/pages/:pageSlug", getPublicStorefrontPage);
 
 export default router;
