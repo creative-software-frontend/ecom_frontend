@@ -61,7 +61,7 @@ const registrationSchema = z.object({
     .trim()
     .regex(BD_MOBILE_PATTERN, "Enter a valid mobile number"),
   address: z.string().trim().max(500).optional(),
-  password: z.string().min(12, "Password must be at least 12 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
   verificationToken: z.string().min(32).max(128).optional(),
 });
 

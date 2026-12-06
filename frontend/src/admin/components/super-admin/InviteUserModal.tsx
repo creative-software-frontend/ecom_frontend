@@ -22,7 +22,7 @@ const inviteSchema = z.object({
     .string()
     .trim()
     .refine((v) => !v || bdPhoneRegex.test(v), "Enter a valid BD mobile"),
-  password: z.string().min(12, "Password must be at least 12 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
   roleId: z.number({ error: "Select a role" }).int().positive(),
   shopId: z.number().int().positive().nullable(),
   status: z.enum(["active", "inactive"]),
@@ -199,7 +199,7 @@ export function InviteUserModal({
               <input
                 type={passwordVisible ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="At least 12 characters"
+                placeholder="At least 8 characters"
                 className="block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm transition-all outline-none focus:border-primary focus:bg-(--bg-surface) focus:ring-2 focus:ring-(--primary)/20"
                 {...register("password")}
               />

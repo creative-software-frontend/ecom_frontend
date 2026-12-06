@@ -25,7 +25,7 @@ const registrationSchema = z
       .string()
       .trim()
       .max(500, "Address must be 500 characters or fewer"),
-    password: z.string().min(12, "Password must be at least 12 characters"),
+    password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Confirm your password"),
   })
   .refine((values) => values.password === values.confirmPassword, {
@@ -427,7 +427,7 @@ export default function ShopRegistrationPage() {
                     </p>
                   )}
                   <p className="mt-1 text-xs text-(--text-muted)">
-                    Use at least 12 characters.
+                    Use at least 8 characters.
                   </p>
                 </div>
 

@@ -11,7 +11,7 @@ import { useEscapeKey } from "../../hooks/useEscapeKey"
 
 const resetPasswordSchema = z
   .object({
-    password: z.string().min(12, "Password must be at least 12 characters"),
+    password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Please confirm the new password"),
   })
   .refine((values) => values.password === values.confirmPassword, {
@@ -311,7 +311,7 @@ export function ResetPasswordModal({
                     id="reset-pw-input"
                     type={passwordVisible ? "text" : "password"}
                     autoComplete="new-password"
-                    placeholder="At least 12 characters"
+                    placeholder="At least 8 characters"
                     className="block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm text-(--text-primary) transition-all outline-none focus:border-primary focus:bg-(--bg-surface) focus:ring-2 focus:ring-(--primary)/20"
                     aria-invalid={Boolean(errors.password)}
                     {...register("password")}
@@ -325,7 +325,7 @@ export function ResetPasswordModal({
                   <FieldError>{errors.password.message}</FieldError>
                 )}
                 <p className="mt-1 text-xs text-(--text-muted)">
-                  Use at least 12 characters.
+                  Use at least 8 characters.
                 </p>
               </div>
 

@@ -13,7 +13,7 @@ export const createShopUserSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
   name: z.string().trim().min(1, "Name is required").max(120),
   mobile: mobileSchema,
-  password: z.string().min(12, "Password must be at least 12 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
   roleId: z.coerce.number().int().positive("Select a valid role"),
   status: z.enum(["active", "inactive"]).default("active"),
 });
@@ -26,5 +26,5 @@ export const updateShopUserSchema = z.object({
 });
 
 export const resetShopUserPasswordSchema = z.object({
-  password: z.string().min(12, "Password must be at least 12 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
 });

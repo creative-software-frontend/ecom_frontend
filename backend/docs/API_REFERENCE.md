@@ -365,7 +365,7 @@ cookie and returns the authenticated user shape.
 }
 ```
 
-`mobile` and `address` are optional. Passwords must be at least 12 characters.
+`mobile` and `address` are optional. Passwords must be at least 8 characters.
 Successful registrations create an active shop and sign the owner in.
 
 **Errors:**
@@ -1148,7 +1148,7 @@ Platform-wide metrics across every shop and user.
   "email": "manager@example.com",
   "name": "Shop Manager",
   "mobile": "01712345678",
-  "password": "at-least-12-chars",
+  "password": "at-least-8-chars",
   "roleId": 3,
   "shopId": 2,
   "status": "active"
@@ -1160,7 +1160,7 @@ Platform-wide metrics across every shop and user.
 | `email` | Yes | Valid email, lowercased |
 | `name` | Yes | 1–120 chars |
 | `mobile` | No | Bangladeshi mobile `^01[3-9]\d{8}$` |
-| `password` | Yes | Minimum 12 characters |
+| `password` | Yes | Minimum 8 characters |
 | `roleId` | Yes | Positive integer, role must exist |
 | `shopId` | Yes | Positive integer or `null` |
 | `status` | No | `active` (default) or `inactive` |
@@ -1206,11 +1206,11 @@ operation; `422` validation failed.
 **Body:**
 
 ```json
-{ "password": "at-least-12-chars" }
+{ "password": "at-least-8-chars" }
 ```
 
 **Responses:** `200` with the updated user; `404` not found; `422` password
-shorter than 12 characters.
+shorter than 8 characters.
 
 #### DELETE `/api/admin/super/users/:id`
 
