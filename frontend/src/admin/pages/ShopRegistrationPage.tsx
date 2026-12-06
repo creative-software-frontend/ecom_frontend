@@ -84,17 +84,10 @@ function clearPersistedRateLimit() {
 }
 
 export default function ShopRegistrationPage() {
-  const { state, requestRegistrationOtp, verifyRegistrationOtp, registerShop } =
-    useAuth()
+  const { state, registerShop } = useAuth()
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false)
   const [secondsLeft, setSecondsLeft] = useState(getStoredRateLimitSeconds)
-  const [step, setStep] = useState<"details" | "verify">("details")
-  const [otp, setOtp] = useState("")
-  const [developmentCode, setDevelopmentCode] = useState<string | null>(null)
-  const [verificationToken, setVerificationToken] = useState<string | null>(
-    null
-  )
 
   useEffect(() => {
     if (secondsLeft <= 0) {
@@ -114,7 +107,6 @@ export default function ShopRegistrationPage() {
   const {
     register,
     handleSubmit,
-    getValues,
     setError,
     clearErrors,
     formState: { errors, isSubmitting },
@@ -155,26 +147,8 @@ export default function ShopRegistrationPage() {
     )
   }
 
-  async function sendRegistrationOtp(email: string, mobile: string) {
-    const result = await requestRegistrationOtp(email, mobile)
-    setDevelopmentCode(result.developmentCode ?? null)
-    setOtp("")
-    setVerificationToken(null)
-    setStep("verify")
-    clearErrors("root")
-  }
-
   async function submitRegistration(values: RegistrationFormValues) {
     try {
-      if (step === "details") {
-        await sendRegistrationOtp(values.email, values.mobile)
-        return
-      }
-
-      const verifiedToken =
-        verificationToken ??
-        (await verifyRegistrationOtp(values.mobile, otp)).verificationToken
-      setVerificationToken(verifiedToken)
       await registerShop({
         shopName: values.shopName,
         name: values.name,
@@ -182,7 +156,6 @@ export default function ShopRegistrationPage() {
         mobile: values.mobile,
         address: values.address || undefined,
         password: values.password,
-        verificationToken: verifiedToken,
       })
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 429) {
@@ -203,7 +176,6 @@ export default function ShopRegistrationPage() {
           "address",
           "password",
         ] as const
-        let mappedFieldError = false
         for (const [field, message] of Object.entries(error.fieldErrors)) {
           const fieldName = fieldNames.find((name) => name === field)
           if (fieldName) {
@@ -211,19 +183,11 @@ export default function ShopRegistrationPage() {
               type: "server",
               message,
             })
-            mappedFieldError = true
           } else {
             setError("root", { type: "server", message })
           }
         }
-        if (mappedFieldError) {
-          if (step === "verify") {
-            setStep("details")
-            setOtp("")
-            setVerificationToken(null)
-          }
-          return
-        }
+        return
       }
 
       setError("root", {
@@ -306,319 +270,201 @@ export default function ShopRegistrationPage() {
             noValidate
             className="space-y-5"
           >
-            {step === "details" ? (
-              <fieldset
-                disabled={isSubmitting || isRateLimited}
-                className="space-y-5"
-              >
-                {/* <legend className="mb-3 text-sm font-semibold text-(--text-primary)">
-                Shop information
-              </legend> */}
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {/* shop name */}
-                  <div>
-                    <label
-                      htmlFor="registration-shop-name"
-                      className="mb-1.5 block text-sm font-medium text-(--text-primary)"
-                    >
-                      Business name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      {...register("shopName")}
-                      id="registration-shop-name"
-                      autoComplete="organization"
-                      placeholder="Enter Shop/Business Name"
-                      className={inputClass}
-                      aria-invalid={Boolean(errors.shopName)}
-                      aria-describedby={
-                        errors.shopName
-                          ? "registration-shop-name-error"
-                          : undefined
-                      }
-                    />
-                    {errors.shopName?.message && (
-                      <p
-                        id="registration-shop-name-error"
-                        className="mt-1 text-xs text-red-600"
-                        role="alert"
-                      >
-                        {errors.shopName.message}
-                      </p>
-                    )}
-                  </div>
-                  {/* name */}
-                  <div>
-                    <label
-                      htmlFor="registration-owner-name"
-                      className="mb-1.5 block text-sm font-medium text-(--text-primary)"
-                    >
-                      Your name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      {...register("name")}
-                      id="registration-owner-name"
-                      placeholder="Enter Your Name"
-                      autoComplete="name"
-                      className={inputClass}
-                      aria-invalid={Boolean(errors.name)}
-                    />
-                    {errors.name?.message && (
-                      <p className="mt-1 text-xs text-red-600" role="alert">
-                        {errors.name.message}
-                      </p>
-                    )}
-                  </div>
-                  {/* mobile */}
-                  <div>
-                    <label
-                      htmlFor="registration-mobile"
-                      className="mb-1.5 block text-sm font-medium text-(--text-primary)"
-                    >
-                      Mobile number <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      {...register("mobile")}
-                      id="registration-mobile"
-                      type="tel"
-                      autoComplete="tel"
-                      required
-                      placeholder="01XXXXXXXXX"
-                      className={inputClass}
-                      aria-invalid={Boolean(errors.mobile)}
-                    />
-                    {errors.mobile?.message && (
-                      <p className="mt-1 text-xs text-red-600" role="alert">
-                        {errors.mobile.message}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Email */}
-                  <div>
-                    <label
-                      htmlFor="registration-email"
-                      className="mb-1.5 block text-sm font-medium text-(--text-primary)"
-                    >
-                      Email <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      {...register("email")}
-                      id="registration-email"
-                      type="email"
-                      placeholder="example@email.com"
-                      autoComplete="email"
-                      className={inputClass}
-                      aria-invalid={Boolean(errors.email)}
-                    />
-                    {errors.email?.message && (
-                      <p className="mt-1 text-xs text-red-600" role="alert">
-                        {errors.email.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                {/* address */}
+            <fieldset
+              disabled={isSubmitting || isRateLimited}
+              className="space-y-5"
+            >
+              <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <label
-                    htmlFor="registration-address"
+                    htmlFor="registration-shop-name"
                     className="mb-1.5 block text-sm font-medium text-(--text-primary)"
                   >
-                    Address
+                    Business name <span className="text-red-500">*</span>
                   </label>
                   <input
-                    {...register("address")}
-                    id="registration-address"
-                    placeholder="Enter Your Full Address"
-                    autoComplete="street-address"
+                    {...register("shopName")}
+                    id="registration-shop-name"
+                    autoComplete="organization"
+                    placeholder="Enter Shop/Business Name"
                     className={inputClass}
-                    aria-invalid={Boolean(errors.address)}
+                    aria-invalid={Boolean(errors.shopName)}
+                    aria-describedby={
+                      errors.shopName
+                        ? "registration-shop-name-error"
+                        : undefined
+                    }
                   />
-                  {errors.address?.message && (
-                    <p className="mt-1 text-xs text-red-600" role="alert">
-                      {errors.address.message}
+                  {errors.shopName?.message && (
+                    <p
+                      id="registration-shop-name-error"
+                      className="mt-1 text-xs text-red-600"
+                      role="alert"
+                    >
+                      {errors.shopName.message}
                     </p>
                   )}
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {/* password */}
-                  <div>
-                    <label
-                      htmlFor="registration-password"
-                      className="mb-1.5 block text-sm font-medium text-(--text-primary)"
-                    >
-                      Password <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        {...register("password")}
-                        id="registration-password"
-                        placeholder="Enter Your Password"
-                        type={passwordVisible ? "text" : "password"}
-                        autoComplete="new-password"
-                        className={passwordInputClass}
-                        aria-invalid={Boolean(errors.password)}
-                      />
-                      <PasswordShowHide
-                        passwordVisible={passwordVisible}
-                        setPasswordVisible={setPasswordVisible}
-                      />
-                    </div>
-                    {errors.password?.message && (
-                      <p className="mt-1 text-xs text-red-600" role="alert">
-                        {errors.password.message}
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs text-(--text-muted)">
-                      Use at least 12 characters.
-                    </p>
-                  </div>
-                  {/* confirm password */}
-                  <div>
-                    <label
-                      htmlFor="registration-confirm-password"
-                      className="mb-1.5 block text-sm font-medium text-(--text-primary)"
-                    >
-                      Confirm password <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        {...register("confirmPassword")}
-                        id="registration-confirm-password"
-                        placeholder="Confirm Your Password"
-                        type={confirmPasswordVisible ? "text" : "password"}
-                        autoComplete="new-password"
-                        className={passwordInputClass}
-                        aria-invalid={Boolean(errors.confirmPassword)}
-                      />
-                      <PasswordShowHide
-                        passwordVisible={confirmPasswordVisible}
-                        setPasswordVisible={setConfirmPasswordVisible}
-                      />
-                    </div>
-                    {errors.confirmPassword?.message && (
-                      <p className="mt-1 text-xs text-red-600" role="alert">
-                        {errors.confirmPassword.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </fieldset>
-            ) : (
-              <section
-                className="space-y-5"
-                aria-labelledby="mobile-verify-title"
-              >
-                <div>
-                  <h2
-                    id="mobile-verify-title"
-                    className="text-sm font-semibold text-(--text-primary)"
-                  >
-                    Verify your mobile number
-                  </h2>
-                  <p className="mt-1 text-sm text-(--text-muted)">
-                    Enter the 6-digit code for{" "}
-                    <span className="font-medium text-(--text-primary)">
-                      {getValues("mobile")}
-                    </span>
-                    .
-                  </p>
-                </div>
-
-                {developmentCode && (
-                  <div
-                    className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-                    role="status"
-                  >
-                    Development code (SMS delivery is not configured):{" "}
-                    <strong className="font-mono tabular-nums">
-                      {developmentCode}
-                    </strong>
-                  </div>
-                )}
 
                 <div>
                   <label
-                    htmlFor="registration-mobile-otp"
+                    htmlFor="registration-owner-name"
                     className="mb-1.5 block text-sm font-medium text-(--text-primary)"
                   >
-                    Verification code
+                    Your name <span className="text-red-500">*</span>
                   </label>
                   <input
-                    id="registration-mobile-otp"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    value={otp}
-                    onChange={(event) =>
-                      setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
-                    }
-                    disabled={isSubmitting || isRateLimited}
+                    {...register("name")}
+                    id="registration-owner-name"
+                    placeholder="Enter Your Name"
+                    autoComplete="name"
                     className={inputClass}
-                    aria-label="6-digit mobile verification code"
+                    aria-invalid={Boolean(errors.name)}
                   />
+                  {errors.name?.message && (
+                    <p className="mt-1 text-xs text-red-600" role="alert">
+                      {errors.name.message}
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex items-center justify-between text-sm">
-                  <button
-                    type="button"
-                    disabled={isSubmitting || isRateLimited}
-                    onClick={() => {
-                      setStep("details")
-                      setOtp("")
-                      setDevelopmentCode(null)
-                      setVerificationToken(null)
-                      clearErrors("root")
-                    }}
-                    className="font-medium text-(--primary) hover:underline disabled:opacity-60"
+                <div>
+                  <label
+                    htmlFor="registration-mobile"
+                    className="mb-1.5 block text-sm font-medium text-(--text-primary)"
                   >
-                    Change details
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSubmitting || isRateLimited}
-                    onClick={async () => {
-                      try {
-                        await sendRegistrationOtp(
-                          getValues("email"),
-                          getValues("mobile")
-                        )
-                      } catch (error: unknown) {
-                        if (error instanceof ApiError && error.status === 429) {
-                          const retryAfterSeconds =
-                            error.retryAfterSeconds ??
-                            REGISTRATION_WINDOW_MINUTES * 60
-                          persistRateLimit(retryAfterSeconds)
-                          setSecondsLeft(retryAfterSeconds)
-                          clearErrors("root")
-                          return
-                        }
-
-                        setError("root", {
-                          type: "server",
-                          message:
-                            error instanceof ApiError
-                              ? error.message
-                              : "Unable to send a verification code. Please try again.",
-                        })
-                      }
-                    }}
-                    className="font-medium text-(--primary) hover:underline disabled:opacity-60"
-                  >
-                    Resend code
-                  </button>
+                    Mobile number <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    {...register("mobile")}
+                    id="registration-mobile"
+                    type="tel"
+                    autoComplete="tel"
+                    required
+                    placeholder="01XXXXXXXXX"
+                    className={inputClass}
+                    aria-invalid={Boolean(errors.mobile)}
+                  />
+                  {errors.mobile?.message && (
+                    <p className="mt-1 text-xs text-red-600" role="alert">
+                      {errors.mobile.message}
+                    </p>
+                  )}
                 </div>
-              </section>
-            )}
+
+                <div>
+                  <label
+                    htmlFor="registration-email"
+                    className="mb-1.5 block text-sm font-medium text-(--text-primary)"
+                  >
+                    Email <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    {...register("email")}
+                    id="registration-email"
+                    type="email"
+                    placeholder="example@email.com"
+                    autoComplete="email"
+                    className={inputClass}
+                    aria-invalid={Boolean(errors.email)}
+                  />
+                  {errors.email?.message && (
+                    <p className="mt-1 text-xs text-red-600" role="alert">
+                      {errors.email.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="registration-address"
+                  className="mb-1.5 block text-sm font-medium text-(--text-primary)"
+                >
+                  Address
+                </label>
+                <input
+                  {...register("address")}
+                  id="registration-address"
+                  placeholder="Enter Your Full Address"
+                  autoComplete="street-address"
+                  className={inputClass}
+                  aria-invalid={Boolean(errors.address)}
+                />
+                {errors.address?.message && (
+                  <p className="mt-1 text-xs text-red-600" role="alert">
+                    {errors.address.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="registration-password"
+                    className="mb-1.5 block text-sm font-medium text-(--text-primary)"
+                  >
+                    Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      {...register("password")}
+                      id="registration-password"
+                      placeholder="Enter Your Password"
+                      type={passwordVisible ? "text" : "password"}
+                      autoComplete="new-password"
+                      className={passwordInputClass}
+                      aria-invalid={Boolean(errors.password)}
+                    />
+                    <PasswordShowHide
+                      passwordVisible={passwordVisible}
+                      setPasswordVisible={setPasswordVisible}
+                    />
+                  </div>
+                  {errors.password?.message && (
+                    <p className="mt-1 text-xs text-red-600" role="alert">
+                      {errors.password.message}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-(--text-muted)">
+                    Use at least 12 characters.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="registration-confirm-password"
+                    className="mb-1.5 block text-sm font-medium text-(--text-primary)"
+                  >
+                    Confirm password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      {...register("confirmPassword")}
+                      id="registration-confirm-password"
+                      placeholder="Confirm Your Password"
+                      type={confirmPasswordVisible ? "text" : "password"}
+                      autoComplete="new-password"
+                      className={passwordInputClass}
+                      aria-invalid={Boolean(errors.confirmPassword)}
+                    />
+                    <PasswordShowHide
+                      passwordVisible={confirmPasswordVisible}
+                      setPasswordVisible={setConfirmPasswordVisible}
+                    />
+                  </div>
+                  {errors.confirmPassword?.message && (
+                    <p className="mt-1 text-xs text-red-600" role="alert">
+                      {errors.confirmPassword.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </fieldset>
 
             <button
               type="submit"
-              disabled={
-                isSubmitting ||
-                isRateLimited ||
-                (step === "verify" && otp.length !== 6)
-              }
+              disabled={isSubmitting || isRateLimited}
               className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-(--primary-hover) focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting ? (
@@ -628,12 +474,8 @@ export default function ShopRegistrationPage() {
                 </>
               ) : isRateLimited ? (
                 `Try again in ${retryCountdown}`
-              ) : step === "details" ? (
-                "Create shop account"
-              ) : verificationToken ? (
-                "Create shop account"
               ) : (
-                "Verify mobile and create account"
+                "Create shop account"
               )}
             </button>
 

@@ -48,7 +48,7 @@ const summaryInclude = {
   messages: {
     take: 1,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { message: true },
+    select: { message: true, attachmentUrl: true },
   },
   _count: { select: { messages: true } },
 } satisfies Prisma.SupportTicketInclude;
@@ -69,6 +69,13 @@ type DetailRecord = Prisma.SupportTicketGetPayload<{
 }>;
 
 function toSummary(ticket: SummaryRecord) {
+  const latest = ticket.messages[0];
+  let preview: string | null = null;
+  if (latest) {
+    const trimmed = latest.message.trim();
+    if (trimmed.length > 0) preview = latest.message;
+    else if (latest.attachmentUrl) preview = "📷 Attachment";
+  }
   return {
     id: ticket.id,
     ticketNumber: ticket.ticketNumber,
@@ -81,7 +88,7 @@ function toSummary(ticket: SummaryRecord) {
     closedAt: ticket.closedAt,
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,
-    preview: ticket.messages[0]?.message ?? null,
+    preview,
     messageCount: ticket._count.messages,
   };
 }
@@ -106,6 +113,7 @@ function toDetail(ticket: DetailRecord) {
       senderId: message.senderId,
       senderType: message.senderType,
       message: message.message,
+      attachmentUrl: message.attachmentUrl ?? null,
       createdAt: message.createdAt,
       sender: message.sender,
     })),
@@ -226,6 +234,7 @@ export async function createShopTicket(req: Request, res: Response) {
           senderId: actorId,
           senderType: "shop",
           message: input.message,
+          attachmentUrl: input.attachmentUrl ?? null,
         },
       });
       return draft.id;
@@ -284,6 +293,7 @@ export async function replyShopTicket(req: Request, res: Response) {
           senderId: req.user!.id,
           senderType: "shop",
           message: parsed.data.message,
+          attachmentUrl: parsed.data.attachmentUrl ?? null,
         },
       });
       await tx.supportTicket.update({

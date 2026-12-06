@@ -753,11 +753,12 @@ model SupportTicket {
 }
 
 model SupportMessage {
-  id         Int    @id @default(autoincrement())
-  ticketId   Int    @map("ticket_id")
-  senderId   Int    @map("sender_id")
-  senderType String @map("sender_type") // "shop" | "support"
-  message    String @db.Text
+  id            Int     @id @default(autoincrement())
+  ticketId      Int     @map("ticket_id")
+  senderId      Int     @map("sender_id")
+  senderType    String  @map("sender_type") // "shop" | "support"
+  message       String  @db.Text
+  attachmentUrl String? @map("attachment_url") @db.VarChar(500)
 
   ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   sender User          @relation("SupportMessageSender", fields: [senderId], references: [id])

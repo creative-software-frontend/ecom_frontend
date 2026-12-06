@@ -64,9 +64,9 @@ type AuthContextValue = {
   verifyRegistrationOtp: (
     mobile: string,
     code: string
-  ) => Promise<{ verificationToken: string }>
+  ) => Promise<{ verificationToken?: string }>
   registerShop: (
-    input: ShopRegistrationInput & { verificationToken: string }
+    input: ShopRegistrationInput & { verificationToken?: string }
   ) => Promise<void>
   logout: () => Promise<void>
   updateUser: (user: AdminUser) => void
@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const registerShop = useCallback(
-    async (input: ShopRegistrationInput & { verificationToken: string }) => {
+    async (input: ShopRegistrationInput & { verificationToken?: string }) => {
       const user = await apiRequest<AdminUser>("/auth/register", {
         method: "POST",
         body: input,

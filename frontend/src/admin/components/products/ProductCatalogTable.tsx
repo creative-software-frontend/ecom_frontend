@@ -1,4 +1,10 @@
-import { ImageOff, MoreVertical, PackagePlus, Pencil, Trash2 } from "lucide-react"
+import {
+  ImageOff,
+  MoreVertical,
+  PackagePlus,
+  Pencil,
+  Trash2,
+} from "lucide-react"
 import { useState } from "react"
 import DataTable, { type TableColumn } from "react-data-table-component"
 import { Link } from "react-router"
@@ -73,7 +79,7 @@ export function ProductCatalogTable({
       ? [
           {
             name: "ACTIONS",
-            width: "90px",
+            width: "91px",
             right: true,
             cell: (product) => (
               <PortalActionMenu

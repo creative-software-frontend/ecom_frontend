@@ -6,6 +6,7 @@ export type UploadFolder =
   | "banners"
   | "logos"
   | "recharges"
+  | "support"
 
 export type UploadedImageResult = {
   url: string

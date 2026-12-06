@@ -34,6 +34,11 @@ function requireUploadPermission(req: Request, res: Response, next: NextFunction
   }
 
   const folder = readFolder(req);
+  // Support attachments are available to any authenticated shop/staff user.
+  if (folder === "support") {
+    return next();
+  }
+
   const settingsFolder =
     folder === "banners" || folder === "logos" || folder === "recharges";
   const checks: readonly (readonly [string, string])[] = settingsFolder

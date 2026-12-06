@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   CheckCheck,
   Clock,
+  ExternalLink,
   Image,
+  Loader2,
   MessageCircle,
-  Paperclip,
   RotateCcw,
   Search,
   Send,
+  X,
 } from "lucide-react"
 import {
   superSupportApi,
@@ -21,9 +23,12 @@ import { ErrorState } from "../../components/common/ErrorState"
 import { InlineNotice } from "../../components/common/InlineNotice"
 import { LoadingState } from "../../components/common/LoadingState"
 import { StatusBadge } from "../../components/common/StatusBadge"
+import { DialogShell } from "../../components/common/DialogShell"
 import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { getErrorMessage } from "../../lib/errors"
 import { formatTimestamp, relativeTime } from "../../lib/formatTime"
+import { IMAGE_ACCEPT_ATTRIBUTE, validateImageFile } from "../../lib/imageUpload"
+import { uploadImage } from "../../api/uploadApi"
 
 type Notice = { tone: "success" | "error"; message: string }
 type FilterTab = TicketStatus | "all"
@@ -65,8 +70,12 @@ export default function SupportPage() {
   const [shopId, setShopId] = useState<number | "all">("all")
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [replyText, setReplyText] = useState("")
+  const [replyAttachmentUrl, setReplyAttachmentUrl] = useState<string | null>(null)
+  const [replyAttachmentError, setReplyAttachmentError] = useState<string | null>(null)
+  const [uploadingAttachment, setUploadingAttachment] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const replyFileInputRef = useRef<HTMLInputElement>(null)
   const debouncedSearch = useDebouncedValue(search, 300)
 
   const shopsQuery = useQuery({
@@ -121,12 +130,16 @@ export default function SupportPage() {
     mutationFn: ({
       id,
       message,
+      attachmentUrl,
     }: {
       id: number
       message: string
-    }) => superSupportApi.reply(id, message),
+      attachmentUrl: string | null
+    }) => superSupportApi.reply(id, { message, attachmentUrl }),
     onSuccess: () => {
       setReplyText("")
+      setReplyAttachmentUrl(null)
+      setReplyAttachmentError(null)
       void queryClient.invalidateQueries({ queryKey: superSupportQueryKeys.all })
       setNotice({ tone: "success", message: "Reply sent to the shop." })
     },
@@ -167,10 +180,51 @@ export default function SupportPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [selectedId, messageCount])
 
+  useEffect(() => {
+    setReplyText("")
+    setReplyAttachmentUrl(null)
+    setReplyAttachmentError(null)
+    setUploadingAttachment(false)
+  }, [selectedId])
+
+  async function handleReplyAttachmentChange(file: File | null) {
+    if (!file) return
+    const validationMessage = validateImageFile(file)
+    if (validationMessage) {
+      setReplyAttachmentError(validationMessage)
+      return
+    }
+    setReplyAttachmentError(null)
+    setUploadingAttachment(true)
+    try {
+      const result = await uploadImage(file, "support")
+      setReplyAttachmentUrl(result.url)
+    } catch (uploadFailure: unknown) {
+      setReplyAttachmentError(
+        uploadFailure instanceof Error
+          ? uploadFailure.message
+          : "Upload failed. Please try again."
+      )
+    } finally {
+      setUploadingAttachment(false)
+    }
+  }
+
   function handleSendReply() {
     const message = replyText.trim()
-    if (!message || ticket === null || ticket.status === "closed") return
-    replyMutation.mutate({ id: ticket.id, message })
+    if (
+      (!message && !replyAttachmentUrl) ||
+      ticket === null ||
+      ticket.status === "closed" ||
+      uploadingAttachment
+    ) {
+      return
+    }
+    replyMutation.mutate({
+      id: ticket.id,
+      message,
+      attachmentUrl: replyAttachmentUrl,
+    })
   }
 
   function tabCount(tab: FilterTab) {
@@ -443,32 +497,81 @@ export default function SupportPage() {
                     Reopen ticket to reply
                   </p>
                 )}
+                {replyAttachmentUrl && (
+                  <div className="mt-2 flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-app) p-2">
+                    <img
+                      src={replyAttachmentUrl}
+                      alt="Reply attachment preview"
+                      className="size-12 rounded-md border border-(--border-light) object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-medium text-(--text-primary)">Attachment ready</p>
+                      <p className="truncate text-xs text-(--text-muted)">{replyAttachmentUrl}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyAttachmentUrl(null)}
+                      className="rounded p-1.5 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+                      aria-label="Remove attachment"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                )}
+                {replyAttachmentError && (
+                  <InlineNotice
+                    message={replyAttachmentError}
+                    variant="error"
+                    ariaLive="assertive"
+                    dismissLabel="Dismiss upload error"
+                    onDismiss={() => setReplyAttachmentError(null)}
+                    className="mt-2 flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+                  />
+                )}
                 <div className="mt-2 flex items-center justify-between">
                   <div className="flex items-center gap-1">
+                    <input
+                      ref={replyFileInputRef}
+                      type="file"
+                      accept={IMAGE_ACCEPT_ATTRIBUTE}
+                      className="sr-only"
+                      disabled={
+                        ticket.status === "closed" ||
+                        replyMutation.isPending ||
+                        uploadingAttachment
+                      }
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        event.target.value = ""
+                        void handleReplyAttachmentChange(file)
+                      }}
+                    />
                     <button
                       type="button"
-                      title="Attachments coming soon"
-                      disabled
-                      className="rounded p-1.5 text-(--text-muted) opacity-40"
+                      title="Attach image"
+                      disabled={
+                        ticket.status === "closed" ||
+                        replyMutation.isPending ||
+                        uploadingAttachment
+                      }
+                      onClick={() => replyFileInputRef.current?.click()}
+                      className="rounded p-1.5 text-(--text-muted) transition-colors hover:bg-(--bg-app) hover:text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <Paperclip className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Attachments coming soon"
-                      disabled
-                      className="rounded p-1.5 text-(--text-muted) opacity-40"
-                    >
-                      <Image className="size-4" />
+                      {uploadingAttachment ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Image className="size-4" />
+                      )}
                     </button>
                   </div>
                   <button
                     type="button"
                     onClick={handleSendReply}
                     disabled={
-                      !replyText.trim() ||
+                      (!replyText.trim() && !replyAttachmentUrl) ||
                       ticket.status === "closed" ||
-                      replyMutation.isPending
+                      replyMutation.isPending ||
+                      uploadingAttachment
                     }
                     className="admin-template-button admin-template-button--primary flex h-8 items-center gap-1.5 px-4 text-xs disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -486,15 +589,68 @@ export default function SupportPage() {
 }
 
 function ChatBubble({ message }: { message: SupportMessageDto }) {
+  const [previewOpen, setPreviewOpen] = useState(false)
   const isSupport = message.senderType === "support"
   const time = formatTimestamp(message.createdAt)
+  const hasText = message.message.trim().length > 0
+  const attachment = message.attachmentUrl
+
+  const attachmentBlock = attachment ? (
+    <>
+      <button
+        type="button"
+        onClick={() => setPreviewOpen(true)}
+        className="block overflow-hidden rounded-lg border border-(--border-light) bg-(--bg-surface)"
+        aria-label="Open attachment preview"
+      >
+        <img
+          src={attachment}
+          alt="Support attachment"
+          className="max-h-56 w-auto object-cover"
+          loading="lazy"
+        />
+      </button>
+      {previewOpen && (
+        <DialogShell
+          title="Attachment preview"
+          subtitle={
+            <p className="text-xs text-(--text-muted)">Uploaded support image</p>
+          }
+          icon={<Image className="size-4" />}
+          iconClassName="flex size-7 items-center justify-center rounded-md bg-(--primary-soft) text-primary"
+          panelClassName="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-md border border-(--border-light) bg-(--bg-surface) shadow-xl"
+          onClose={() => setPreviewOpen(false)}
+        >
+          <div className="flex items-center justify-center p-4">
+            <img
+              src={attachment}
+              alt="Support attachment full preview"
+              className="max-h-[65vh] w-auto rounded-md border border-(--border-light) object-contain"
+            />
+          </div>
+          <div className="flex justify-end border-t border-(--border-light) bg-(--bg-app) px-4 py-3">
+            <a
+              href={attachment}
+              target="_blank"
+              rel="noreferrer"
+              className="admin-template-button admin-template-button--secondary inline-flex h-8 items-center gap-1.5 px-3 text-xs"
+            >
+              <ExternalLink className="size-3.5" />
+              Open original
+            </a>
+          </div>
+        </DialogShell>
+      )}
+    </>
+  ) : null
 
   if (isSupport) {
     return (
       <div className="flex justify-end">
         <div className="max-w-[75%]">
-          <div className="rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-xs whitespace-pre-wrap text-white">
-            {message.message}
+          <div className={`rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-xs text-white ${hasText ? "whitespace-pre-wrap" : ""}`}>
+            {hasText ? message.message : null}
+            {attachment ? <div className={hasText ? "mt-2" : ""}>{attachmentBlock}</div> : null}
           </div>
           <div className="mt-1 flex items-center justify-end gap-1 text-xs text-(--text-muted)">
             <span title={relativeTime(message.createdAt)}>{time}</span>
@@ -511,8 +667,9 @@ function ChatBubble({ message }: { message: SupportMessageDto }) {
         {message.sender.name.slice(0, 1).toUpperCase()}
       </div>
       <div className="max-w-[75%]">
-        <div className="rounded-2xl rounded-tl-sm bg-(--bg-surface) px-4 py-3 text-xs whitespace-pre-wrap text-(--text-primary) shadow-sm">
-          {message.message}
+        <div className={`rounded-2xl rounded-tl-sm bg-(--bg-surface) px-4 py-3 text-xs text-(--text-primary) shadow-sm ${hasText ? "whitespace-pre-wrap" : ""}`}>
+          {hasText ? message.message : null}
+          {attachment ? <div className={hasText ? "mt-2" : ""}>{attachmentBlock}</div> : null}
         </div>
         <div className="mt-1 flex items-center gap-1 text-xs text-(--text-muted)">
           <Clock className="size-3" />

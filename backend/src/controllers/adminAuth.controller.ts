@@ -21,6 +21,7 @@ const DUMMY_PASSWORD_HASH =
 const SESSION_EXPIRY = 30 * 24 * 60 * 60 * 1000; // ৩০ দিন
 const MOBILE_VERIFICATION_EXPIRY_MS = 10 * 60 * 1000;
 const MOBILE_VERIFICATION_MAX_ATTEMPTS = 5;
+const REGISTRATION_MOBILE_OTP_REQUIRED: boolean = false;
 const BD_MOBILE_PATTERN = /^01[3-9]\d{8}$/;
 
 const registrationMobileSchema = z.object({
@@ -61,7 +62,7 @@ const registrationSchema = z.object({
     .regex(BD_MOBILE_PATTERN, "Enter a valid mobile number"),
   address: z.string().trim().max(500).optional(),
   password: z.string().min(12, "Password must be at least 12 characters"),
-  verificationToken: z.string().min(32).max(128),
+  verificationToken: z.string().min(32).max(128).optional(),
 });
 
 function hashVerificationValue(purpose: string, value: string): string {
@@ -444,22 +445,29 @@ export async function register(req: Request, res: Response) {
     const passwordHash = await bcrypt.hash(password, 12);
     const createRegistration = (slug: string) =>
       prisma.$transaction(async (transaction) => {
-        const verificationAt = new Date();
-        const verification = await transaction.mobileVerification.updateMany({
-          where: {
-            mobile,
-            verificationTokenHash: hashVerificationValue(
-              "mobile-registration-token",
-              verificationToken,
-            ),
-            verifiedAt: { not: null },
-            consumedAt: null,
-            expiresAt: { gt: verificationAt },
-          },
-          data: { consumedAt: verificationAt },
-        });
-        if (verification.count !== 1) {
-          throw new InvalidMobileVerificationError();
+        let mobileVerifiedAt: Date | null = null;
+        if (REGISTRATION_MOBILE_OTP_REQUIRED) {
+          if (!verificationToken) {
+            throw new InvalidMobileVerificationError();
+          }
+          const verificationAt = new Date();
+          const verification = await transaction.mobileVerification.updateMany({
+            where: {
+              mobile,
+              verificationTokenHash: hashVerificationValue(
+                "mobile-registration-token",
+                verificationToken,
+              ),
+              verifiedAt: { not: null },
+              consumedAt: null,
+              expiresAt: { gt: verificationAt },
+            },
+            data: { consumedAt: verificationAt },
+          });
+          if (verification.count !== 1) {
+            throw new InvalidMobileVerificationError();
+          }
+          mobileVerifiedAt = verificationAt;
         }
 
         const shop = await transaction.shop.create({
@@ -481,7 +489,7 @@ export async function register(req: Request, res: Response) {
             roleId: role.id,
             shopId: shop.id,
             status: "inactive",
-            mobileVerifiedAt: verificationAt,
+            mobileVerifiedAt,
             lastLoginAt: new Date(),
           },
           include: { role: true, shop: true },
