@@ -2,14 +2,14 @@ import { useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ArrowUpRight } from "lucide-react"
 
-import type { LandingServicesConfig } from "@/data/landingConfig"
+import type { HomeServicesConfig } from "@/data/homeConfig"
 import AppIcon from "./AppIcon"
-import LandingBadge from "./LandingBadge"
+import HomeBadge from "./HomeBadge"
 import SectionShell from "./SectionShell"
 import ServicePreview from "./ServicePreview"
 
 type ServicesSectionProps = {
-  config: LandingServicesConfig
+  config: HomeServicesConfig
 }
 
 export default function ServicesSection({ config }: ServicesSectionProps) {
@@ -21,11 +21,11 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
     <SectionShell id={config.id} className="bg-white">
       <div className="py-16 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-3xl text-center">
-          <LandingBadge>{config.badge}</LandingBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--landing-text-primary) sm:text-4xl lg:text-5xl">
+          <HomeBadge>{config.badge}</HomeBadge>
+          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-(--landing-text-muted)">
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-(--home-text-muted)">
             {config.subtitle}
           </p>
         </div>
@@ -43,8 +43,8 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
                   onClick={() => setSelectedId(service.id)}
                   className={`w-full rounded-2xl border p-5 text-left transition-all duration-300 ${
                     isSelected
-                      ? "border-[var(--landing-primary)] bg-[var(--landing-primary)] shadow-[0_24px_50px_-28px_var(--landing-primary)]"
-                      : "border-transparent bg-[var(--landing-surface-soft)] hover:border-slate-200 hover:bg-[var(--landing-primary-soft)]/60"
+                      ? "border-[var(--home-primary)] bg-[var(--home-primary)] shadow-[0_24px_50px_-28px_var(--home-primary)]"
+                      : "border-transparent bg-[var(--home-surface-soft)] hover:border-slate-200 hover:bg-[var(--home-primary-soft)]/60"
                   }`}
                 >
                   <div className="flex items-start gap-4">
@@ -52,7 +52,7 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
                       className={`inline-flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
                         isSelected
                           ? "bg-white/15 text-white"
-                          : "bg-white text-[var(--landing-primary)] shadow-sm"
+                          : "bg-white text-[var(--home-primary)] shadow-sm"
                       }`}
                     >
                       <AppIcon name={service.icon} className="size-5" />
@@ -64,7 +64,7 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
                           className={`text-base font-semibold tracking-tight ${
                             isSelected
                               ? "text-white"
-                              : "text-[var(--landing-text-primary)]"
+                              : "text-[var(--home-text-primary)]"
                           }`}
                         >
                           {service.title}
@@ -72,8 +72,8 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
                         <span
                           className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors ${
                             isSelected
-                              ? "bg-white text-[var(--landing-primary)]"
-                              : "border border-slate-200 bg-white text-[var(--landing-text-muted)]"
+                              ? "bg-white text-[var(--home-primary)]"
+                              : "border border-slate-200 bg-white text-[var(--home-text-muted)]"
                           }`}
                           aria-hidden="true"
                         >
@@ -83,7 +83,7 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
 
                       <p
                         className={`mt-1.5 text-sm leading-relaxed ${
-                          isSelected ? "text-white/75" : "text-[var(--landing-text-muted)]"
+                          isSelected ? "text-white/75" : "text-[var(--home-text-muted)]"
                         }`}
                       >
                         {service.description}

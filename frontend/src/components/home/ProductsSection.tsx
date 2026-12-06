@@ -1,13 +1,13 @@
 import { ArrowUpRight } from "lucide-react"
 
-import type { LandingProductsConfig } from "@/data/landingConfig"
+import type { HomeProductsConfig } from "@/data/homeConfig"
 import AppIcon from "./AppIcon"
-import LandingAction from "./LandingAction"
-import LandingBadge from "./LandingBadge"
+import HomeAction from "./HomeAction"
+import HomeBadge from "./HomeBadge"
 import SectionShell from "./SectionShell"
 
 type ProductsSectionProps = {
-  config: LandingProductsConfig
+  config: HomeProductsConfig
 }
 
 export default function ProductsSection({ config }: ProductsSectionProps) {
@@ -15,8 +15,8 @@ export default function ProductsSection({ config }: ProductsSectionProps) {
     <SectionShell id={config.id} className="bg-white">
       <div className="py-16 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-2xl text-center">
-          <LandingBadge>{config.badge}</LandingBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--landing-text-primary) sm:text-4xl lg:text-5xl">
+          <HomeBadge>{config.badge}</HomeBadge>
+          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
           <div className="mt-6 flex items-center justify-center gap-1.5">
@@ -29,14 +29,14 @@ export default function ProductsSection({ config }: ProductsSectionProps) {
               />
             ))}
           </div>
-          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-(--landing-text-muted)">
+          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-(--home-text-muted)">
             {config.subtitle}
           </p>
         </div>
 
         <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {config.items.map((product) => (
-            <LandingAction
+            <HomeAction
               key={product.id}
               href={product.href}
               style={
@@ -44,10 +44,10 @@ export default function ProductsSection({ config }: ProductsSectionProps) {
                   ? { backgroundColor: product.accentSoft }
                   : undefined
               }
-              className={`group flex flex-col rounded-2xl border border-slate-200/70 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-(--landing-primary)/40 hover:shadow-[0_30px_60px_-42px_rgba(15,23,42,0.55)] ${
+              className={`group flex flex-col rounded-2xl border border-slate-200/70 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-(--home-primary)/40 hover:shadow-[0_30px_60px_-42px_rgba(15,23,42,0.55)] ${
                 product.featured
                   ? ""
-                  : "bg-white hover:bg-[var(--landing-surface-soft)]"
+                  : "bg-white hover:bg-[var(--home-surface-soft)]"
               }`}
             >
               <span
@@ -68,10 +68,10 @@ export default function ProductsSection({ config }: ProductsSectionProps) {
               >
                 {product.tagline}
               </p>
-              <h3 className="mt-1.5 text-lg font-semibold tracking-tight text-(--landing-text-primary)">
+              <h3 className="mt-1.5 text-lg font-semibold tracking-tight text-(--home-text-primary)">
                 {product.name}
               </h3>
-              <p className="mt-2 flex-1 text-sm leading-relaxed text-(--landing-text-muted)">
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-(--home-text-muted)">
                 {product.description}
               </p>
 
@@ -80,7 +80,7 @@ export default function ProductsSection({ config }: ProductsSectionProps) {
                   {product.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-full bg-white/80 px-2 py-0.5 text-xs font-medium text-(--landing-text-muted) ring-1 ring-slate-200/80"
+                      className="rounded-full bg-white/80 px-2 py-0.5 text-xs font-medium text-(--home-text-muted) ring-1 ring-slate-200/80"
                     >
                       {tag}
                     </span>
@@ -94,7 +94,7 @@ export default function ProductsSection({ config }: ProductsSectionProps) {
                   <ArrowUpRight className="size-4" />
                 </span>
               </div>
-            </LandingAction>
+            </HomeAction>
           ))}
         </div>
       </div>

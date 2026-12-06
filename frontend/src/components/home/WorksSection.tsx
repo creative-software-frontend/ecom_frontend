@@ -2,14 +2,14 @@ import { useMemo, useState } from "react"
 import { motion } from "motion/react"
 import { ArrowUpRight } from "lucide-react"
 
-import type { LandingWorksConfig } from "@/data/landingConfig"
+import type { HomeWorksConfig } from "@/data/homeConfig"
 import DeviceMockup from "./DeviceMockup"
-import LandingAction from "./LandingAction"
-import LandingBadge from "./LandingBadge"
+import HomeAction from "./HomeAction"
+import HomeBadge from "./HomeBadge"
 import SectionShell from "./SectionShell"
 
 type WorksSectionProps = {
-  config: LandingWorksConfig
+  config: HomeWorksConfig
 }
 
 export default function WorksSection({ config }: WorksSectionProps) {
@@ -23,15 +23,15 @@ export default function WorksSection({ config }: WorksSectionProps) {
   }, [activeFilter, config.items])
 
   return (
-    <SectionShell id={config.id} className="bg-(--landing-surface-soft)">
+    <SectionShell id={config.id} className="bg-(--home-surface-soft)">
       <div className="py-16 sm:py-20 lg:py-24">
         <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <LandingBadge>{config.badge}</LandingBadge>
-            <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--landing-text-primary) sm:text-4xl lg:text-5xl">
+            <HomeBadge>{config.badge}</HomeBadge>
+            <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
               {config.title}
             </h2>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-(--landing-text-muted)">
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-(--home-text-muted)">
               {config.subtitle}
             </p>
           </div>
@@ -51,8 +51,8 @@ export default function WorksSection({ config }: WorksSectionProps) {
                   aria-pressed={isActive}
                   className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
                     isActive
-                      ? "border-[var(--landing-primary)] bg-[var(--landing-primary)] text-white"
-                      : "border-slate-200 bg-white text-[var(--landing-text-muted)] hover:border-[var(--landing-primary)] hover:text-[var(--landing-primary)]"
+                      ? "border-[var(--home-primary)] bg-[var(--home-primary)] text-white"
+                      : "border-slate-200 bg-white text-[var(--home-text-muted)] hover:border-[var(--home-primary)] hover:text-[var(--home-primary)]"
                   }`}
                 >
                   {filter.label}
@@ -70,7 +70,7 @@ export default function WorksSection({ config }: WorksSectionProps) {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
-              className="group flex flex-col rounded-2xl border border-slate-200/70 bg-white p-3 transition-all duration-300 hover:-translate-y-1 hover:border-(--landing-primary)/40 hover:shadow-[0_30px_60px_-40px_rgba(15,23,42,0.5)]"
+              className="group flex flex-col rounded-2xl border border-slate-200/70 bg-white p-3 transition-all duration-300 hover:-translate-y-1 hover:border-(--home-primary)/40 hover:shadow-[0_30px_60px_-40px_rgba(15,23,42,0.5)]"
             >
               <DeviceMockup variant={item.device} />
 
@@ -81,8 +81,8 @@ export default function WorksSection({ config }: WorksSectionProps) {
                       key={category}
                       className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                         index === 0
-                          ? "bg-[var(--landing-primary-soft)] text-[var(--landing-primary)]"
-                          : "bg-[var(--landing-surface-soft)] text-[var(--landing-text-muted)]"
+                          ? "bg-[var(--home-primary-soft)] text-[var(--home-primary)]"
+                          : "bg-[var(--home-surface-soft)] text-[var(--home-text-muted)]"
                       }`}
                     >
                       {category}
@@ -90,10 +90,10 @@ export default function WorksSection({ config }: WorksSectionProps) {
                   ))}
                 </div>
 
-                <h3 className="mt-4 text-lg font-semibold tracking-tight text-(--landing-text-primary)">
+                <h3 className="mt-4 text-lg font-semibold tracking-tight text-(--home-text-primary)">
                   {item.title}
                 </h3>
-                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-(--landing-text-muted)">
+                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-(--home-text-muted)">
                   {item.description}
                 </p>
               </div>
@@ -102,13 +102,13 @@ export default function WorksSection({ config }: WorksSectionProps) {
         </div>
 
         <div className="mt-12 flex justify-center">
-          <LandingAction
+          <HomeAction
             href={config.cta.href}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-(--landing-text-primary) transition-colors hover:border-(--landing-primary) hover:text-(--landing-primary)"
+            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-(--home-text-primary) transition-colors hover:border-(--home-primary) hover:text-(--home-primary)"
           >
             {config.cta.label}
             <ArrowUpRight className="size-4" aria-hidden="true" />
-          </LandingAction>
+          </HomeAction>
         </div>
       </div>
     </SectionShell>

@@ -11,10 +11,10 @@ export default function BrandMark({
   className = "size-9",
   variant = "primary",
 }: BrandMarkProps) {
-  const tile = variant === "light" ? "#FFFFFF" : "var(--landing-primary)"
-  const glyph = variant === "light" ? "var(--landing-primary)" : "#FFFFFF"
+  const tile = variant === "light" ? "#FFFFFF" : "var(--home-primary)"
+  const glyph = variant === "light" ? "var(--home-primary)" : "#FFFFFF"
   const notch =
-    variant === "light" ? "var(--landing-primary-soft)" : "rgba(255, 255, 255, 0.45)"
+    variant === "light" ? "var(--home-primary-soft)" : "rgba(255, 255, 255, 0.45)"
 
   return (
     <svg

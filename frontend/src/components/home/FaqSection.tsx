@@ -2,13 +2,13 @@ import { useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ArrowUpRight, ChevronDown } from "lucide-react"
 
-import type { LandingFaqConfig } from "@/data/landingConfig"
-import LandingAction from "./LandingAction"
-import LandingBadge from "./LandingBadge"
+import type { HomeFaqConfig } from "@/data/homeConfig"
+import HomeAction from "./HomeAction"
+import HomeBadge from "./HomeBadge"
 import SectionShell from "./SectionShell"
 
 type FaqSectionProps = {
-  config: LandingFaqConfig
+  config: HomeFaqConfig
 }
 
 export default function FaqSection({ config }: FaqSectionProps) {
@@ -20,22 +20,22 @@ export default function FaqSection({ config }: FaqSectionProps) {
     <SectionShell id={config.id} className="bg-white">
       <div className="grid gap-10 py-16 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16 lg:py-24">
         <div className="lg:sticky lg:top-28 lg:self-start">
-          <LandingBadge>{config.badge}</LandingBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--landing-text-primary) sm:text-4xl lg:text-5xl">
+          <HomeBadge>{config.badge}</HomeBadge>
+          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-(--landing-text-muted)">
+          <p className="mt-5 max-w-md text-base leading-relaxed text-(--home-text-muted)">
             {config.subtitle}
           </p>
-          <p className="mt-8 text-sm text-(--landing-text-muted)">
+          <p className="mt-8 text-sm text-(--home-text-muted)">
             {config.contactPrompt}{" "}
-            <LandingAction
+            <HomeAction
               href={config.contactLink.href}
-              className="inline-flex items-center gap-1 font-semibold text-(--landing-primary) transition-colors hover:text-(--landing-primary-hover)"
+              className="inline-flex items-center gap-1 font-semibold text-(--home-primary) transition-colors hover:text-(--home-primary-hover)"
             >
               {config.contactLink.label}
               <ArrowUpRight className="size-4" aria-hidden="true" />
-            </LandingAction>
+            </HomeAction>
           </p>
         </div>
 
@@ -53,8 +53,8 @@ export default function FaqSection({ config }: FaqSectionProps) {
                   <span
                     className={`text-base font-medium transition-colors ${
                       isOpen
-                        ? "text-[var(--landing-primary)]"
-                        : "text-[var(--landing-text-primary)]"
+                        ? "text-[var(--home-primary)]"
+                        : "text-[var(--home-text-primary)]"
                     }`}
                   >
                     {item.question}
@@ -62,8 +62,8 @@ export default function FaqSection({ config }: FaqSectionProps) {
                   <span
                     className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full border transition-all duration-300 ${
                       isOpen
-                        ? "rotate-180 border-[var(--landing-primary)] bg-[var(--landing-primary)] text-white"
-                        : "border-slate-200 text-[var(--landing-text-muted)]"
+                        ? "rotate-180 border-[var(--home-primary)] bg-[var(--home-primary)] text-white"
+                        : "border-slate-200 text-[var(--home-text-muted)]"
                     }`}
                     aria-hidden="true"
                   >
@@ -81,7 +81,7 @@ export default function FaqSection({ config }: FaqSectionProps) {
                       transition={{ duration: 0.25, ease: "easeInOut" }}
                       className="overflow-hidden"
                     >
-                      <p className="max-w-2xl pb-5 pr-8 text-sm leading-relaxed text-(--landing-text-muted)">
+                      <p className="max-w-2xl pb-5 pr-8 text-sm leading-relaxed text-(--home-text-muted)">
                         {item.answer}
                       </p>
                     </motion.div>

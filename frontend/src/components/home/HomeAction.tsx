@@ -1,7 +1,7 @@
 import type { CSSProperties, MouseEventHandler, ReactNode } from "react"
 import { Link } from "react-router"
 
-type LandingActionProps = {
+type HomeActionProps = {
   href: string
   children: ReactNode
   className?: string
@@ -14,14 +14,14 @@ type LandingActionProps = {
  * Renders an internal react-router link for app routes ("/login",
  * "/shop/register") and a plain anchor for in-page or external destinations.
  */
-export default function LandingAction({
+export default function HomeAction({
   href,
   children,
   className,
   ariaLabel,
   style,
   onClick,
-}: LandingActionProps) {
+}: HomeActionProps) {
   const isInternalRoute = href.startsWith("/") && !href.startsWith("//")
 
   if (isInternalRoute) {

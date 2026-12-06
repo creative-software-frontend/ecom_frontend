@@ -1,13 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from "react"
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
 
-import type { LandingContactConfig } from "@/data/landingConfig"
-import LandingAction from "./LandingAction"
-import LandingBadge from "./LandingBadge"
+import type { HomeContactConfig } from "@/data/homeConfig"
+import HomeAction from "./HomeAction"
+import HomeBadge from "./HomeBadge"
 import SectionShell from "./SectionShell"
 
 type ContactSectionProps = {
-  config: LandingContactConfig
+  config: HomeContactConfig
 }
 
 type ContactFormState = {
@@ -38,7 +38,7 @@ const EMPTY_FORM: ContactFormState = {
 }
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-[var(--landing-text-primary)] outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--landing-primary)] focus:ring-2 focus:ring-[var(--landing-primary-soft)]"
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-[var(--home-text-primary)] outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--home-primary)] focus:ring-2 focus:ring-[var(--home-primary-soft)]"
 
 function FormField({
   htmlFor,
@@ -55,13 +55,13 @@ function FormField({
     <div className="space-y-1.5">
       <label
         htmlFor={htmlFor}
-        className="block text-sm font-medium text-(--landing-text-primary)"
+        className="block text-sm font-medium text-(--home-text-primary)"
       >
         {label}
       </label>
       {children}
       {error ? (
-        <p className="text-xs font-medium text-(--landing-danger)">{error}</p>
+        <p className="text-xs font-medium text-(--home-danger)">{error}</p>
       ) : null}
     </div>
   )
@@ -113,18 +113,18 @@ export default function ContactSection({ config }: ContactSectionProps) {
   }
 
   return (
-    <SectionShell id={config.id} className="bg-(--landing-surface-soft)">
+    <SectionShell id={config.id} className="bg-(--home-surface-soft)">
       <div className="grid gap-10 py-16 sm:py-20 lg:grid-cols-[0.95fr_1.05fr] lg:gap-14 lg:py-24">
         <div className="max-w-xl">
-          <LandingBadge>{config.badge}</LandingBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--landing-text-primary) sm:text-4xl lg:text-5xl">
+          <HomeBadge>{config.badge}</HomeBadge>
+          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
-          <p className="mt-5 text-base leading-relaxed text-(--landing-text-muted)">
+          <p className="mt-5 text-base leading-relaxed text-(--home-text-muted)">
             {config.subtitle}
           </p>
 
-          <div className="relative mt-8 overflow-hidden rounded-2xl bg-linear-to-br from-(--landing-primary) to-(--landing-primary-hover) p-6 text-white shadow-[0_30px_60px_-35px_var(--landing-primary)] sm:p-7">
+          <div className="relative mt-8 overflow-hidden rounded-2xl bg-linear-to-br from-(--home-primary) to-(--home-primary-hover) p-6 text-white shadow-[0_30px_60px_-35px_var(--home-primary)] sm:p-7">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full border border-white/10"
@@ -160,13 +160,13 @@ export default function ContactSection({ config }: ContactSectionProps) {
               {appointment.note}
             </p>
 
-            <LandingAction
+            <HomeAction
               href={appointment.cta.href}
-              className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-(--landing-primary) transition-colors hover:bg-(--landing-primary-soft)"
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-(--home-primary) transition-colors hover:bg-(--home-primary-soft)"
             >
               {appointment.cta.label}
               <ArrowUpRight className="size-4" aria-hidden="true" />
-            </LandingAction>
+            </HomeAction>
           </div>
         </div>
 
@@ -176,15 +176,15 @@ export default function ContactSection({ config }: ContactSectionProps) {
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-xl font-semibold tracking-tight text-(--landing-text-primary)">
+              <h3 className="text-xl font-semibold tracking-tight text-(--home-text-primary)">
                 {config.form.title}
               </h3>
-              <p className="mt-1 text-sm text-(--landing-text-muted)">
+              <p className="mt-1 text-sm text-(--home-text-muted)">
                 {config.form.subtitle}
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-(--landing-surface-soft) px-3 py-1 text-xs font-medium text-(--landing-text-muted)">
-              <span className="size-1.5 rounded-full bg-(--landing-success)" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-(--home-surface-soft) px-3 py-1 text-xs font-medium text-(--home-text-muted)">
+              <span className="size-1.5 rounded-full bg-(--home-success)" />
               {appointment.availability}
             </span>
           </div>
@@ -192,9 +192,9 @@ export default function ContactSection({ config }: ContactSectionProps) {
           {submitted ? (
             <div
               role="status"
-              className="mt-5 flex items-start gap-3 rounded-xl border border-(--landing-success)/30 bg-(--landing-success)/10 p-4 text-(--landing-success)"
+              className="mt-5 flex items-start gap-3 rounded-xl border border-(--home-success)/30 bg-(--home-success)/10 p-4 text-(--home-success)"
             >
-              <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--landing-success) text-white">
+              <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--home-success) text-white">
                 <Check className="size-3.5" aria-hidden="true" />
               </span>
               <div>
@@ -378,42 +378,42 @@ export default function ContactSection({ config }: ContactSectionProps) {
                 onClick={() => updateField("human", !form.human)}
                 className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                   form.human
-                    ? "border-[var(--landing-success)]/40 bg-[var(--landing-success)]/10"
+                    ? "border-[var(--home-success)]/40 bg-[var(--home-success)]/10"
                     : "border-slate-200 bg-white hover:border-slate-300"
                 }`}
               >
                 <span
                   className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                     form.human
-                      ? "border-[var(--landing-success)] bg-[var(--landing-success)] text-white"
+                      ? "border-[var(--home-success)] bg-[var(--home-success)] text-white"
                       : "border-slate-300 bg-white text-transparent"
                   }`}
                 >
                   <Check className="size-3.5" aria-hidden="true" />
                 </span>
                 <span>
-                  <span className="block text-sm font-medium text-(--landing-text-primary)">
+                  <span className="block text-sm font-medium text-(--home-text-primary)">
                     {config.form.humanCheckLabel}
                   </span>
-                  <span className="mt-0.5 block text-xs text-(--landing-text-muted)">
+                  <span className="mt-0.5 block text-xs text-(--home-text-muted)">
                     {config.form.humanCheckCaption}
                   </span>
                 </span>
               </button>
               {errors.human ? (
-                <p className="mt-1.5 text-xs font-medium text-(--landing-danger)">
+                <p className="mt-1.5 text-xs font-medium text-(--home-danger)">
                   {errors.human}
                 </p>
               ) : null}
             </div>
 
-            <p className="text-xs leading-relaxed text-(--landing-text-muted)">
+            <p className="text-xs leading-relaxed text-(--home-text-muted)">
               {config.form.privacyNote}
             </p>
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-(--landing-primary) px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_36px_-16px_var(--landing-primary)] transition-colors hover:bg-(--landing-primary-hover) sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-(--home-primary) px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_36px_-16px_var(--home-primary)] transition-colors hover:bg-(--home-primary-hover) sm:w-auto"
             >
               {config.form.submitLabel}
               <ArrowUpRight className="size-4" aria-hidden="true" />

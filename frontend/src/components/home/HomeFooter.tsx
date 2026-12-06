@@ -9,23 +9,23 @@ import {
   Phone,
 } from "lucide-react"
 
-import type { LandingFooterConfig } from "@/data/landingConfig"
+import type { HomeFooterConfig } from "@/data/homeConfig"
 import BrandMark from "./BrandMark"
-import LandingAction from "./LandingAction"
-import LandingBadge from "./LandingBadge"
+import HomeAction from "./HomeAction"
+import HomeBadge from "./HomeBadge"
 import SocialIcon from "./SocialIcon"
 
-type LandingFooterProps = {
-  config: LandingFooterConfig
+type HomeFooterProps = {
+  config: HomeFooterConfig
   brand: string
   tagline: string
 }
 
-export default function LandingFooter({
+export default function HomeFooter({
   config,
   brand,
   tagline,
-}: LandingFooterProps) {
+}: HomeFooterProps) {
   const [showBackToTop, setShowBackToTop] = useState(false)
 
   useEffect(() => {
@@ -40,9 +40,9 @@ export default function LandingFooter({
   }
 
   return (
-    <footer id="footer" className="bg-(--landing-dark-bg) text-white">
+    <footer id="footer" className="bg-(--home-dark-bg) text-white">
       <div className="mx-auto w-full max-w-7xl px-4 pt-14 sm:px-6 lg:px-8 lg:pt-16">
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-(--landing-dark-surface) px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
+        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-(--home-dark-surface) px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
           <svg
             aria-hidden="true"
             viewBox="0 0 220 220"
@@ -57,7 +57,7 @@ export default function LandingFooter({
           </svg>
 
           <div className="relative max-w-2xl">
-            <LandingBadge variant="dark">{config.ctaBanner.badge}</LandingBadge>
+            <HomeBadge variant="dark">{config.ctaBanner.badge}</HomeBadge>
             <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
               {config.ctaBanner.title}
             </h2>
@@ -65,19 +65,19 @@ export default function LandingFooter({
               {config.ctaBanner.subtitle}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <LandingAction
+              <HomeAction
                 href={config.ctaBanner.primaryCta.href}
-                className="inline-flex items-center gap-2 rounded-full bg-(--landing-primary) px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-(--landing-primary-hover)"
+                className="inline-flex items-center gap-2 rounded-full bg-(--home-primary) px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-(--home-primary-hover)"
               >
                 {config.ctaBanner.primaryCta.label}
                 <ArrowUpRight className="size-4" aria-hidden="true" />
-              </LandingAction>
-              <LandingAction
+              </HomeAction>
+              <HomeAction
                 href={config.ctaBanner.secondaryCta.href}
                 className="inline-flex items-center gap-2 rounded-full border border-white/20 px-6 py-3 text-sm font-semibold text-white transition-colors hover:border-white/40 hover:bg-white/5"
               >
                 {config.ctaBanner.secondaryCta.label}
-              </LandingAction>
+              </HomeAction>
             </div>
           </div>
         </div>
@@ -121,14 +121,14 @@ export default function LandingFooter({
             </div>
             <div className="mt-6 flex flex-wrap gap-2">
               {config.socials.map((social) => (
-                <LandingAction
+                <HomeAction
                   key={social.id}
                   href={social.href}
                   ariaLabel={social.label}
-                  className="inline-flex size-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60 transition-colors hover:border-(--landing-primary) hover:bg-(--landing-primary) hover:text-white"
+                  className="inline-flex size-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60 transition-colors hover:border-(--home-primary) hover:bg-(--home-primary) hover:text-white"
                 >
                   <SocialIcon id={social.id} className="size-4" />
-                </LandingAction>
+                </HomeAction>
               ))}
             </div>
           </div>
@@ -172,12 +172,12 @@ export default function LandingFooter({
             <ul className="mt-4 space-y-2.5">
               {config.links.map((link) => (
                 <li key={`${link.label}-${link.href}`}>
-                  <LandingAction
+                  <HomeAction
                     href={link.href}
                     className="text-sm text-white/50 transition-colors hover:text-white"
                   >
                     {link.label}
-                  </LandingAction>
+                  </HomeAction>
                 </li>
               ))}
             </ul>
@@ -200,20 +200,20 @@ export default function LandingFooter({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.8, y: 8 }}
               aria-label={config.backToTopLabel}
-              className="inline-flex size-10 items-center justify-center rounded-full border border-slate-200 bg-white text-(--landing-text-primary) shadow-lg transition-colors hover:text-(--landing-primary)"
+              className="inline-flex size-10 items-center justify-center rounded-full border border-slate-200 bg-white text-(--home-text-primary) shadow-lg transition-colors hover:text-(--home-primary)"
             >
               <ChevronUp className="size-4" aria-hidden="true" />
             </motion.button>
           ) : null}
         </AnimatePresence>
 
-        <LandingAction
+        <HomeAction
           href={config.whatsapp.href}
           ariaLabel={config.whatsapp.label}
-          className="inline-flex size-12 items-center justify-center rounded-full bg-(--landing-primary) text-white shadow-[0_16px_30px_-12px_var(--landing-primary)] transition-colors hover:bg-(--landing-primary-hover)"
+          className="inline-flex size-12 items-center justify-center rounded-full bg-(--home-primary) text-white shadow-[0_16px_30px_-12px_var(--home-primary)] transition-colors hover:bg-(--home-primary-hover)"
         >
           <MessageCircle className="size-5" aria-hidden="true" />
-        </LandingAction>
+        </HomeAction>
       </div>
     </footer>
   )

@@ -7,10 +7,10 @@ import { useAuth } from "../auth/AuthProvider"
 import { shopMenu } from "./menu"
 import { superAdminMenu } from "./menuSuperAdmin"
 import { SettingsSkeleton } from "../components/settings/SettingsLayout"
-import { getInitials } from "../lib/initials"
 import { APP_NAME } from "@/lib/appConfig"
 
 const logo = "/logo.png"
+const shortLogo = "/short_logo.png"
 const SIDEBAR_STORAGE_KEY = "admin_sidebar_collapsed"
 
 function readSidebarCollapsed(): boolean {
@@ -67,23 +67,14 @@ export function AdminLayout() {
             }`}
           >
             <div
-              className={`flex h-14 shrink-0 items-center overflow-hidden border-b border-(--border-light) bg-(--bg-surface) text-lg font-semibold ${
+              className={`flex max-h-18 shrink-0 items-center overflow-hidden border-b border-(--border-light) bg-primary py-2 text-lg font-semibold ${
                 effectiveCollapsed ? "justify-center px-2" : "px-3"
               }`}
             >
               {effectiveCollapsed ? (
-                <span
-                  title={brandLabel}
-                  className="flex size-9 shrink-0 items-center justify-center rounded-md bg-(--primary-soft) text-sm font-bold text-primary"
-                >
-                  {getInitials(APP_NAME)}
-                </span>
+                <img src={shortLogo} alt={brandLabel} className="w-42" />
               ) : (
-                <img
-                  src={logo}
-                  alt={brandLabel}
-                  className="h-20 w-auto object-contain"
-                />
+                <img src={logo} alt={brandLabel} className="w-42" />
               )}
             </div>
             <Sidebar menu={menu} collapsed={effectiveCollapsed} />

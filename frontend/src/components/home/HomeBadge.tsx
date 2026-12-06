@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-type LandingBadgeProps = {
+type HomeBadgeProps = {
   children: ReactNode
   variant?: "light" | "dark"
   className?: string
@@ -9,20 +9,20 @@ type LandingBadgeProps = {
 /**
  * Small pill label used above every section heading.
  */
-export default function LandingBadge({
+export default function HomeBadge({
   children,
   variant = "light",
   className = "",
-}: LandingBadgeProps) {
+}: HomeBadgeProps) {
   const shell =
     variant === "dark"
       ? "border-white/15 bg-white/5 text-white/75"
-      : "border-slate-200 bg-white text-[var(--landing-text-muted)] shadow-sm"
+      : "border-slate-200 bg-white text-[var(--home-text-muted)] shadow-sm"
 
   const dot =
     variant === "dark"
       ? "bg-white ring-4 ring-white/10"
-      : "bg-[var(--landing-primary)] ring-4 ring-[var(--landing-primary-soft)]"
+      : "bg-[var(--home-primary)] ring-4 ring-[var(--home-primary-soft)]"
 
   return (
     <span

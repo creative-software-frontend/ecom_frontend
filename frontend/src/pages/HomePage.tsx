@@ -1,12 +1,12 @@
-import LandingPage from "@/components/landing/LandingPage"
-import { DEFAULT_LANDING_CONFIG } from "@/data/landingConfig"
+import HomePageView from "@/components/home/HomePageView"
+import { DEFAULT_HOME_CONFIG } from "@/data/homeConfig"
 
 /**
  * Root landing page. The whole page is described by DEFAULT_LANDING_CONFIG;
- * a future PlatformLandingSettings API can pass its own config instead.
+ * a future PlatformHomeSettings API can pass its own config instead.
  */
 const HomePage = () => {
-  return <LandingPage config={DEFAULT_LANDING_CONFIG} />
+  return <HomePageView config={DEFAULT_HOME_CONFIG} />
 }
 
 export default HomePage

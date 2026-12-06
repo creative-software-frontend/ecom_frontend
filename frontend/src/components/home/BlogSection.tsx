@@ -1,12 +1,12 @@
 import { ArrowUpRight } from "lucide-react"
 
-import type { LandingBlogConfig } from "@/data/landingConfig"
-import LandingAction from "./LandingAction"
-import LandingBadge from "./LandingBadge"
+import type { HomeBlogConfig } from "@/data/homeConfig"
+import HomeAction from "./HomeAction"
+import HomeBadge from "./HomeBadge"
 import SectionShell from "./SectionShell"
 
 type BlogSectionProps = {
-  config: LandingBlogConfig
+  config: HomeBlogConfig
 }
 
 export default function BlogSection({ config }: BlogSectionProps) {
@@ -15,29 +15,29 @@ export default function BlogSection({ config }: BlogSectionProps) {
       <div className="py-16 sm:py-20 lg:py-24">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-xl">
-            <LandingBadge>{config.badge}</LandingBadge>
-            <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--landing-text-primary) sm:text-4xl lg:text-5xl">
+            <HomeBadge>{config.badge}</HomeBadge>
+            <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
               {config.title}
             </h2>
-            <p className="mt-5 text-base leading-relaxed text-(--landing-text-muted)">
+            <p className="mt-5 text-base leading-relaxed text-(--home-text-muted)">
               {config.subtitle}
             </p>
           </div>
-          <LandingAction
+          <HomeAction
             href={config.cta.href}
-            className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-(--landing-text-primary) transition-colors hover:border-(--landing-primary) hover:text-(--landing-primary) lg:self-auto"
+            className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-(--home-text-primary) transition-colors hover:border-(--home-primary) hover:text-(--home-primary) lg:self-auto"
           >
             {config.cta.label}
             <ArrowUpRight className="size-4" aria-hidden="true" />
-          </LandingAction>
+          </HomeAction>
         </div>
 
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {config.posts.map((post, index) => (
-            <LandingAction
+            <HomeAction
               key={post.id}
               href={post.href}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-(--landing-primary)/40 hover:shadow-[0_30px_60px_-42px_rgba(15,23,42,0.55)]"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-(--home-primary)/40 hover:shadow-[0_30px_60px_-42px_rgba(15,23,42,0.55)]"
             >
               <div
                 className="relative flex h-44 items-center justify-center overflow-hidden"
@@ -81,8 +81,8 @@ export default function BlogSection({ config }: BlogSectionProps) {
               </div>
 
               <div className="flex flex-1 flex-col p-6">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--landing-text-muted)">
-                  <span className="font-semibold text-(--landing-primary)">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--home-text-muted)">
+                  <span className="font-semibold text-(--home-primary)">
                     {post.category}
                   </span>
                   <span aria-hidden="true">•</span>
@@ -91,26 +91,26 @@ export default function BlogSection({ config }: BlogSectionProps) {
                   <span>{post.readTime}</span>
                 </div>
 
-                <h3 className="mt-3 text-lg font-semibold leading-snug tracking-tight text-(--landing-text-primary) transition-colors group-hover:text-(--landing-primary)">
+                <h3 className="mt-3 text-lg font-semibold leading-snug tracking-tight text-(--home-text-primary) transition-colors group-hover:text-(--home-primary)">
                   {post.title}
                 </h3>
-                <p className="mt-2 flex-1 text-sm leading-relaxed text-(--landing-text-muted)">
+                <p className="mt-2 flex-1 text-sm leading-relaxed text-(--home-text-muted)">
                   {post.excerpt}
                 </p>
 
                 <div className="mt-5 flex items-center justify-between">
-                  <span className="text-sm font-medium text-(--landing-primary)">
+                  <span className="text-sm font-medium text-(--home-primary)">
                     {post.readTime}
                   </span>
                   <span
-                    className="inline-flex size-8 items-center justify-center rounded-full bg-(--landing-surface-soft) text-(--landing-text-primary) transition-colors group-hover:bg-(--landing-primary) group-hover:text-white"
+                    className="inline-flex size-8 items-center justify-center rounded-full bg-(--home-surface-soft) text-(--home-text-primary) transition-colors group-hover:bg-(--home-primary) group-hover:text-white"
                     aria-hidden="true"
                   >
                     <ArrowUpRight className="size-4" />
                   </span>
                 </div>
               </div>
-            </LandingAction>
+            </HomeAction>
           ))}
         </div>
       </div>

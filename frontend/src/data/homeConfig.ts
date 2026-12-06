@@ -1,23 +1,18 @@
 /**
- * DZKOM landing page configuration.
+ * DZKOM homepage configuration.
  *
- * Everything rendered by the public landing page is described here so a future
- * Super Admin settings table (PlatformLandingSettings) can persist this exact
- * JSON-serializable shape and render a different landing page with zero
- * component edits:
- *
- *   <LandingPage config={settingsFromApi} />
- *
- * Keep this file free of functions, React nodes and class names. Only plain
- * strings, numbers, booleans, arrays and objects belong here.
+ * Everything rendered by the public homepage is described here so a future
+ * Super Admin settings table (PlatformHomeSettings) can persist this exact
+ * JSON-serializable shape and render a different homepage with zero
+ * component edits.
  */
 
-export interface LandingLink {
+export interface HomeLink {
   label: string
   href: string
 }
 
-export interface LandingTheme {
+export interface HomeTheme {
   primary: string
   primaryHover: string
   primarySoft: string
@@ -26,44 +21,98 @@ export interface LandingTheme {
   surfaceSoft: string
   textPrimary: string
   textMuted: string
-  /** Semantic tokens (used for validation + confirmation states). */
   danger: string
   success: string
 }
 
-export interface LandingNavChild {
-  label: string
-  href: string
+// Mega Menu Specific Types
+export interface NavMegaServiceItem {
+  icon: string
+  title: string
   description: string
-}
-
-export interface LandingNavItem {
-  label: string
   href: string
-  children?: LandingNavChild[]
 }
 
-export interface LandingNavConfig {
-  items: LandingNavItem[]
-  demoCta: LandingLink
-  loginLink: LandingLink
+export interface NavMegaProductItem {
+  icon: string
+  title: string
+  badge: string
+  badgeColor?: string
+  description: string
+  statusText?: string
+  ctaLabel?: string
+  href: string
 }
 
-export interface LandingHeroChip {
+export interface NavMegaIndustryItem {
+  name: string
+  subtitle: string
+  bullets: string[]
+  moreLabel: string
+  href: string
+}
+
+export interface NavMegaResourceItem {
+  icon: string
+  title: string
+  description: string
+  href: string
+}
+
+export interface HomeNavConfig {
+  logoUrl: string
+  demoCta: HomeLink
+  loginLink: HomeLink
+  servicesMega: {
+    title: string
+    subtitle: string
+    footerPrompt: string
+    footerLink: HomeLink
+    items: NavMegaServiceItem[]
+  }
+  productsMega: {
+    title: string
+    subtitle: string
+    footerPrompt: string
+    footerLink: HomeLink
+    items: NavMegaProductItem[]
+  }
+  industriesMega: {
+    title: string
+    subtitle: string
+    footerPrompt: string
+    footerLink: HomeLink
+    items: NavMegaIndustryItem[]
+  }
+  resourcesMega: {
+    title: string
+    subtitle: string
+    items: NavMegaResourceItem[]
+    featured: {
+      badge: string
+      title: string
+      description: string
+      buttonLabel: string
+      downloadUrl: string
+    }
+  }
+}
+
+export interface HomeHeroChip {
   label: string
   icon: string
 }
 
-export interface LandingHeroConfig {
+export interface HomeHeroConfig {
   id: string
   badge: string
   title: string
   titleAccent: string
   subtitle: string
-  primaryCta: LandingLink
-  secondaryCta: LandingLink
+  primaryCta: HomeLink
+  secondaryCta: HomeLink
   floatingPills: string[]
-  chips: LandingHeroChip[]
+  chips: HomeHeroChip[]
   emblemLabel: string
   emblemCaption: string
   trustText: string
@@ -72,32 +121,32 @@ export interface LandingHeroConfig {
   integrations: string[]
 }
 
-export interface LandingHighlight {
+export interface HomeHighlight {
   value: string
   label: string
   icon: string
 }
 
-export interface LandingAboutConfig {
+export interface HomeAboutConfig {
   id: string
   badge: string
   title: string
   description: string
   secondaryDescription: string
-  highlights: LandingHighlight[]
-  cta: LandingLink
+  highlights: HomeHighlight[]
+  cta: HomeLink
 }
 
-export interface LandingServiceKpi {
+export interface HomeServiceKpi {
   label: string
   value: string
   delta: string
 }
 
-export interface LandingServicePreview {
+export interface HomeServicePreview {
   panelTitle: string
   panelSubtitle: string
-  kpis: LandingServiceKpi[]
+  kpis: HomeServiceKpi[]
   chartTitle: string
   chartCaption: string
   bars: number[]
@@ -109,31 +158,31 @@ export interface LandingServicePreview {
   statusCaption: string
 }
 
-export interface LandingServiceItem {
+export interface HomeServiceItem {
   id: string
   icon: string
   title: string
   description: string
   tags: string[]
-  preview: LandingServicePreview
+  preview: HomeServicePreview
 }
 
-export interface LandingServicesConfig {
+export interface HomeServicesConfig {
   id: string
   badge: string
   title: string
   subtitle: string
   previewLiveLabel: string
   previewPeriodLabel: string
-  items: LandingServiceItem[]
+  items: HomeServiceItem[]
 }
 
-export interface LandingWorkFilter {
+export interface HomeWorkFilter {
   id: string
   label: string
 }
 
-export interface LandingWorkItem {
+export interface HomeWorkItem {
   id: string
   title: string
   description: string
@@ -142,17 +191,17 @@ export interface LandingWorkItem {
   device: string
 }
 
-export interface LandingWorksConfig {
+export interface HomeWorksConfig {
   id: string
   badge: string
   title: string
   subtitle: string
-  filters: LandingWorkFilter[]
-  items: LandingWorkItem[]
-  cta: LandingLink
+  filters: HomeWorkFilter[]
+  items: HomeWorkItem[]
+  cta: HomeLink
 }
 
-export interface LandingProductItem {
+export interface HomeProductItem {
   id: string
   name: string
   tagline: string
@@ -165,29 +214,29 @@ export interface LandingProductItem {
   href: string
 }
 
-export interface LandingProductsConfig {
+export interface HomeProductsConfig {
   id: string
   badge: string
   title: string
   subtitle: string
   dividerColors: string[]
-  items: LandingProductItem[]
+  items: HomeProductItem[]
 }
 
-export interface LandingTechItem {
+export interface HomeTechItem {
   id: string
   label: string
 }
 
-export interface LandingTechConfig {
+export interface HomeTechConfig {
   id: string
   badge: string
   title: string
   subtitle: string
-  items: LandingTechItem[]
+  items: HomeTechItem[]
 }
 
-export interface LandingTestimonialItem {
+export interface HomeTestimonialItem {
   id: string
   quote: string
   name: string
@@ -199,56 +248,56 @@ export interface LandingTestimonialItem {
   rating: number
 }
 
-export interface LandingTestimonialsConfig {
+export interface HomeTestimonialsConfig {
   id: string
   badge: string
   title: string
   subtitle: string
-  items: LandingTestimonialItem[]
+  items: HomeTestimonialItem[]
 }
 
-export interface LandingClientItem {
+export interface HomeClientItem {
   id: string
   name: string
   caption: string
   shape: string
 }
 
-export interface LandingClientsConfig {
+export interface HomeClientsConfig {
   id: string
   badge: string
   title: string
   subtitle: string
-  items: LandingClientItem[]
+  items: HomeClientItem[]
 }
 
-export interface LandingFaqItem {
+export interface HomeFaqItem {
   id: string
   question: string
   answer: string
 }
 
-export interface LandingFaqConfig {
+export interface HomeFaqConfig {
   id: string
   badge: string
   title: string
   subtitle: string
   contactPrompt: string
-  contactLink: LandingLink
-  items: LandingFaqItem[]
+  contactLink: HomeLink
+  items: HomeFaqItem[]
 }
 
-export interface LandingContactAppointment {
+export interface HomeContactAppointment {
   title: string
   name: string
   role: string
   availability: string
   initials: string
-  cta: LandingLink
+  cta: HomeLink
   note: string
 }
 
-export interface LandingContactFields {
+export interface HomeContactFields {
   firstNameLabel: string
   firstNamePlaceholder: string
   lastNameLabel: string
@@ -267,16 +316,16 @@ export interface LandingContactFields {
   messagePlaceholder: string
 }
 
-export interface LandingContactConfig {
+export interface HomeContactConfig {
   id: string
   badge: string
   title: string
   subtitle: string
-  appointment: LandingContactAppointment
+  appointment: HomeContactAppointment
   form: {
     title: string
     subtitle: string
-    fields: LandingContactFields
+    fields: HomeContactFields
     humanCheckLabel: string
     humanCheckCaption: string
     privacyNote: string
@@ -289,7 +338,7 @@ export interface LandingContactConfig {
   }
 }
 
-export interface LandingBlogPost {
+export interface HomeBlogPost {
   id: string
   category: string
   date: string
@@ -301,69 +350,69 @@ export interface LandingBlogPost {
   href: string
 }
 
-export interface LandingBlogConfig {
+export interface HomeBlogConfig {
   id: string
   badge: string
   title: string
   subtitle: string
-  cta: LandingLink
-  posts: LandingBlogPost[]
+  cta: HomeLink
+  posts: HomeBlogPost[]
 }
 
-export interface LandingFooterContact {
+export interface HomeFooterContact {
   phone: string
   email: string
   address: string
 }
 
-export interface LandingSocial {
+export interface HomeSocial {
   id: string
   label: string
   href: string
 }
 
-export interface LandingFooterConfig {
+export interface HomeFooterConfig {
   description: string
-  contact: LandingFooterContact
-  socials: LandingSocial[]
+  contact: HomeFooterContact
+  socials: HomeSocial[]
   servicesTitle: string
   services: string[]
   productsTitle: string
   products: string[]
   linksTitle: string
-  links: LandingLink[]
+  links: HomeLink[]
   ctaBanner: {
     badge: string
     title: string
     subtitle: string
-    primaryCta: LandingLink
-    secondaryCta: LandingLink
+    primaryCta: HomeLink
+    secondaryCta: HomeLink
   }
   copyright: string
-  whatsapp: LandingLink
+  whatsapp: HomeLink
   backToTopLabel: string
 }
 
-export interface LandingConfig {
+export interface HomeConfig {
   brand: string
   brandTagline: string
-  theme: LandingTheme
-  nav: LandingNavConfig
-  hero: LandingHeroConfig
-  about: LandingAboutConfig
-  services: LandingServicesConfig
-  works: LandingWorksConfig
-  products: LandingProductsConfig
-  tech: LandingTechConfig
-  testimonials: LandingTestimonialsConfig
-  clients: LandingClientsConfig
-  faq: LandingFaqConfig
-  contact: LandingContactConfig
-  blog: LandingBlogConfig
-  footer: LandingFooterConfig
+  theme: HomeTheme
+  nav: HomeNavConfig
+  hero: HomeHeroConfig
+  about: HomeAboutConfig
+  services: HomeServicesConfig
+  works: HomeWorksConfig
+  products: HomeProductsConfig
+  tech: HomeTechConfig
+  testimonials: HomeTestimonialsConfig
+  clients: HomeClientsConfig
+  faq: HomeFaqConfig
+  contact: HomeContactConfig
+  blog: HomeBlogConfig
+  footer: HomeFooterConfig
 }
 
-export const DEFAULT_LANDING_CONFIG: LandingConfig = {
+export const DEFAULT_HOME_CONFIG: HomeConfig = {
   brand: "DZKOM",
   brandTagline: "Smart Order Management",
   theme: {
@@ -379,145 +428,232 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
     success: "#059669",
   },
   nav: {
-    items: [
-      { label: "Home", href: "#home" },
-      {
-        label: "Service",
-        href: "#services",
-        children: [
-          {
-            label: "Software Development",
-            href: "#services",
-            description: "Custom platforms, APIs and internal tools",
-          },
-          {
-            label: "Business Automation",
-            href: "#services",
-            description: "Workflows that remove manual busywork",
-          },
-          {
-            label: "Website Development",
-            href: "#services",
-            description: "Fast, SEO-ready marketing sites",
-          },
-          {
-            label: "E-commerce Solutions",
-            href: "#services",
-            description: "Storefronts, checkout and fulfilment",
-          },
-          {
-            label: "SaaS Development",
-            href: "#services",
-            description: "Multi-tenant products built to scale",
-          },
-          {
-            label: "Mobile App Development",
-            href: "#services",
-            description: "Native-quality iOS and Android apps",
-          },
-        ],
-      },
-      {
-        label: "Products",
-        href: "#products",
-        children: [
-          {
-            label: "Clicko",
-            href: "#products",
-            description: "Point-of-sale and order management",
-          },
-          {
-            label: "Sellix",
-            href: "#products",
-            description: "Complete e-commerce workspace",
-          },
-          {
-            label: "Education Management",
-            href: "#products",
-            description: "Admissions, attendance and fees",
-          },
-          {
-            label: "Workspace Automation",
-            href: "#products",
-            description: "Tasks, approvals and reporting",
-          },
-          {
-            label: "Smart Order Management",
-            href: "#products",
-            description: "One dashboard for every order",
-          },
-        ],
-      },
-      {
-        label: "Industries",
-        href: "#works",
-        children: [
-          {
-            label: "Retail & POS",
-            href: "#works",
-            description: "Counters, branches and inventory",
-          },
-          {
-            label: "E-commerce",
-            href: "#works",
-            description: "D2C brands and marketplaces",
-          },
-          {
-            label: "Education",
-            href: "#works",
-            description: "Schools, academies and cohorts",
-          },
-          {
-            label: "Healthcare",
-            href: "#works",
-            description: "Clinics, pharmacies and diagnostics",
-          },
-          {
-            label: "Startups",
-            href: "#works",
-            description: "MVPs that grow into platforms",
-          },
-        ],
-      },
-      {
-        label: "Resources",
-        href: "#blog",
-        children: [
-          {
-            label: "Blog",
-            href: "#blog",
-            description: "Playbooks from our product team",
-          },
-          {
-            label: "FAQs",
-            href: "#faq",
-            description: "Answers to common questions",
-          },
-          {
-            label: "Testimonials",
-            href: "#testimonials",
-            description: "What our clients say",
-          },
-          {
-            label: "Our Clients",
-            href: "#clients",
-            description: "Brands building with DZKOM",
-          },
-        ],
-      },
-      { label: "About", href: "#about" },
-      { label: "Contact", href: "#contact" },
-    ],
+    logoUrl: "/logo.png", // শপ ওনার পরে ইচ্ছামতো লোগো বসাতে পারবেন
     demoCta: { label: "Book A Demo", href: "#contact" },
     loginLink: { label: "Login", href: "/login" },
+
+    // 1. Service Mega Menu (from Screenshot 1)
+    servicesMega: {
+      title: "Our Services",
+      subtitle: "Software, automation and support for growing businesses.",
+      footerPrompt: "Not sure which service fits your project?",
+      footerLink: { label: "Talk to our team", href: "#contact" },
+      items: [
+        {
+          icon: "CodeXml",
+          title: "Software Development",
+          description:
+            "Custom software built for performance, scale and reliability.",
+          href: "#services",
+        },
+        {
+          icon: "Briefcase",
+          title: "Business Automation",
+          description: "Automate workflows and systems to save time and cost.",
+          href: "#services",
+        },
+        {
+          icon: "Globe",
+          title: "Website Development",
+          description: "Fast, responsive and SEO-friendly websites.",
+          href: "#services",
+        },
+        {
+          icon: "ShoppingBag",
+          title: "E-commerce Solutions",
+          description: "Online stores with secure payments and inventory.",
+          href: "#services",
+        },
+        {
+          icon: "Cloud",
+          title: "SaaS Development",
+          description: "End-to-end SaaS platforms with subscriptions.",
+          href: "#services",
+        },
+        {
+          icon: "Headphones",
+          title: "Cloud & IT Support",
+          description:
+            "Hosting, maintenance and support that keeps you running.",
+          href: "#services",
+        },
+        {
+          icon: "Sparkles",
+          title: "AI/ML Integration",
+          description: "Add AI features and smart automation to your systems.",
+          href: "#services",
+        },
+        {
+          icon: "Smartphone",
+          title: "Mobile App Development",
+          description: "Android and iOS apps for your customers and teams.",
+          href: "#services",
+        },
+      ],
+    },
+
+    // 2. Products Mega Menu (from Screenshot 2)
+    productsMega: {
+      title: "Our Products",
+      subtitle: "Ready-to-use software built and supported by DZKOM.",
+      footerPrompt: "See Sellix and Clicko working with your own data.",
+      footerLink: { label: "Book a demo", href: "#contact" },
+      items: [
+        {
+          icon: "ShoppingBag",
+          title: "Sellix",
+          badge: "Retail POS",
+          badgeColor: "bg-blue-50 text-blue-600 border-blue-200",
+          description:
+            "All-in-one POS and business management for multi-branch retail.",
+          ctaLabel: "Explore Sellix",
+          href: "#products",
+        },
+        {
+          icon: "Store",
+          title: "Clicko",
+          badge: "E-commerce",
+          badgeColor: "bg-indigo-50 text-indigo-600 border-indigo-200",
+          description:
+            "All-in-one e-commerce management for online and F-commerce.",
+          ctaLabel: "Explore Clicko",
+          href: "#products",
+        },
+        {
+          icon: "GraduationCap",
+          title: "Education Management",
+          badge: "Coming soon",
+          badgeColor: "bg-slate-50 text-slate-500 border-slate-200",
+          description:
+            "Students, courses, admissions and academics in one platform.",
+          statusText: "In development",
+          href: "#products",
+        },
+        {
+          icon: "LayoutDashboard",
+          title: "Workspace Automation",
+          badge: "Coming soon",
+          badgeColor: "bg-slate-50 text-slate-500 border-slate-200",
+          description: "Create, manage, and publish website content with ease.",
+          statusText: "In development",
+          href: "#products",
+        },
+      ],
+    },
+
+    // 3. Industries Mega Menu (from Screenshot 3)
+    industriesMega: {
+      title: "Industries We Serve",
+      subtitle:
+        "Products and custom software shaped around how your business works.",
+      footerPrompt: "Don't see your industry? We build for it too.",
+      footerLink: { label: "Contact us", href: "#contact" },
+      items: [
+        {
+          name: "Sellix",
+          subtitle: "Retail POS & management",
+          bullets: [
+            "Grocery & Supermarkets",
+            "Restaurants & Cafés",
+            "Fashion & Lifestyle",
+            "Electronics & Mobile",
+          ],
+          moreLabel: "+4 more industries",
+          href: "#works",
+        },
+        {
+          name: "Clicko",
+          subtitle: "E-commerce management",
+          bullets: [
+            "F-commerce Sellers",
+            "Online Retail Brands",
+            "Fashion & Lifestyle",
+            "Electronics & Gadgets",
+          ],
+          moreLabel: "+3 more industries",
+          href: "#works",
+        },
+        {
+          name: "Custom Software",
+          subtitle: "DZKOM services by industry",
+          bullets: [
+            "Education & Consultancy",
+            "Retail & POS",
+            "Wholesale & Distribution",
+            "E-commerce",
+            "Restaurants & Food Service",
+            "Electronics & Industrial Supply",
+          ],
+          moreLabel: "+5 more industries",
+          href: "#works",
+        },
+      ],
+    },
+
+    // 4. Resources Mega Menu (from Screenshot 4)
+    resourcesMega: {
+      title: "Resources",
+      subtitle: "Our work, product documents and the latest from DZKOM.",
+      items: [
+        {
+          icon: "Briefcase",
+          title: "Portfolio",
+          description:
+            "Websites, ERPs, CRMs and stores we have built for clients.",
+          href: "#works",
+        },
+        {
+          icon: "Workflow",
+          title: "Case Studies",
+          description:
+            "The challenge, the solution and the results, project by project.",
+          href: "#works",
+        },
+        {
+          icon: "CodeXml",
+          title: "Blog",
+          description: "Tips and insights on technology and business growth.",
+          href: "#blog",
+        },
+        {
+          icon: "Sparkles",
+          title: "News & Insights",
+          description:
+            "Company news, product launches and events we take part in.",
+          href: "#blog",
+        },
+        {
+          icon: "ChartColumn",
+          title: "Datasheets",
+          description: "Product features and specifications at a glance.",
+          href: "#products",
+        },
+        {
+          icon: "SquareCode",
+          title: "Brochures",
+          description:
+            "Downloadable brochures for Sellix, Clicko and DZKOM services.",
+          href: "#products",
+        },
+      ],
+      featured: {
+        badge: "FEATURED DOWNLOAD",
+        title: "DZKOM Company Profile",
+        description:
+          "Who we are, what we build and the clients we work with, in one PDF.",
+        buttonLabel: "Download PDF",
+        downloadUrl: "#contact",
+      },
+    },
   },
+
   hero: {
     id: "home",
     badge: "We build, You scale",
     title: "Powering Businesses with",
     titleAccent: "Smart Technologies",
     subtitle:
-      "DZKOM designs, builds and runs smart order management, commerce and automation platforms — so ambitious teams can sell smarter, ship faster and scale without the operational drag.",
+      "From planning to execution and ongoing support, we help businesses operate smarter, scale faster, and stay secure.",
     primaryCta: { label: "Schedule a Call", href: "#contact" },
     secondaryCta: { label: "Our Portfolio", href: "#works" },
     floatingPills: [
@@ -608,7 +744,11 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
           panelTitle: "Automation control room",
           panelSubtitle: "Manual tasks removed across connected tools",
           kpis: [
-            { label: "Tasks automated", value: "14,820", delta: "+32% this month" },
+            {
+              label: "Tasks automated",
+              value: "14,820",
+              delta: "+32% this month",
+            },
             { label: "Hours saved", value: "612h", delta: "per month" },
             { label: "Error rate", value: "0.4%", delta: "-76% since launch" },
           ],
@@ -634,7 +774,11 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
           panelTitle: "Site performance",
           panelSubtitle: "Organic growth and page experience",
           kpis: [
-            { label: "Monthly visitors", value: "284K", delta: "+18% this month" },
+            {
+              label: "Monthly visitors",
+              value: "284K",
+              delta: "+18% this month",
+            },
             { label: "Conversions", value: "4.7%", delta: "+0.9 points" },
             { label: "LCP", value: "1.1s", delta: "Good on mobile" },
           ],
@@ -660,7 +804,11 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
           panelTitle: "Commerce pulse",
           panelSubtitle: "Revenue, orders and fulfilment in one view",
           kpis: [
-            { label: "Revenue today", value: "৳482K", delta: "+12.4% vs yesterday" },
+            {
+              label: "Revenue today",
+              value: "৳482K",
+              delta: "+12.4% vs yesterday",
+            },
             { label: "Orders", value: "1,284", delta: "96.2% fulfilled" },
             { label: "Avg. order", value: "৳3,750", delta: "+5.1% this week" },
           ],
@@ -1192,7 +1340,12 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
       "Mobile App Development",
     ],
     productsTitle: "Products",
-    products: ["Clicko", "Sellix", "Education Management", "Workspace Automation"],
+    products: [
+      "Clicko",
+      "Sellix",
+      "Education Management",
+      "Workspace Automation",
+    ],
     linksTitle: "Useful Links",
     links: [
       { label: "About Us", href: "#about" },
@@ -1211,7 +1364,10 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
       secondaryCta: { label: "Schedule a Call", href: "#contact" },
     },
     copyright: "© 2026 DZKOM. All rights reserved.",
-    whatsapp: { label: "Chat on WhatsApp", href: "https://wa.me/8801700000000" },
+    whatsapp: {
+      label: "Chat on WhatsApp",
+      href: "https://wa.me/8801700000000",
+    },
     backToTopLabel: "Back to top",
   },
 }
