@@ -20,6 +20,7 @@ import type {
   ShopListParams,
   ShopSummaryData,
 } from "../types/superAdmin"
+import type { CompanyInfo } from "@/lib/companyInfo"
 
 const BASE = "/admin/super"
 
@@ -196,6 +197,18 @@ export const superAdminApi = {
       })
       return apiRequest<AuditLogResponse>(withQuery(`${BASE}/audit`, qs), {
         signal,
+      })
+    },
+  },
+
+  companyInfo: {
+    get(signal?: AbortSignal): Promise<CompanyInfo> {
+      return apiRequest<CompanyInfo>(`${BASE}/company-info`, { signal })
+    },
+    update(data: CompanyInfo): Promise<CompanyInfo> {
+      return apiRequest<CompanyInfo>(`${BASE}/company-info`, {
+        method: "PUT",
+        body: data,
       })
     },
   },

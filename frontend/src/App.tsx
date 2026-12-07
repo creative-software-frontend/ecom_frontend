@@ -65,6 +65,9 @@ const SuperAdminSupportPage = lazy(
 const SuperAdminProductsPage = lazy(
   () => import("./admin/pages/super-admin/ProductsPage")
 )
+const SuperAdminPlatformSettingsPage = lazy(
+  () => import("./admin/pages/super-admin/PlatformSettingsPage")
+)
 const SuperAdminInvoicePrintPage = lazy(
   () => import("./admin/pages/super-admin/InvoicePrintPage")
 )
@@ -245,6 +248,10 @@ export function App() {
               <Route path="recharges" element={<SuperAdminRechargesPage />} />
               <Route path="news" element={<SuperAdminNewsPage />} />
               <Route path="support" element={<SuperAdminSupportPage />} />
+              <Route
+                path="settings"
+                element={<SuperAdminPlatformSettingsPage />}
+              />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
           </Route>

@@ -81,6 +81,7 @@ export type AuditAction =
   | "recharge.amount_update"
   | "recharge.approve"
   | "recharge.reject"
+  | "platform.company_info.update"
   | "upload.image";
 
 export async function logAudit(params: {

@@ -292,6 +292,32 @@ model MobileVerification {
 }
 
 // ==================================================================
+// Platform-wide company information — singleton row (id = 1), managed
+// by Super Admin and exposed to public pages through a safe DTO.
+// ==================================================================
+
+model PlatformSettings {
+  id             Int       @id @default(1)
+  companyName    String    @default("DZKOM") @map("company_name") @db.VarChar(120)
+  tagline        String    @default("Smart Order Management") @db.VarChar(200)
+  logoUrl        String?   @map("logo_url") @db.VarChar(500)
+  hotline        String    @default("01891614300") @db.VarChar(40)
+  whatsappNumber String    @default("8801891614300") @map("whatsapp_number") @db.VarChar(40)
+  supportHours   String    @default("9 AM – 10 PM") @map("support_hours") @db.VarChar(80)
+  supportEmail   String    @default("hello@dzkom.com") @map("support_email") @db.VarChar(160)
+  officeAddress  String    @default("Level 5, Gulshan Avenue, Dhaka 1212, Bangladesh") @map("office_address") @db.VarChar(300)
+  facebookUrl    String?   @map("facebook_url") @db.VarChar(500)
+  xUrl           String?   @map("x_url") @db.VarChar(500)
+  linkedinUrl    String?   @map("linkedin_url") @db.VarChar(500)
+  instagramUrl   String?   @map("instagram_url") @db.VarChar(500)
+  youtubeUrl     String?   @map("youtube_url") @db.VarChar(500)
+  copyrightText  String?   @map("copyright_text") @db.VarChar(200)
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+// ==================================================================
 // Settings — one row per shop for store/storefront/orders/marketing.
 // Pattern: upsert on `where: { shopId }` with shopId from req.user.
 // ==================================================================

@@ -4,6 +4,7 @@ import {
   LifeBuoy,
   Megaphone,
   ScrollText,
+  Settings,
   ShoppingCart,
   Store,
   User,
@@ -39,5 +40,11 @@ export const superAdminMenu: MenuItem[] = [
   },
   { type: "link", label: "Support", href: "/admin/support", icon: LifeBuoy },
   { type: "link", label: "Audit Log", href: "/admin/audit", icon: ScrollText },
+  {
+    type: "link",
+    label: "Platform Settings",
+    href: "/admin/settings",
+    icon: Settings,
+  },
   { type: "link", label: "Profile", href: "/admin/profile", icon: User },
 ]

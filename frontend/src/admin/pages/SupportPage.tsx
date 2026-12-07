@@ -30,6 +30,9 @@ import { ImageUploadField } from "../components/common/ImageUploadField"
 import { LoadingState } from "../components/common/LoadingState"
 import { StatusBadge } from "../components/common/StatusBadge"
 import { useDebouncedValue } from "../hooks/useDebouncedValue"
+import { useCompanyInfo } from "@/hooks/useCompanyInfo"
+import { buildWhatsAppUrl } from "@/lib/companyInfo"
+import { getInitials } from "../lib/initials"
 import { getErrorMessage } from "../lib/errors"
 import { formatTimestamp, relativeTime } from "../lib/formatTime"
 import { IMAGE_ACCEPT_ATTRIBUTE, validateImageFile } from "../lib/imageUpload"
@@ -68,6 +71,8 @@ const noticeClassName = (tone: Notice["tone"]) =>
 
 export default function SupportPage() {
   const queryClient = useQueryClient()
+  const { data: companyInfo } = useCompanyInfo()
+  const supportInitials = getInitials(companyInfo.companyName)
   const [filter, setFilter] = useState<FilterTab>("all")
   const [search, setSearch] = useState("")
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -112,6 +117,7 @@ export default function SupportPage() {
   // Auto-select the first visible ticket; clear a selection that was filtered out.
   useEffect(() => {
     if (items.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- keep selection in sync with the filtered list
       if (selectedId !== null) setSelectedId(null)
       return
     }
@@ -199,6 +205,7 @@ export default function SupportPage() {
   }, [selectedId, messageCount])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the reply composer when switching tickets
     setReplyText("")
     setReplyAttachmentUrl(null)
     setReplyAttachmentError(null)
@@ -270,7 +277,9 @@ export default function SupportPage() {
           <button
             type="button"
             className="admin-template-button admin-template-button--secondary flex h-8 items-center gap-1.5 px-3 text-xs"
-            onClick={() => window.open("https://wa.me/8801891614300", "_blank")}
+            onClick={() =>
+              window.open(buildWhatsAppUrl(companyInfo.whatsappNumber), "_blank")
+            }
           >
             <MessageCircle className="size-3.5" />
             Prefer WhatsApp?
@@ -411,11 +420,13 @@ export default function SupportPage() {
               <span>
                 Helpline:{" "}
                 <span className="font-semibold text-(--text-primary)">
-                  01891614300
+                  {companyInfo.hotline}
                 </span>
               </span>
             </div>
-            <span className="text-xs text-(--text-muted)">9 AM – 10 PM</span>
+            <span className="text-xs text-(--text-muted)">
+              {companyInfo.supportHours}
+            </span>
           </div>
         </div>
 
@@ -487,7 +498,11 @@ export default function SupportPage() {
 
               <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
                 {ticket.messages.map((message) => (
-                  <ChatBubble key={message.id} message={message} />
+                  <ChatBubble
+                    key={message.id}
+                    message={message}
+                    supportInitials={supportInitials}
+                  />
                 ))}
                 <div ref={messagesEndRef} />
               </div>
@@ -642,7 +657,13 @@ export default function SupportPage() {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function ChatBubble({ message }: { message: SupportMessageDto }) {
+function ChatBubble({
+  message,
+  supportInitials,
+}: {
+  message: SupportMessageDto
+  supportInitials: string
+}) {
   const [previewOpen, setPreviewOpen] = useState(false)
   const isShop = message.senderType === "shop"
   const time = formatTimestamp(message.createdAt)
@@ -724,7 +745,7 @@ function ChatBubble({ message }: { message: SupportMessageDto }) {
   return (
     <div className="flex items-end gap-2">
       <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
-        PZ
+        {supportInitials}
       </div>
       <div className="max-w-[75%]">
         <div

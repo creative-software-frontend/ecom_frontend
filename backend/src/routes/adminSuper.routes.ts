@@ -44,6 +44,10 @@ import {
   rejectRecharge,
   updateRechargeAmount,
 } from "../controllers/adminSuperRecharge.controller.js";
+import {
+  getSuperCompanyInfo,
+  updateSuperCompanyInfo,
+} from "../controllers/platformSettings.controller.js";
 
 const router = Router();
 const rechargeRouter = Router();
@@ -117,5 +121,9 @@ router.use("/recharges", rechargeRouter);
 
 // Audit log
 router.get("/audit", listAuditLogs);
+
+// Platform settings — company information (public read via /api/public/company-info)
+router.get("/company-info", getSuperCompanyInfo);
+router.put("/company-info", updateSuperCompanyInfo);
 
 export default router;

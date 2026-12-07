@@ -8,6 +8,7 @@ import { CORS_ORIGINS, IS_PRODUCTION, TRUST_PROXY } from "./config/env.js";
 import { csrfOriginGuard } from "./middleware/csrfOrigin.js";
 import productRoutes from "./routes/product.routes.js";
 import publicStorefrontRoutes from "./routes/publicStorefront.routes.js";
+import publicPlatformRoutes from "./routes/publicPlatform.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import adminAuthRoutes from "./routes/adminAuth.routes.js";
 import adminProductRoutes from "./routes/adminProduct.routes.js";
@@ -85,6 +86,7 @@ app.use("/api", csrfOriginGuard);
 // Public API routes
 app.use("/api/products", productRoutes);
 app.use("/api/storefront", publicStorefrontRoutes);
+app.use("/api/public", publicPlatformRoutes);
 app.use("/api/orders", orderRoutes);
 
 // Auth & uploads — shared by all roles
