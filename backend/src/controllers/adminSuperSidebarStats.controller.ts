@@ -7,15 +7,17 @@ import { prisma } from "../lib/prisma.js";
  */
 export async function getSuperAdminSidebarStats(_req: Request, res: Response) {
   try {
-    const [totalUsers, totalShops, totalRoles] = await Promise.all([
-      prisma.user.count(),
-      prisma.shop.count(),
-      prisma.role.count(),
-    ]);
+    const [totalUsers, totalShops, totalRoles, newDemoRequests] =
+      await Promise.all([
+        prisma.user.count(),
+        prisma.shop.count(),
+        prisma.role.count(),
+        prisma.demoRequest.count({ where: { status: "new" } }),
+      ]);
 
     return res.json({
       success: true,
-      data: { totalUsers, totalShops, totalRoles },
+      data: { totalUsers, totalShops, totalRoles, newDemoRequests },
     });
   } catch (error) {
     console.error("Error fetching super admin sidebar stats:", error);

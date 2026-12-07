@@ -21,11 +21,25 @@ type ContactFormState = {
   companySize: string
   service: string
   message: string
+  website: string
   human: boolean
 }
 
-type ContactErrorKey = "firstName" | "email" | "company" | "human"
+type ContactErrorKey = "firstName" | "email" | "phone" | "company" | "human"
 type ContactErrors = Partial<Record<ContactErrorKey, string>>
+
+type DemoRequestErrorPayload = {
+  message?: string
+  errors?: Record<string, string>
+}
+
+const CONTACT_ERROR_KEYS: readonly ContactErrorKey[] = [
+  "firstName",
+  "email",
+  "phone",
+  "company",
+  "human",
+]
 
 const EMPTY_FORM: ContactFormState = {
   firstName: "",
@@ -36,7 +50,12 @@ const EMPTY_FORM: ContactFormState = {
   companySize: "",
   service: "",
   message: "",
+  website: "",
   human: false,
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
 }
 
 const INPUT_CLASS =
@@ -73,6 +92,8 @@ export default function ContactSection({ config }: ContactSectionProps) {
   const [form, setForm] = useState<ContactFormState>(EMPTY_FORM)
   const [errors, setErrors] = useState<ContactErrors>({})
   const [submitted, setSubmitted] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const { fields } = config.form
   const { appointment } = config
@@ -83,6 +104,7 @@ export default function ContactSection({ config }: ContactSectionProps) {
   ) => {
     setForm((current) => ({ ...current, [key]: value }))
     setSubmitted(false)
+    setSubmitError(null)
     if (errors[key as ContactErrorKey]) {
       setErrors((current) => {
         const next = { ...current }
@@ -92,8 +114,9 @@ export default function ContactSection({ config }: ContactSectionProps) {
     }
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isSubmitting) return
 
     const nextErrors: ContactErrors = {}
     if (!form.firstName.trim())
@@ -103,15 +126,95 @@ export default function ContactSection({ config }: ContactSectionProps) {
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       nextErrors.email = config.form.emailMessage
     }
+    const phoneDigits = form.phone.replace(/\D/g, "")
+    if (!form.phone.trim()) {
+      nextErrors.phone = config.form.requiredMessage
+    } else if (phoneDigits.length < 7) {
+      nextErrors.phone = config.form.phoneMessage
+    }
     if (!form.company.trim()) nextErrors.company = config.form.requiredMessage
     if (!form.human) nextErrors.human = config.form.humanCheckMessage
 
     setErrors(nextErrors)
+    setSubmitError(null)
 
     if (Object.keys(nextErrors).length > 0) return
 
-    setSubmitted(true)
-    setForm(EMPTY_FORM)
+    setIsSubmitting(true)
+    try {
+      const response = await fetch("/api/public/demo-requests", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim() || null,
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          company: form.company.trim(),
+          companySize: form.companySize.trim() || null,
+          service: form.service.trim() || null,
+          message: form.message.trim() || null,
+          human: form.human,
+          website: form.website,
+        }),
+      })
+
+      let payload: unknown = null
+      try {
+        payload = await response.json()
+      } catch {
+        payload = null
+      }
+
+      if (response.status === 201) {
+        setSubmitted(true)
+        setErrors({})
+        setForm(EMPTY_FORM)
+        return
+      }
+
+      // Any non-201 response keeps the user's inputs intact.
+      setSubmitted(false)
+      const errorPayload: DemoRequestErrorPayload | null = isRecord(payload)
+        ? {
+            message:
+              typeof payload.message === "string" ? payload.message : undefined,
+            errors: isRecord(payload.errors)
+              ? Object.fromEntries(
+                  Object.entries(payload.errors).filter(
+                    (entry): entry is [string, string] =>
+                      typeof entry[1] === "string"
+                  )
+                )
+              : undefined,
+          }
+        : null
+
+      if (response.status === 422 && errorPayload?.errors) {
+        const mappedErrors: ContactErrors = {}
+        for (const key of CONTACT_ERROR_KEYS) {
+          const message = errorPayload.errors[key]
+          if (message) mappedErrors[key] = message
+        }
+        setErrors(mappedErrors)
+        if (Object.keys(mappedErrors).length === 0) {
+          setSubmitError(
+            errorPayload.message ?? config.form.submitErrorMessage
+          )
+        }
+        return
+      }
+
+      setSubmitError(errorPayload?.message ?? config.form.submitErrorMessage)
+    } catch {
+      setSubmitted(false)
+      setSubmitError(config.form.submitErrorMessage)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -217,7 +320,33 @@ export default function ContactSection({ config }: ContactSectionProps) {
             ) : null}
           </AnimatePresence>
 
+          <AnimatePresence initial={false}>
+            {submitError ? (
+              <motion.div
+                key="contact-error"
+                role="alert"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                className="mt-5 rounded-xl border border-(--home-danger)/30 bg-(--home-danger)/10 p-4 text-sm font-medium text-(--home-danger)"
+              >
+                {submitError}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+
           <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
+            <input
+              type="text"
+              name="website"
+              value={form.website}
+              onChange={(event) => updateField("website", event.target.value)}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="sr-only"
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField
                 htmlFor="contact-first-name"
@@ -273,7 +402,11 @@ export default function ContactSection({ config }: ContactSectionProps) {
                 />
               </FormField>
 
-              <FormField htmlFor="contact-phone" label={fields.phoneLabel}>
+              <FormField
+                htmlFor="contact-phone"
+                label={fields.phoneLabel}
+                error={errors.phone}
+              >
                 <input
                   id="contact-phone"
                   name="phone"
@@ -418,9 +551,10 @@ export default function ContactSection({ config }: ContactSectionProps) {
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-(--home-primary) px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_36px_-16px_var(--home-primary)] transition-colors hover:bg-(--home-primary-hover) sm:w-auto"
+              disabled={isSubmitting}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-(--home-primary) px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_36px_-16px_var(--home-primary)] transition-colors hover:bg-(--home-primary-hover) disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
-              {config.form.submitLabel}
+              {isSubmitting ? "Submitting…" : config.form.submitLabel}
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </button>
           </form>

@@ -212,6 +212,7 @@ model User {
   supportMessages       SupportMessage[]  @relation("SupportMessageSender")
   submittedRecharges    RechargeRequest[] @relation("RechargeSubmittedBy")
   reviewedRecharges     RechargeRequest[] @relation("RechargeReviewedBy")
+  reviewedDemoRequests  DemoRequest[]     @relation("DemoRequestReviewedBy")
   createdAt             DateTime          @default(now()) @map("created_at")
   updatedAt             DateTime          @updatedAt @map("updated_at")
 
@@ -250,6 +251,35 @@ model RechargeRequest {
   @@index([status, purpose, createdAt])
   @@index([userTrxId])
   @@map("recharge_requests")
+}
+
+// ==================================================================
+// Demo requests — public homepage leads reviewed by Super Admin.
+// Email is stored normalised (trimmed + lowercased) by the API.
+// ==================================================================
+
+model DemoRequest {
+  id           Int       @id @default(autoincrement())
+  firstName    String    @map("first_name") @db.VarChar(80)
+  lastName     String?   @map("last_name") @db.VarChar(80)
+  email        String    @db.VarChar(160)
+  phone        String    @db.VarChar(40)
+  company      String    @db.VarChar(120)
+  companySize  String?   @map("company_size") @db.VarChar(60)
+  service      String?   @db.VarChar(120)
+  message      String?   @db.Text
+  status       String    @default("new") @db.VarChar(20) // "new" | "contacted" | "scheduled" | "closed" | "spam"
+  adminNote    String?   @map("admin_note") @db.VarChar(500)
+  ipAddress    String?   @map("ip_address") @db.VarChar(64)
+  reviewedById Int?      @map("reviewed_by_id")
+  reviewedBy   User?     @relation("DemoRequestReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime? @map("reviewed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([email, status, createdAt])
+  @@map("demo_requests")
 }
 
 // ==================================================================

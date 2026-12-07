@@ -1,5 +1,6 @@
 import {
   Archive,
+  Inbox,
   LayoutGridCircles,
   LifeBuoy,
   Megaphone,
@@ -31,6 +32,12 @@ export const superAdminMenu: MenuItem[] = [
   { type: "link", label: "Shops", href: "/admin/shops", icon: Store },
   { type: "link", label: "Orders", href: "/admin/orders", icon: ShoppingCart },
   { type: "link", label: "Products", href: "/admin/products", icon: Archive },
+  {
+    type: "link",
+    label: "Demo Requests",
+    href: "/admin/demo-requests",
+    icon: Inbox,
+  },
   { type: "link", label: "News", href: "/admin/news", icon: Megaphone },
   {
     type: "link",

@@ -48,6 +48,11 @@ import {
   getSuperCompanyInfo,
   updateSuperCompanyInfo,
 } from "../controllers/platformSettings.controller.js";
+import {
+  deleteSuperDemoRequest,
+  listSuperDemoRequests,
+  updateSuperDemoRequest,
+} from "../controllers/demoRequest.controller.js";
 
 const router = Router();
 const rechargeRouter = Router();
@@ -118,6 +123,11 @@ router.use("/support", adminSuperSupportRoutes);
 
 // Shop recharge requests — list, adjust, approve, reject
 router.use("/recharges", rechargeRouter);
+
+// Demo requests — homepage leads
+router.get("/demo-requests", listSuperDemoRequests);
+router.patch("/demo-requests/:id", updateSuperDemoRequest);
+router.delete("/demo-requests/:id", deleteSuperDemoRequest);
 
 // Audit log
 router.get("/audit", listAuditLogs);

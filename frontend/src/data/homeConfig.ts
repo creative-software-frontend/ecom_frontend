@@ -289,7 +289,9 @@ export interface HomeContactConfig {
     successMessage: string
     requiredMessage: string
     emailMessage: string
+    phoneMessage: string
     humanCheckMessage: string
+    submitErrorMessage: string
   }
 }
 
@@ -1166,7 +1168,10 @@ export const DEFAULT_HOME_CONFIG: HomeConfig = {
         "Thanks for reaching out. A DZKOM consultant will get back to you within one business day.",
       requiredMessage: "This field is required.",
       emailMessage: "Enter a valid email address.",
+      phoneMessage: "Enter a valid phone number with at least 7 digits.",
       humanCheckMessage: "Please confirm you are human.",
+      submitErrorMessage:
+        "We could not send your request right now. Please try again in a moment.",
     },
   },
   blog: {

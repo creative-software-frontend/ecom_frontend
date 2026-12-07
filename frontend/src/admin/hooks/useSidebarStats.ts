@@ -15,6 +15,7 @@ export type SidebarStats = {
   totalUsers?: number
   totalShops?: number
   totalRoles?: number
+  newDemoRequests?: number
 }
 
 export function useSidebarStats() {

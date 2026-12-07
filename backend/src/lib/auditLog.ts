@@ -81,6 +81,8 @@ export type AuditAction =
   | "recharge.amount_update"
   | "recharge.approve"
   | "recharge.reject"
+  | "demo_request.update"
+  | "demo_request.delete"
   | "platform.company_info.update"
   | "upload.image";
 

@@ -42,6 +42,12 @@ export function Sidebar({
     if (item.href === "/admin/shops" && stats?.totalShops !== undefined) {
       return stats.totalShops
     }
+    if (
+      item.href === "/admin/demo-requests" &&
+      stats?.newDemoRequests !== undefined
+    ) {
+      return stats.newDemoRequests
+    }
 
     return item.badge
   }

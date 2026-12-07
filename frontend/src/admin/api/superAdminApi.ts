@@ -22,6 +22,59 @@ import type {
 } from "../types/superAdmin"
 import type { CompanyInfo } from "@/lib/companyInfo"
 
+export type DemoRequestStatus =
+  | "new"
+  | "contacted"
+  | "scheduled"
+  | "closed"
+  | "spam"
+
+export type DemoRequestRecord = {
+  id: number
+  firstName: string
+  lastName: string | null
+  email: string
+  phone: string
+  company: string
+  companySize: string | null
+  service: string | null
+  message: string | null
+  status: DemoRequestStatus
+  adminNote: string | null
+  ipAddress: string | null
+  reviewedAt: string | null
+  createdAt: string
+  updatedAt: string
+  reviewedBy: { id: number; name: string; email: string } | null
+}
+
+export type DemoRequestListParams = {
+  page?: number
+  limit?: number
+  status?: DemoRequestStatus | "all"
+  q?: string
+}
+
+export type DemoRequestListResponse = {
+  items: DemoRequestRecord[]
+  page: number
+  limit: number
+  total: number
+  summary: {
+    newCount: number
+    contactedCount: number
+    scheduledCount: number
+    closedCount: number
+    spamCount: number
+    total: number
+  }
+}
+
+export type UpdateDemoRequestInput = {
+  status?: DemoRequestStatus
+  adminNote?: string | null
+}
+
 const BASE = "/admin/super"
 
 export const superAdminApi = {
@@ -179,6 +232,38 @@ export const superAdminApi = {
     get(signal?: AbortSignal): Promise<SuperAdminDashboardData> {
       return apiRequest<SuperAdminDashboardData>(`${BASE}/dashboard`, {
         signal,
+      })
+    },
+  },
+
+  demoRequests: {
+    list(
+      params: DemoRequestListParams = {},
+      signal?: AbortSignal
+    ): Promise<DemoRequestListResponse> {
+      const qs = buildQueryString({
+        page: params.page,
+        limit: params.limit,
+        status: params.status,
+        q: params.q?.trim(),
+      })
+      return apiRequest<DemoRequestListResponse>(
+        withQuery(`${BASE}/demo-requests`, qs),
+        { signal }
+      )
+    },
+    update(
+      id: number,
+      data: UpdateDemoRequestInput
+    ): Promise<DemoRequestRecord> {
+      return apiRequest<DemoRequestRecord>(`${BASE}/demo-requests/${id}`, {
+        method: "PATCH",
+        body: data,
+      })
+    },
+    remove(id: number): Promise<{ id: number }> {
+      return apiRequest<{ id: number }>(`${BASE}/demo-requests/${id}`, {
+        method: "DELETE",
       })
     },
   },

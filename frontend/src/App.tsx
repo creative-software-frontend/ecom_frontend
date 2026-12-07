@@ -59,6 +59,9 @@ const SuperAdminAuditPage = lazy(
 const SuperAdminNewsPage = lazy(
   () => import("./admin/pages/super-admin/NewsPage")
 )
+const SuperAdminDemoRequestsPage = lazy(
+  () => import("./admin/pages/super-admin/DemoRequestsPage")
+)
 const SuperAdminSupportPage = lazy(
   () => import("./admin/pages/super-admin/SupportPage")
 )
@@ -247,6 +250,10 @@ export function App() {
               <Route path="audit" element={<SuperAdminAuditPage />} />
               <Route path="recharges" element={<SuperAdminRechargesPage />} />
               <Route path="news" element={<SuperAdminNewsPage />} />
+              <Route
+                path="demo-requests"
+                element={<SuperAdminDemoRequestsPage />}
+              />
               <Route path="support" element={<SuperAdminSupportPage />} />
               <Route
                 path="settings"
