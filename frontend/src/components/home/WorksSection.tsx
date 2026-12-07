@@ -6,6 +6,7 @@ import type { HomeWorksConfig } from "@/data/homeConfig"
 import DeviceMockup from "./DeviceMockup"
 import HomeAction from "./HomeAction"
 import HomeBadge from "./HomeBadge"
+import { Reveal } from "./MotionReveal"
 import SectionShell from "./SectionShell"
 
 type WorksSectionProps = {
@@ -25,10 +26,10 @@ export default function WorksSection({ config }: WorksSectionProps) {
   return (
     <SectionShell id={config.id} className="bg-(--home-surface-soft)">
       <div className="py-16 sm:py-20 lg:py-24">
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+        <Reveal className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <HomeBadge>{config.badge}</HomeBadge>
-            <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
+            <h2 className="mt-6 text-3xl leading-tight font-semibold tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
               {config.title}
             </h2>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-(--home-text-muted)">
@@ -60,7 +61,7 @@ export default function WorksSection({ config }: WorksSectionProps) {
               )
             })}
           </div>
-        </div>
+        </Reveal>
 
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {visibleItems.map((item) => (
@@ -69,12 +70,13 @@ export default function WorksSection({ config }: WorksSectionProps) {
               layout
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
+              whileHover={{ y: -4 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
-              className="group flex flex-col rounded-2xl border border-slate-200/70 bg-white p-3 transition-all duration-300 hover:-translate-y-1 hover:border-(--home-primary)/40 hover:shadow-[0_30px_60px_-40px_rgba(15,23,42,0.5)]"
+              className="group flex flex-col rounded-2xl border border-slate-200/70 bg-white p-3 transition-all duration-300 hover:border-(--home-primary)/40 hover:shadow-[0_30px_60px_-40px_rgba(15,23,42,0.5)]"
             >
               <DeviceMockup variant={item.device} />
 
-              <div className="flex flex-1 flex-col px-2 pb-2 pt-4">
+              <div className="flex flex-1 flex-col px-2 pt-4 pb-2">
                 <div className="flex flex-wrap gap-1.5">
                   {item.categories.map((category, index) => (
                     <span

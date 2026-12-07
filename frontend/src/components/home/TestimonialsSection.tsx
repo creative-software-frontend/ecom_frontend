@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Quote, Star } from "lucide-react"
 
 import type { HomeTestimonialsConfig } from "@/data/homeConfig"
 import HomeBadge from "./HomeBadge"
+import { Reveal } from "./MotionReveal"
 import SectionShell from "./SectionShell"
 
 type TestimonialsSectionProps = {
@@ -30,9 +31,9 @@ export default function TestimonialsSection({
   return (
     <SectionShell id={config.id} className="bg-(--home-surface-soft)">
       <div className="grid items-center gap-10 py-16 sm:py-20 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16 lg:py-24">
-        <div className="max-w-md">
+        <Reveal className="max-w-md">
           <HomeBadge>{config.badge}</HomeBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
+          <h2 className="mt-6 text-3xl leading-tight font-semibold tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
           <p className="mt-5 text-base leading-relaxed text-(--home-text-muted)">
@@ -62,9 +63,9 @@ export default function TestimonialsSection({
               {String(total).padStart(2, "0")}
             </span>
           </div>
-        </div>
+        </Reveal>
 
-        <div className="overflow-hidden">
+        <Reveal className="overflow-hidden">
           <motion.div
             className="flex"
             animate={{ x: `-${activeIndex * 100}%` }}
@@ -74,7 +75,7 @@ export default function TestimonialsSection({
               <div key={item.id} className="w-full shrink-0">
                 <article className="relative overflow-hidden rounded-3xl border border-slate-200/70 bg-white p-7 shadow-[0_20px_50px_-40px_rgba(15,23,42,0.45)] sm:p-9">
                   <Quote
-                    className="absolute right-7 top-7 size-14 text-(--home-primary) opacity-10"
+                    className="absolute top-7 right-7 size-14 text-(--home-primary) opacity-10"
                     aria-hidden="true"
                   />
 
@@ -144,7 +145,7 @@ export default function TestimonialsSection({
               />
             ))}
           </div>
-        </div>
+        </Reveal>
       </div>
 
       {activeItem ? (

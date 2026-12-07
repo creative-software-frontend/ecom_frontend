@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react"
 import type { HomeServicesConfig } from "@/data/homeConfig"
 import AppIcon from "./AppIcon"
 import HomeBadge from "./HomeBadge"
+import { Reveal } from "./MotionReveal"
 import SectionShell from "./SectionShell"
 import ServicePreview from "./ServicePreview"
 
@@ -20,18 +21,18 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
   return (
     <SectionShell id={config.id} className="bg-white">
       <div className="py-16 sm:py-20 lg:py-24">
-        <div className="mx-auto max-w-3xl text-center">
+        <Reveal className="mx-auto max-w-3xl text-center">
           <HomeBadge>{config.badge}</HomeBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
+          <h2 className="mt-6 text-3xl leading-tight font-semibold tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-(--home-text-muted)">
             {config.subtitle}
           </p>
-        </div>
+        </Reveal>
 
         <div className="mt-12 grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
-          <div className="space-y-3" role="tablist" aria-label="Services">
+          <Reveal className="space-y-3" role="tablist" ariaLabel="Services">
             {config.items.map((service) => {
               const isSelected = selected?.id === service.id
               return (
@@ -83,7 +84,9 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
 
                       <p
                         className={`mt-1.5 text-sm leading-relaxed ${
-                          isSelected ? "text-white/75" : "text-[var(--home-text-muted)]"
+                          isSelected
+                            ? "text-white/75"
+                            : "text-[var(--home-text-muted)]"
                         }`}
                       >
                         {service.description}
@@ -106,7 +109,7 @@ export default function ServicesSection({ config }: ServicesSectionProps) {
                 </button>
               )
             })}
-          </div>
+          </Reveal>
 
           <div className="lg:sticky lg:top-24">
             <AnimatePresence mode="wait">

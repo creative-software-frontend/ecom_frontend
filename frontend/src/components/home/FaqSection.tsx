@@ -5,6 +5,7 @@ import { ArrowUpRight, ChevronDown } from "lucide-react"
 import type { HomeFaqConfig } from "@/data/homeConfig"
 import HomeAction from "./HomeAction"
 import HomeBadge from "./HomeBadge"
+import { Reveal } from "./MotionReveal"
 import SectionShell from "./SectionShell"
 
 type FaqSectionProps = {
@@ -19,9 +20,9 @@ export default function FaqSection({ config }: FaqSectionProps) {
   return (
     <SectionShell id={config.id} className="bg-white">
       <div className="grid gap-10 py-16 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16 lg:py-24">
-        <div className="lg:sticky lg:top-28 lg:self-start">
+        <Reveal className="lg:sticky lg:top-28 lg:self-start">
           <HomeBadge>{config.badge}</HomeBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
+          <h2 className="mt-6 text-3xl leading-tight font-semibold tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
           <p className="mt-5 max-w-md text-base leading-relaxed text-(--home-text-muted)">
@@ -37,9 +38,9 @@ export default function FaqSection({ config }: FaqSectionProps) {
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </HomeAction>
           </p>
-        </div>
+        </Reveal>
 
-        <div className="border-t border-slate-200">
+        <Reveal className="border-t border-slate-200">
           {config.items.map((item) => {
             const isOpen = openId === item.id
             return (
@@ -81,7 +82,7 @@ export default function FaqSection({ config }: FaqSectionProps) {
                       transition={{ duration: 0.25, ease: "easeInOut" }}
                       className="overflow-hidden"
                     >
-                      <p className="max-w-2xl pb-5 pr-8 text-sm leading-relaxed text-(--home-text-muted)">
+                      <p className="max-w-2xl pr-8 pb-5 text-sm leading-relaxed text-(--home-text-muted)">
                         {item.answer}
                       </p>
                     </motion.div>
@@ -90,7 +91,7 @@ export default function FaqSection({ config }: FaqSectionProps) {
               </div>
             )
           })}
-        </div>
+        </Reveal>
       </div>
     </SectionShell>
   )

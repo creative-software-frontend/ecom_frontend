@@ -1,4 +1,4 @@
-import { motion } from "motion/react"
+import { motion, type Variants } from "motion/react"
 import { ArrowUpRight, Sparkles } from "lucide-react"
 
 import type { HomeHeroConfig } from "@/data/homeConfig"
@@ -7,7 +7,6 @@ import BrandMark from "./BrandMark"
 import HomeAction from "./HomeAction"
 import HomeBadge from "./HomeBadge"
 import SectionShell from "./SectionShell"
-import TechIcon from "./TechIcon"
 
 type HeroSectionProps = {
   config: HomeHeroConfig
@@ -22,6 +21,18 @@ const PILL_POSITIONS = [
   "right-0 bottom-[16%]",
 ]
 
+const EASE = [0.22, 1, 0.36, 1] as const
+
+const heroContainer: Variants = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.08, delayChildren: 0.05 } },
+}
+
+const heroItem: Variants = {
+  hidden: { opacity: 0, y: 18 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } },
+}
+
 export default function HeroSection({ config, brand }: HeroSectionProps) {
   return (
     <SectionShell
@@ -34,42 +45,73 @@ export default function HeroSection({ config, brand }: HeroSectionProps) {
         className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
       >
         <div className="absolute -top-40 left-1/2 h-140 w-225 -translate-x-1/2 rounded-full bg-(--home-primary-soft) opacity-80 blur-3xl" />
-        <div className="absolute -right-24 top-24 size-72 rounded-full bg-(--home-primary-soft) opacity-70 blur-3xl" />
-        <div className="absolute -left-32 bottom-0 size-80 rounded-full bg-(--home-surface-soft) blur-3xl" />
+        <div className="absolute top-24 -right-24 size-72 rounded-full bg-(--home-primary-soft) opacity-70 blur-3xl" />
+        <div className="absolute bottom-0 -left-32 size-80 rounded-full bg-(--home-surface-soft) blur-3xl" />
       </div>
 
       <div className="grid items-center gap-16 py-14 sm:py-20 lg:grid-cols-2 lg:gap-8 lg:py-24">
-        <div className="relative z-10 max-w-xl">
-          <HomeBadge>{config.badge}</HomeBadge>
+        <motion.div
+          className="relative z-10 max-w-xl"
+          variants={heroContainer}
+          initial="hidden"
+          animate="visible"
+        >
+          <motion.div variants={heroItem}>
+            <HomeBadge>{config.badge}</HomeBadge>
+          </motion.div>
 
-          <h1 className="mt-6 text-4xl font-semibold leading-[1.05] tracking-tight text-(--home-text-primary) sm:text-5xl lg:text-6xl">
+          <motion.h1
+            variants={heroItem}
+            className="mt-6 text-4xl leading-[1.05] font-semibold tracking-tight text-(--home-text-primary) sm:text-5xl lg:text-6xl"
+          >
             {config.title}{" "}
-            <span className="text-(--home-primary)">
-              {config.titleAccent}
-            </span>
-          </h1>
+            <span className="text-(--home-primary)">{config.titleAccent}</span>
+          </motion.h1>
 
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-(--home-text-muted) sm:text-lg">
+          <motion.p
+            variants={heroItem}
+            className="mt-6 max-w-xl text-base leading-relaxed text-(--home-text-muted) sm:text-lg"
+          >
             {config.subtitle}
-          </p>
+          </motion.p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <HomeAction
-              href={config.primaryCta.href}
-              className="inline-flex items-center gap-2 rounded-full bg-(--home-primary) px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_36px_-16px_var(--home-primary)] transition-colors hover:bg-(--home-primary-hover)"
+          <motion.div
+            variants={heroItem}
+            className="mt-8 flex flex-wrap items-center gap-3"
+          >
+            <motion.div
+              className="inline-flex"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.2, ease: EASE }}
             >
-              {config.primaryCta.label}
-              <ArrowUpRight className="size-4" aria-hidden="true" />
-            </HomeAction>
-            <HomeAction
-              href={config.secondaryCta.href}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-(--home-text-primary) transition-colors hover:border-(--home-primary) hover:text-(--home-primary)"
+              <HomeAction
+                href={config.primaryCta.href}
+                className="inline-flex items-center gap-2 rounded-full bg-(--home-primary) px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_36px_-16px_var(--home-primary)] transition-colors hover:bg-(--home-primary-hover)"
+              >
+                {config.primaryCta.label}
+                <ArrowUpRight className="size-4" aria-hidden="true" />
+              </HomeAction>
+            </motion.div>
+            <motion.div
+              className="inline-flex"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.2, ease: EASE }}
             >
-              {config.secondaryCta.label}
-            </HomeAction>
-          </div>
+              <HomeAction
+                href={config.secondaryCta.href}
+                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-(--home-text-primary) transition-colors hover:border-(--home-primary) hover:text-(--home-primary)"
+              >
+                {config.secondaryCta.label}
+              </HomeAction>
+            </motion.div>
+          </motion.div>
 
-          <div className="mt-10 flex flex-wrap items-center gap-4">
+          <motion.div
+            variants={heroItem}
+            className="mt-10 flex flex-wrap items-center gap-4"
+          >
             <div className="flex -space-x-2">
               {config.avatars.map((initials) => (
                 <span
@@ -87,10 +129,15 @@ export default function HeroSection({ config, brand }: HeroSectionProps) {
               />
               {config.trustText}
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
 
-        <div className="relative mx-auto w-full max-w-lg">
+        <motion.div
+          className="relative mx-auto w-full max-w-lg"
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.7, ease: EASE, delay: 0.15 }}
+        >
           <div
             aria-hidden="true"
             className="absolute inset-4 -z-10 rounded-[3rem] bg-[radial-gradient(circle_at_center,var(--home-primary-soft)_1px,transparent_1px)] bg-size-[22px_22px] opacity-80"
@@ -99,7 +146,7 @@ export default function HeroSection({ config, brand }: HeroSectionProps) {
           <div className="relative mx-auto aspect-square w-full max-w-117.5">
             <div
               aria-hidden="true"
-              className="absolute left-1/2 top-1/2 size-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-(--home-primary-soft) blur-3xl"
+              className="absolute top-1/2 left-1/2 size-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-(--home-primary-soft) blur-3xl"
             />
 
             <motion.div
@@ -208,7 +255,7 @@ export default function HeroSection({ config, brand }: HeroSectionProps) {
             </motion.div>
 
             <motion.div
-              className="absolute left-1/2 top-1/2 z-20 w-52 -translate-x-1/2 -translate-y-1/2 -rotate-3"
+              className="absolute top-1/2 left-1/2 z-20 w-52 -translate-x-1/2 -translate-y-1/2 -rotate-3"
               animate={{ y: [-6, 4, -6] }}
               transition={{
                 duration: 5,
@@ -268,7 +315,7 @@ export default function HeroSection({ config, brand }: HeroSectionProps) {
             </motion.div>
 
             <motion.div
-              className="absolute bottom-[40%] right-0 z-30 hidden sm:block"
+              className="absolute right-0 bottom-[40%] z-30 hidden sm:block"
               animate={{ y: [0, 7, 0] }}
               transition={{
                 duration: 6.5,
@@ -288,10 +335,10 @@ export default function HeroSection({ config, brand }: HeroSectionProps) {
               </span>
             </motion.div>
           </div>
-        </div>
+        </motion.div>
       </div>
 
-      <div className="relative border-t border-slate-200/70 py-6">
+      {/* <div className="relative border-t border-slate-200/70 py-6">
         <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 sm:justify-between">
           <p className="text-xs font-medium uppercase tracking-wide text-(--home-text-muted)">
             {config.integrationCaption}
@@ -307,7 +354,7 @@ export default function HeroSection({ config, brand }: HeroSectionProps) {
             ))}
           </div>
         </div>
-      </div>
+      </div> */}
     </SectionShell>
   )
 }

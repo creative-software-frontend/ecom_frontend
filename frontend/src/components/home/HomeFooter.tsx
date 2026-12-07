@@ -1,18 +1,13 @@
 import { useEffect, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import {
-  ArrowUpRight,
-  ChevronUp,
-  Mail,
-  MapPin,
-  MessageCircle,
-  Phone,
-} from "lucide-react"
+import { ArrowUpRight, ChevronUp, Mail, MapPin, Phone } from "lucide-react"
+import SiWhatsapp from "@icons-pack/react-simple-icons/icons/SiWhatsapp"
 
 import type { HomeFooterConfig } from "@/data/homeConfig"
 import BrandMark from "./BrandMark"
 import HomeAction from "./HomeAction"
 import HomeBadge from "./HomeBadge"
+import { Reveal } from "./MotionReveal"
 import SocialIcon from "./SocialIcon"
 
 type HomeFooterProps = {
@@ -42,14 +37,14 @@ export default function HomeFooter({
   return (
     <footer id="footer" className="bg-(--home-dark-bg) text-white">
       <div className="mx-auto w-full max-w-7xl px-4 pt-14 sm:px-6 lg:px-8 lg:pt-16">
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-(--home-dark-surface) px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
+        <Reveal className="relative overflow-hidden rounded-2xl border border-white/10 bg-(--home-dark-surface) px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
           <svg
             aria-hidden="true"
             viewBox="0 0 220 220"
             fill="none"
             stroke="currentColor"
             strokeWidth="7"
-            className="pointer-events-none absolute -bottom-20 -right-10 size-72 text-white/5"
+            className="pointer-events-none absolute -right-10 -bottom-20 size-72 text-white/5"
           >
             <path d="M46 22h54c50 0 82 34 82 88s-32 88-82 88H46V22Z" />
             <path d="M86 60h16c27 0 44 19 44 50s-17 50-44 50H86V60Z" />
@@ -58,7 +53,7 @@ export default function HomeFooter({
 
           <div className="relative max-w-2xl">
             <HomeBadge variant="dark">{config.ctaBanner.badge}</HomeBadge>
-            <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+            <h2 className="mt-5 text-3xl leading-tight font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
               {config.ctaBanner.title}
             </h2>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-white/60">
@@ -80,7 +75,7 @@ export default function HomeFooter({
               </HomeAction>
             </div>
           </div>
-        </div>
+        </Reveal>
 
         <div className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:gap-12">
           <div>
@@ -134,7 +129,7 @@ export default function HomeFooter({
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-white">
+            <h3 className="text-sm font-semibold tracking-wide text-white uppercase">
               {config.servicesTitle}
             </h3>
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -150,7 +145,7 @@ export default function HomeFooter({
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-white">
+            <h3 className="text-sm font-semibold tracking-wide text-white uppercase">
               {config.productsTitle}
             </h3>
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -166,7 +161,7 @@ export default function HomeFooter({
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-white">
+            <h3 className="text-sm font-semibold tracking-wide text-white uppercase">
               {config.linksTitle}
             </h3>
             <ul className="mt-4 space-y-2.5">
@@ -190,7 +185,7 @@ export default function HomeFooter({
         </div>
       </div>
 
-      <div className="fixed bottom-6 right-4 z-40 flex flex-col items-center gap-3 sm:right-6">
+      <div className="fixed right-4 bottom-6 z-40 flex flex-col items-center gap-3 sm:right-6">
         <AnimatePresence>
           {showBackToTop ? (
             <motion.button
@@ -210,9 +205,13 @@ export default function HomeFooter({
         <HomeAction
           href={config.whatsapp.href}
           ariaLabel={config.whatsapp.label}
-          className="inline-flex size-12 items-center justify-center rounded-full bg-(--home-primary) text-white shadow-[0_16px_30px_-12px_var(--home-primary)] transition-colors hover:bg-(--home-primary-hover)"
+          className="inline-flex size-12 items-center justify-center rounded-full bg-(--home-success) text-white shadow-[0_16px_30px_-12px_var(--home-success)] transition-[filter] hover:brightness-90"
         >
-          <MessageCircle className="size-5" aria-hidden="true" />
+          <SiWhatsapp
+            className="size-5"
+            color="currentColor"
+            aria-hidden="true"
+          />
         </HomeAction>
       </div>
     </footer>

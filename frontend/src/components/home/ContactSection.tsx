@@ -1,9 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react"
+import { AnimatePresence, motion } from "motion/react"
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
 
 import type { HomeContactConfig } from "@/data/homeConfig"
 import HomeAction from "./HomeAction"
 import HomeBadge from "./HomeBadge"
+import { Reveal } from "./MotionReveal"
 import SectionShell from "./SectionShell"
 
 type ContactSectionProps = {
@@ -115,9 +117,9 @@ export default function ContactSection({ config }: ContactSectionProps) {
   return (
     <SectionShell id={config.id} className="bg-(--home-surface-soft)">
       <div className="grid gap-10 py-16 sm:py-20 lg:grid-cols-[0.95fr_1.05fr] lg:gap-14 lg:py-24">
-        <div className="max-w-xl">
+        <Reveal className="max-w-xl">
           <HomeBadge>{config.badge}</HomeBadge>
-          <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
+          <h2 className="mt-6 text-3xl leading-tight font-semibold tracking-tight text-(--home-text-primary) sm:text-4xl lg:text-5xl">
             {config.title}
           </h2>
           <p className="mt-5 text-base leading-relaxed text-(--home-text-muted)">
@@ -127,14 +129,14 @@ export default function ContactSection({ config }: ContactSectionProps) {
           <div className="relative mt-8 overflow-hidden rounded-2xl bg-linear-to-br from-(--home-primary) to-(--home-primary-hover) p-6 text-white shadow-[0_30px_60px_-35px_var(--home-primary)] sm:p-7">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full border border-white/10"
+              className="pointer-events-none absolute -top-10 -right-10 size-40 rounded-full border border-white/10"
             />
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -bottom-12 -left-8 size-36 rounded-full border border-white/10"
             />
 
-            <p className="text-xs font-medium uppercase tracking-wide text-white/60">
+            <p className="text-xs font-medium tracking-wide text-white/60 uppercase">
               {appointment.title}
             </p>
 
@@ -168,9 +170,9 @@ export default function ContactSection({ config }: ContactSectionProps) {
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </HomeAction>
           </div>
-        </div>
+        </Reveal>
 
-        <div
+        <Reveal
           id="demo-form"
           className="scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_30px_70px_-50px_rgba(15,23,42,0.55)] sm:p-8"
         >
@@ -189,22 +191,31 @@ export default function ContactSection({ config }: ContactSectionProps) {
             </span>
           </div>
 
-          {submitted ? (
-            <div
-              role="status"
-              className="mt-5 flex items-start gap-3 rounded-xl border border-(--home-success)/30 bg-(--home-success)/10 p-4 text-(--home-success)"
-            >
-              <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--home-success) text-white">
-                <Check className="size-3.5" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold">{config.form.successTitle}</p>
-                <p className="mt-0.5 text-xs leading-relaxed">
-                  {config.form.successMessage}
-                </p>
-              </div>
-            </div>
-          ) : null}
+          <AnimatePresence initial={false}>
+            {submitted ? (
+              <motion.div
+                key="contact-success"
+                role="status"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.25, ease: "easeOut" }}
+                className="mt-5 flex items-start gap-3 rounded-xl border border-(--home-success)/30 bg-(--home-success)/10 p-4 text-(--home-success)"
+              >
+                <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--home-success) text-white">
+                  <Check className="size-3.5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold">
+                    {config.form.successTitle}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed">
+                    {config.form.successMessage}
+                  </p>
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -318,17 +329,14 @@ export default function ContactSection({ config }: ContactSectionProps) {
                     ))}
                   </select>
                   <ChevronDown
-                    className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+                    className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-slate-400"
                     aria-hidden="true"
                   />
                 </div>
               </FormField>
             </div>
 
-            <FormField
-              htmlFor="contact-service"
-              label={fields.serviceLabel}
-            >
+            <FormField htmlFor="contact-service" label={fields.serviceLabel}>
               <div className="relative">
                 <select
                   id="contact-service"
@@ -349,16 +357,13 @@ export default function ContactSection({ config }: ContactSectionProps) {
                   ))}
                 </select>
                 <ChevronDown
-                  className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+                  className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-slate-400"
                   aria-hidden="true"
                 />
               </div>
             </FormField>
 
-            <FormField
-              htmlFor="contact-message"
-              label={fields.messageLabel}
-            >
+            <FormField htmlFor="contact-message" label={fields.messageLabel}>
               <textarea
                 id="contact-message"
                 name="message"
@@ -419,7 +424,7 @@ export default function ContactSection({ config }: ContactSectionProps) {
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </button>
           </form>
-        </div>
+        </Reveal>
       </div>
     </SectionShell>
   )

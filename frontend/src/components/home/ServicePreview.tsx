@@ -1,6 +1,9 @@
+import { motion } from "motion/react"
 import { Sparkles } from "lucide-react"
 
 import type { HomeServicePreview } from "@/data/homeConfig"
+
+const EASE = [0.22, 1, 0.36, 1] as const
 
 type ServicePreviewProps = {
   preview: HomeServicePreview
@@ -50,9 +53,16 @@ export default function ServicePreview({
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-2.5">
-          {preview.kpis.map((kpi) => (
-            <div
+          {preview.kpis.map((kpi, index) => (
+            <motion.div
               key={kpi.label}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.3,
+                delay: index * 0.05,
+                ease: EASE,
+              }}
               className="rounded-xl border border-slate-200/70 bg-white p-3"
             >
               <p className="text-xs text-(--home-text-muted)">{kpi.label}</p>
@@ -62,7 +72,7 @@ export default function ServicePreview({
               <p className="mt-0.5 text-xs font-medium text-(--home-success)">
                 {kpi.delta}
               </p>
-            </div>
+            </motion.div>
           ))}
         </div>
 
@@ -77,9 +87,16 @@ export default function ServicePreview({
           </div>
           <div className="mt-4 flex h-28 items-end gap-1.5 sm:gap-2">
             {preview.bars.map((bar, index) => (
-              <div
+              <motion.div
                 key={`${preview.chartTitle}-${index}`}
-                className="flex-1 rounded-t-md bg-linear-to-t from-(--home-primary)/70 to-(--home-primary) transition-all duration-500"
+                initial={{ scaleY: 0 }}
+                animate={{ scaleY: 1 }}
+                transition={{
+                  duration: 0.45,
+                  delay: index * 0.04,
+                  ease: EASE,
+                }}
+                className="flex-1 origin-bottom rounded-t-md bg-linear-to-t from-(--home-primary)/70 to-(--home-primary)"
                 style={{ height: `${Math.max(8, Math.min(100, bar))}%` }}
               />
             ))}
@@ -105,7 +122,7 @@ export default function ServicePreview({
                   />
                 ))}
               </div>
-              <span className="absolute right-3 top-2 flex size-2">
+              <span className="absolute top-2 right-3 flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-(--home-primary) opacity-60" />
                 <span className="relative inline-flex size-2 rounded-full bg-(--home-primary)" />
               </span>

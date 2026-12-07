@@ -1,10 +1,5 @@
 /**
  * DZKOM homepage configuration.
- *
- * Everything rendered by the public homepage is described here so a future
- * Super Admin settings table (PlatformHomeSettings) can persist this exact
- * JSON-serializable shape and render a different homepage with zero
- * component edits.
  */
 
 export interface HomeLink {
@@ -25,77 +20,24 @@ export interface HomeTheme {
   success: string
 }
 
-// Mega Menu Specific Types
-export interface NavMegaServiceItem {
-  icon: string
-  title: string
-  description: string
+export interface HomeNavChild {
+  label: string
   href: string
+  description: string
+  icon?: string
 }
 
-export interface NavMegaProductItem {
-  icon: string
-  title: string
-  badge: string
-  badgeColor?: string
-  description: string
-  statusText?: string
-  ctaLabel?: string
+export interface HomeNavItem {
+  label: string
   href: string
-}
-
-export interface NavMegaIndustryItem {
-  name: string
-  subtitle: string
-  bullets: string[]
-  moreLabel: string
-  href: string
-}
-
-export interface NavMegaResourceItem {
-  icon: string
-  title: string
-  description: string
-  href: string
+  children?: HomeNavChild[]
 }
 
 export interface HomeNavConfig {
-  logoUrl: string
+  logoUrl?: string
+  items: HomeNavItem[]
   demoCta: HomeLink
   loginLink: HomeLink
-  servicesMega: {
-    title: string
-    subtitle: string
-    footerPrompt: string
-    footerLink: HomeLink
-    items: NavMegaServiceItem[]
-  }
-  productsMega: {
-    title: string
-    subtitle: string
-    footerPrompt: string
-    footerLink: HomeLink
-    items: NavMegaProductItem[]
-  }
-  industriesMega: {
-    title: string
-    subtitle: string
-    footerPrompt: string
-    footerLink: HomeLink
-    items: NavMegaIndustryItem[]
-  }
-  resourcesMega: {
-    title: string
-    subtitle: string
-    items: NavMegaResourceItem[]
-    featured: {
-      badge: string
-      title: string
-      description: string
-      buttonLabel: string
-      downloadUrl: string
-    }
-  }
 }
 
 export interface HomeHeroChip {
@@ -127,6 +69,18 @@ export interface HomeHighlight {
   icon: string
 }
 
+export interface HomePartnerItem {
+  id: string
+  name: string
+  logoUrl?: string
+  href?: string
+}
+
+export interface HomePartnersConfig {
+  title: string
+  items: HomePartnerItem[]
+}
+
 export interface HomeAboutConfig {
   id: string
   badge: string
@@ -135,6 +89,7 @@ export interface HomeAboutConfig {
   secondaryDescription: string
   highlights: HomeHighlight[]
   cta: HomeLink
+  partners: HomePartnersConfig
 }
 
 export interface HomeServiceKpi {
@@ -428,225 +383,170 @@ export const DEFAULT_HOME_CONFIG: HomeConfig = {
     success: "#059669",
   },
   nav: {
-    logoUrl: "/logo.png", // শপ ওনার পরে ইচ্ছামতো লোগো বসাতে পারবেন
+    logoUrl: "/logo.png",
     demoCta: { label: "Book A Demo", href: "#contact" },
     loginLink: { label: "Login", href: "/login" },
-
-    // 1. Service Mega Menu (from Screenshot 1)
-    servicesMega: {
-      title: "Our Services",
-      subtitle: "Software, automation and support for growing businesses.",
-      footerPrompt: "Not sure which service fits your project?",
-      footerLink: { label: "Talk to our team", href: "#contact" },
-      items: [
-        {
-          icon: "CodeXml",
-          title: "Software Development",
-          description:
-            "Custom software built for performance, scale and reliability.",
-          href: "#services",
-        },
-        {
-          icon: "Briefcase",
-          title: "Business Automation",
-          description: "Automate workflows and systems to save time and cost.",
-          href: "#services",
-        },
-        {
-          icon: "Globe",
-          title: "Website Development",
-          description: "Fast, responsive and SEO-friendly websites.",
-          href: "#services",
-        },
-        {
-          icon: "ShoppingBag",
-          title: "E-commerce Solutions",
-          description: "Online stores with secure payments and inventory.",
-          href: "#services",
-        },
-        {
-          icon: "Cloud",
-          title: "SaaS Development",
-          description: "End-to-end SaaS platforms with subscriptions.",
-          href: "#services",
-        },
-        {
-          icon: "Headphones",
-          title: "Cloud & IT Support",
-          description:
-            "Hosting, maintenance and support that keeps you running.",
-          href: "#services",
-        },
-        {
-          icon: "Sparkles",
-          title: "AI/ML Integration",
-          description: "Add AI features and smart automation to your systems.",
-          href: "#services",
-        },
-        {
-          icon: "Smartphone",
-          title: "Mobile App Development",
-          description: "Android and iOS apps for your customers and teams.",
-          href: "#services",
-        },
-      ],
-    },
-
-    // 2. Products Mega Menu (from Screenshot 2)
-    productsMega: {
-      title: "Our Products",
-      subtitle: "Ready-to-use software built and supported by DZKOM.",
-      footerPrompt: "See Sellix and Clicko working with your own data.",
-      footerLink: { label: "Book a demo", href: "#contact" },
-      items: [
-        {
-          icon: "ShoppingBag",
-          title: "Sellix",
-          badge: "Retail POS",
-          badgeColor: "bg-blue-50 text-blue-600 border-blue-200",
-          description:
-            "All-in-one POS and business management for multi-branch retail.",
-          ctaLabel: "Explore Sellix",
-          href: "#products",
-        },
-        {
-          icon: "Store",
-          title: "Clicko",
-          badge: "E-commerce",
-          badgeColor: "bg-indigo-50 text-indigo-600 border-indigo-200",
-          description:
-            "All-in-one e-commerce management for online and F-commerce.",
-          ctaLabel: "Explore Clicko",
-          href: "#products",
-        },
-        {
-          icon: "GraduationCap",
-          title: "Education Management",
-          badge: "Coming soon",
-          badgeColor: "bg-slate-50 text-slate-500 border-slate-200",
-          description:
-            "Students, courses, admissions and academics in one platform.",
-          statusText: "In development",
-          href: "#products",
-        },
-        {
-          icon: "LayoutDashboard",
-          title: "Workspace Automation",
-          badge: "Coming soon",
-          badgeColor: "bg-slate-50 text-slate-500 border-slate-200",
-          description: "Create, manage, and publish website content with ease.",
-          statusText: "In development",
-          href: "#products",
-        },
-      ],
-    },
-
-    // 3. Industries Mega Menu (from Screenshot 3)
-    industriesMega: {
-      title: "Industries We Serve",
-      subtitle:
-        "Products and custom software shaped around how your business works.",
-      footerPrompt: "Don't see your industry? We build for it too.",
-      footerLink: { label: "Contact us", href: "#contact" },
-      items: [
-        {
-          name: "Sellix",
-          subtitle: "Retail POS & management",
-          bullets: [
-            "Grocery & Supermarkets",
-            "Restaurants & Cafés",
-            "Fashion & Lifestyle",
-            "Electronics & Mobile",
-          ],
-          moreLabel: "+4 more industries",
-          href: "#works",
-        },
-        {
-          name: "Clicko",
-          subtitle: "E-commerce management",
-          bullets: [
-            "F-commerce Sellers",
-            "Online Retail Brands",
-            "Fashion & Lifestyle",
-            "Electronics & Gadgets",
-          ],
-          moreLabel: "+3 more industries",
-          href: "#works",
-        },
-        {
-          name: "Custom Software",
-          subtitle: "DZKOM services by industry",
-          bullets: [
-            "Education & Consultancy",
-            "Retail & POS",
-            "Wholesale & Distribution",
-            "E-commerce",
-            "Restaurants & Food Service",
-            "Electronics & Industrial Supply",
-          ],
-          moreLabel: "+5 more industries",
-          href: "#works",
-        },
-      ],
-    },
-
-    // 4. Resources Mega Menu (from Screenshot 4)
-    resourcesMega: {
-      title: "Resources",
-      subtitle: "Our work, product documents and the latest from DZKOM.",
-      items: [
-        {
-          icon: "Briefcase",
-          title: "Portfolio",
-          description:
-            "Websites, ERPs, CRMs and stores we have built for clients.",
-          href: "#works",
-        },
-        {
-          icon: "Workflow",
-          title: "Case Studies",
-          description:
-            "The challenge, the solution and the results, project by project.",
-          href: "#works",
-        },
-        {
-          icon: "CodeXml",
-          title: "Blog",
-          description: "Tips and insights on technology and business growth.",
-          href: "#blog",
-        },
-        {
-          icon: "Sparkles",
-          title: "News & Insights",
-          description:
-            "Company news, product launches and events we take part in.",
-          href: "#blog",
-        },
-        {
-          icon: "ChartColumn",
-          title: "Datasheets",
-          description: "Product features and specifications at a glance.",
-          href: "#products",
-        },
-        {
-          icon: "SquareCode",
-          title: "Brochures",
-          description:
-            "Downloadable brochures for Sellix, Clicko and DZKOM services.",
-          href: "#products",
-        },
-      ],
-      featured: {
-        badge: "FEATURED DOWNLOAD",
-        title: "DZKOM Company Profile",
-        description:
-          "Who we are, what we build and the clients we work with, in one PDF.",
-        buttonLabel: "Download PDF",
-        downloadUrl: "#contact",
+    items: [
+      { label: "Home", href: "#home" },
+      {
+        label: "Service",
+        href: "#services",
+        children: [
+          {
+            icon: "CodeXml",
+            label: "Software Development",
+            description: "Custom platforms, APIs & internal tools",
+            href: "#services",
+          },
+          {
+            icon: "Workflow",
+            label: "Business Automation",
+            description: "Automate workflows to save time",
+            href: "#services",
+          },
+          {
+            icon: "Globe",
+            label: "Website Development",
+            description: "Fast, SEO-ready marketing sites",
+            href: "#services",
+          },
+          {
+            icon: "ShoppingBag",
+            label: "E-commerce Solutions",
+            description: "Storefronts, checkout & payments",
+            href: "#services",
+          },
+          {
+            icon: "Cloud",
+            label: "SaaS Development",
+            description: "Multi-tenant products built to scale",
+            href: "#services",
+          },
+          {
+            icon: "Smartphone",
+            label: "Mobile App Development",
+            description: "Native iOS and Android apps",
+            href: "#services",
+          },
+        ],
       },
-    },
+      {
+        label: "Industries",
+        href: "#works",
+        children: [
+          {
+            icon: "Store",
+            label: "Retail & POS",
+            description: "Counters, branches and inventory",
+            href: "#works",
+          },
+          {
+            icon: "ShoppingBag",
+            label: "E-commerce Brands",
+            description: "D2C brands and marketplaces",
+            href: "#works",
+          },
+          {
+            icon: "GraduationCap",
+            label: "Education",
+            description: "Schools, academies and cohorts",
+            href: "#works",
+          },
+          {
+            icon: "ShieldCheck",
+            label: "Healthcare",
+            description: "Clinics, pharmacies & diagnostics",
+            href: "#works",
+          },
+          {
+            icon: "Rocket",
+            label: "Startups",
+            description: "MVPs that grow into platforms",
+            href: "#works",
+          },
+          {
+            icon: "Briefcase",
+            label: "Wholesale & Logistics",
+            description: "Distribution and B2B ordering",
+            href: "#works",
+          },
+        ],
+      },
+      {
+        label: "Resources",
+        href: "#blog",
+        children: [
+          {
+            icon: "BookOpen",
+            label: "Blog",
+            description: "Playbooks from our product team",
+            href: "#blog",
+          },
+          {
+            icon: "Info",
+            label: "FAQs",
+            description: "Answers to common questions",
+            href: "#faq",
+          },
+          {
+            icon: "Trophy",
+            label: "Case Studies",
+            description: "Measurable project results",
+            href: "#works",
+          },
+          {
+            icon: "Users",
+            label: "Our Clients",
+            description: "Brands building with DZKOM",
+            href: "#clients",
+          },
+        ],
+      },
+      {
+        label: "About",
+        href: "#about",
+        children: [
+          {
+            icon: "Info",
+            label: "Overview",
+            description: "Who we are and how we build",
+            href: "#about",
+          },
+          {
+            icon: "Users",
+            label: "Leadership",
+            description: "Meet the engineering team",
+            href: "#about",
+          },
+          {
+            icon: "Trophy",
+            label: "Awards",
+            description: "Industry honors and recognition",
+            href: "#about",
+          },
+          {
+            icon: "Handshake",
+            label: "Customers",
+            description: "Trusted by industry leaders",
+            href: "#clients",
+          },
+          {
+            icon: "Briefcase",
+            label: "Careers",
+            description: "Join the DZKOM team",
+            href: "#contact",
+          },
+          {
+            icon: "Target",
+            label: "Mission & Vision",
+            description: "Why we exist and where we are heading",
+            href: "#about",
+          },
+        ],
+      },
+      { label: "Contact", href: "#contact" },
+    ],
   },
-
   hero: {
     id: "home",
     badge: "We build, You scale",
@@ -697,6 +597,16 @@ export const DEFAULT_HOME_CONFIG: HomeConfig = {
       { value: "24/7", label: "Support coverage", icon: "Headphones" },
     ],
     cta: { label: "Work with our team", href: "#contact" },
+    partners: {
+      title: "Our Partners",
+      items: [
+        { id: "digitalocean", name: "DigitalOcean" },
+        { id: "zoho", name: "Zoho" },
+        { id: "odoo", name: "odoo" },
+        { id: "meta", name: "Meta" },
+        { id: "microsoft", name: "Microsoft" },
+      ],
+    },
   },
   services: {
     id: "services",
@@ -1017,26 +927,16 @@ export const DEFAULT_HOME_CONFIG: HomeConfig = {
     subtitle:
       "A pragmatic stack we have shipped with for years — chosen for speed, stability and the ability to hire for it.",
     items: [
-      { id: "vuejs", label: "Vue.js" },
       { id: "react", label: "React" },
-      { id: "jquery", label: "jQuery" },
-      { id: "bootstrap", label: "Bootstrap" },
-      { id: "tailwindcss", label: "tailwindcss" },
-      { id: "laravel", label: "Laravel" },
-      { id: "php", label: "php" },
-      { id: "adobe", label: "Adobe" },
-      { id: "fastapi", label: "FastAPI" },
-      { id: "node", label: "node" },
-      { id: "go", label: "GO" },
-      { id: "postgresql", label: "PostgreSQL" },
-      { id: "mysql", label: "MySQL" },
-      { id: "mongodb", label: "mongoDB" },
-      { id: "firebase", label: "Firebase" },
-      { id: "wordpress", label: "WordPress" },
-      { id: "webflow", label: "webflow" },
-      { id: "framer", label: "Framer" },
-      { id: "figma", label: "Figma" },
       { id: "typescript", label: "TypeScript" },
+      { id: "tailwindcss", label: "Tailwind CSS 4" },
+      { id: "tanstack-query", label: "TanStack Query" },
+      { id: "react-hook-form", label: "React Hook Form" },
+      { id: "zod", label: "Zod" },
+      { id: "express", label: "Express" },
+      { id: "prisma", label: "Prisma" },
+      { id: "mysql", label: "MySQL" },
+      { id: "node", label: "Node.js" },
     ],
   },
   testimonials: {

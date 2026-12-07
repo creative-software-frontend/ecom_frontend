@@ -19,6 +19,13 @@ import SiTypescript from "@icons-pack/react-simple-icons/icons/SiTypescript"
 import SiVuedotjs from "@icons-pack/react-simple-icons/icons/SiVuedotjs"
 import SiWebflow from "@icons-pack/react-simple-icons/icons/SiWebflow"
 import SiWordpress from "@icons-pack/react-simple-icons/icons/SiWordpress"
+import {
+  SiExpress,
+  SiPrisma,
+  SiReacthookform,
+  SiTanstack,
+  SiZod,
+} from "@icons-pack/react-simple-icons"
 
 type TechIconProps = {
   className?: string
@@ -54,7 +61,6 @@ const TECH_ICONS: Record<string, TechIconComponent> = {
   node: SiNodedotjs,
   go: SiGo,
   postgresql: SiPostgresql,
-  mysql: SiMysql,
   mongodb: SiMongodb,
   firebase: SiFirebase,
   wordpress: SiWordpress,
@@ -62,6 +68,12 @@ const TECH_ICONS: Record<string, TechIconComponent> = {
   framer: SiFramer,
   figma: SiFigma,
   typescript: SiTypescript,
+  zod: SiZod,
+  "tanstack-query": SiTanstack,
+  "react-hook-form": SiReacthookform,
+  express: SiExpress,
+  prisma: SiPrisma,
+  mysql: SiMysql,
 }
 
 type TechIconRendererProps = {
@@ -80,7 +92,9 @@ export default function TechIcon({
   const Icon = TECH_ICONS[id]
   if (!Icon) {
     return (
-      <span className={`${className} flex items-center justify-center font-semibold`}>
+      <span
+        className={`${className} flex items-center justify-center font-semibold`}
+      >
         {id.slice(0, 2).toUpperCase()}
       </span>
     )
