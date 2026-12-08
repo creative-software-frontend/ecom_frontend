@@ -39,12 +39,18 @@ import {
   Download,
   Eye,
   MoreVertical,
+  Phone,
   Plus,
   Printer,
   Search,
   Truck,
 } from "lucide-react"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
+import {
+  buildOrderWhatsAppMessage,
+  buildTelHref,
+  buildWhatsAppHref,
+} from "../../lib/phoneLinks"
 import { InlineNotice } from "../common/InlineNotice"
 import { OrdersMetricsCards } from "./OrdersMetricsCards"
 import { useCourierAccountsQuery } from "../../hooks/useCourierQuery"
@@ -56,6 +62,7 @@ import {
 } from "./DispatchCourierModal"
 import { useAuth } from "../../auth/AuthProvider"
 import { can, canAny } from "../../lib/permissions"
+import { SiWhatsapp } from "@icons-pack/react-simple-icons"
 
 const COURIER_ABBR: Record<string, string> = {
   steadfast: "SF",
@@ -458,20 +465,63 @@ export function OrdersView({
         name: "Customer",
         selector: (row) => row.customerName,
         sortable: true,
-        cell: (row) => (
-          <div className="space-y-0.5 py-0.5">
-            <div className="font-semibold text-(--text-primary)">
-              {row.customerName}
+        minWidth: "220px",
+        cell: (row) => {
+          const telHref = buildTelHref(row.customerPhone)
+          const waHref = buildWhatsAppHref(
+            row.customerPhone,
+            buildOrderWhatsAppMessage({
+              customerName: row.customerName,
+              shopName: row.shopName || `Shop #${row.shopId}`,
+              shopId: row.shopId,
+              orderNumber: row.orderNumber,
+              totalTaka: formatTaka(row.total),
+            })
+          )
+
+          return (
+            <div className="space-y-0.5 py-0.5">
+              <div className="font-semibold text-(--text-primary)">
+                {row.customerName}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="min-w-0 truncate text-xs text-(--text-muted) tabular-nums">
+                  {row.customerPhone}
+                </div>
+                {telHref ? (
+                  <a
+                    href={telHref}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`Call ${row.customerName}`}
+                    title={`Call ${row.customerPhone}`}
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded border border-(--border-light) text-(--text-muted) transition-colors hover:border-(--primary) hover:text-(--primary)"
+                  >
+                    <Phone className="size-3.5" />
+                  </a>
+                ) : null}
+                {waHref ? (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`WhatsApp ${row.customerName}`}
+                    title="Send WhatsApp message"
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded border border-(--border-light) text-(--text-muted) transition-colors hover:border-(--primary) hover:text-(--primary)"
+                  >
+                    <SiWhatsapp className="size-3.5" />
+                  </a>
+                ) : null}
+              </div>
+              <div
+                className="truncate text-xs text-(--text-muted)"
+                title={row.customerAddress}
+              >
+                {row.customerAddress}
+              </div>
             </div>
-            <div className="text-xs text-(--text-muted) tabular-nums">
-              {row.customerPhone}
-            </div>
-            <div className="text-xs text-(--text-muted) tabular-nums">
-              {row.customerAddress}
-            </div>
-          </div>
-        ),
-        minWidth: "180px",
+          )
+        },
       },
       {
         name: "Delivery Area",

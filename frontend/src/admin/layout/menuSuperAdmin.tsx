@@ -38,15 +38,16 @@ export const superAdminMenu: MenuItem[] = [
     href: "/admin/demo-requests",
     icon: Inbox,
   },
-  { type: "link", label: "News", href: "/admin/news", icon: Megaphone },
   {
     type: "link",
     label: "Recharges",
     href: "/admin/recharges",
     icon: Wallet,
   },
+  { type: "link", label: "News", href: "/admin/news", icon: Megaphone },
+
   { type: "link", label: "Support", href: "/admin/support", icon: LifeBuoy },
-  { type: "link", label: "Audit Log", href: "/admin/audit", icon: ScrollText },
+  { type: "link", label: "Audit Logs", href: "/admin/audit", icon: ScrollText },
   {
     type: "link",
     label: "Platform Settings",

@@ -15,6 +15,7 @@ import type {
   ShopsListResponse,
   AuditLogResponse,
   AuditLogQueryParams,
+  AuditFilterOptions,
   UpdateShopInput,
   CreateShopInput,
   ShopListParams,
@@ -186,6 +187,9 @@ export const superAdminApi = {
           planName: plans[index % plans.length], // ডামি
           expiresAt: shop.expiryDate || shop.trialEndsAt || null,
           userCount: shop.userCount || 0,
+          accountBalance: Number((shop as unknown as { accountBalance?: number }).accountBalance ?? 0),
+          smsBalance: Number((shop as unknown as { smsBalance?: number }).smsBalance ?? 0),
+          ordersLast30Days: Number((shop as unknown as { ordersLast30Days?: number }).ordersLast30Days ?? 0),
         }))
 
         // সার্চ ফিল্টার (Name বা Slug দিয়ে)
@@ -276,11 +280,20 @@ export const superAdminApi = {
       const qs = buildQueryString({
         page: params.page,
         limit: params.limit,
-        q: params.q,
+        q: params.q?.trim(),
+        category: params.category,
         action: params.action,
+        userId: params.userId,
         shopId: params.shopId,
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
       })
       return apiRequest<AuditLogResponse>(withQuery(`${BASE}/audit`, qs), {
+        signal,
+      })
+    },
+    options(signal?: AbortSignal): Promise<AuditFilterOptions> {
+      return apiRequest<AuditFilterOptions>(`${BASE}/audit/options`, {
         signal,
       })
     },

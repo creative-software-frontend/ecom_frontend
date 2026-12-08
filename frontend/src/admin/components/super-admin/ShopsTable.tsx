@@ -3,12 +3,13 @@ import {
   MoreVertical,
   ExternalLink,
   Lock,
+  MessageSquare,
   Pencil,
   Power,
   PowerOff,
 } from "lucide-react"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
-import { formatDate } from "../../lib/formatTime"
+import { formatTaka } from "../../lib/orderStatus"
 import type { SuperAdminShopListItem } from "../../types/superAdmin"
 import { PortalActionMenu } from "../common/PortalActionMenu"
 
@@ -33,6 +34,7 @@ type ShopsTableProps = {
   onEdit: (shop: SuperAdminShopListItem) => void
   onToggleStatus: (shop: SuperAdminShopListItem) => void
   onManageCourierLocks?: (shop: SuperAdminShopListItem) => void
+  onMessage?: (shop: SuperAdminShopListItem) => void
 }
 
 export function ShopsTable({
@@ -41,6 +43,7 @@ export function ShopsTable({
   onEdit,
   onToggleStatus,
   onManageCourierLocks,
+  onMessage,
 }: ShopsTableProps) {
   const columns: TableColumn<SuperAdminShopListItem>[] = [
     {
@@ -96,15 +99,29 @@ export function ShopsTable({
       },
     },
     {
-      name: "PLAN & EXPIRY",
-      minWidth: "200px",
+      name: "ORDER SUMMARY (30D)",
+      minWidth: "190px",
       cell: (row) => (
         <div>
-          <p className="text-sm text-(--text-primary)">{row.planName}</p>
+          <p className="text-sm font-semibold tabular-nums text-(--text-primary)">
+            {row.ordersLast30Days} orders
+          </p>
           <p className="text-xs text-(--text-muted)">
-            {row.expiresAt
-              ? `Expires ${formatDate(row.expiresAt)}`
-              : "No expiry"}
+            Last 30 days (excl. cancelled)
+          </p>
+        </div>
+      ),
+    },
+    {
+      name: "BALANCE",
+      minWidth: "140px",
+      cell: (row) => (
+        <div>
+          <p className="text-sm font-semibold tabular-nums text-(--text-primary)">
+            {formatTaka(row.accountBalance)}
+          </p>
+          <p className="text-xs tabular-nums text-(--text-muted)">
+            SMS: {formatTaka(row.smsBalance)}
           </p>
         </div>
       ),
@@ -160,6 +177,21 @@ export function ShopsTable({
                   >
                     <Lock className="size-3.5" />
                     API Locks
+                  </button>
+                )}
+
+                {onMessage && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeMenu()
+                      onMessage(row)
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                  >
+                    <MessageSquare className="size-3.5" />
+                    Message
                   </button>
                 )}
 

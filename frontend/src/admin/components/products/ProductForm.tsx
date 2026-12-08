@@ -297,7 +297,7 @@ export function ProductForm({
           size,
           color,
           price: sellingPrice || 0,
-          sku: `PZ-${size}-${color.substring(0, 3).toUpperCase()}`,
+          sku: `${size}-${color.substring(0, 3).toUpperCase()}`,
           stock: 0,
         })
       }
@@ -1029,11 +1029,8 @@ export function ProductForm({
                 />
               </div>
               <div className="flex flex-wrap gap-2">
-                <span className="flex items-center gap-1 rounded border border-(--border-light) bg-(--bg-app) px-2 py-1 text-xs">
-                  Jingseng Plus <X className="size-3 cursor-pointer" />
-                </span>
-                <span className="flex items-center gap-1 rounded border border-(--border-light) bg-(--bg-app) px-2 py-1 text-xs">
-                  Ling Long Capsules <X className="size-3 cursor-pointer" />
+                <span className="rounded border border-dashed border-(--border-light) px-2 py-1 text-xs text-(--text-muted)">
+                  No related products linked
                 </span>
               </div>
             </SettingsCard>

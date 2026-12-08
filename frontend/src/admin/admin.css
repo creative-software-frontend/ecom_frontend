@@ -13,6 +13,7 @@
   --primary-hover: #008378;
   --primary-active: #005049;
   --primary-soft: #f4fffc;
+  --whatsapp-brand: #25d366;
 
   /* Platform role accent */
   --platform-primary: #4f46e5;
@@ -86,6 +87,10 @@
 .admin-root .tabular-nums {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
+}
+
+.admin-root a[aria-label^="WhatsApp"] > svg {
+  color: var(--whatsapp-brand);
 }
 
 /* Reusable Admin Component Classes */

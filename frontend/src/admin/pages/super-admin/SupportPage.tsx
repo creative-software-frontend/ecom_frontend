@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useSearchParams } from "react-router"
 import {
   CheckCheck,
   Clock,
@@ -7,6 +8,7 @@ import {
   Image,
   Loader2,
   MessageCircle,
+  Plus,
   RotateCcw,
   Search,
   Send,
@@ -15,7 +17,10 @@ import {
 import {
   superSupportApi,
   superSupportQueryKeys,
+  TICKET_CATEGORIES,
   type SupportMessageDto,
+  type SuperCreateTicketInput,
+  type TicketCategory,
   type TicketStatus,
 } from "../../api/supportApi"
 import { superAdminApi } from "../../api/superAdminApi"
@@ -24,6 +29,7 @@ import { InlineNotice } from "../../components/common/InlineNotice"
 import { LoadingState } from "../../components/common/LoadingState"
 import { StatusBadge } from "../../components/common/StatusBadge"
 import { DialogShell } from "../../components/common/DialogShell"
+import { ImageUploadField } from "../../components/common/ImageUploadField"
 import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { getErrorMessage } from "../../lib/errors"
 import { formatTimestamp, relativeTime } from "../../lib/formatTime"
@@ -65,15 +71,22 @@ const noticeClassName = (tone: Notice["tone"]) =>
 
 export default function SupportPage() {
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialShopParam = searchParams.get("shopId")
+  const initialShopId = initialShopParam && Number.isInteger(Number(initialShopParam)) && Number(initialShopParam) > 0
+    ? Number(initialShopParam)
+    : "all"
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<FilterTab>("all")
-  const [shopId, setShopId] = useState<number | "all">("all")
+  const [shopId, setShopId] = useState<number | "all">(initialShopId)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [replyText, setReplyText] = useState("")
   const [replyAttachmentUrl, setReplyAttachmentUrl] = useState<string | null>(null)
   const [replyAttachmentError, setReplyAttachmentError] = useState<string | null>(null)
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [showNewModal, setShowNewModal] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const replyFileInputRef = useRef<HTMLInputElement>(null)
   const debouncedSearch = useDebouncedValue(search, 300)
@@ -82,6 +95,8 @@ export default function SupportPage() {
     queryKey: ["admin", "super", "shops", "list"],
     queryFn: ({ signal }) => superAdminApi.shops.list(signal),
   })
+
+
 
   const listParams = useMemo(
     () => ({
@@ -106,23 +121,18 @@ export default function SupportPage() {
     closed: 0,
   }
 
-  useEffect(() => {
-    if (items.length === 0) {
-      if (selectedId !== null) setSelectedId(null)
-      return
-    }
-    if (selectedId === null || !items.some((ticket) => ticket.id === selectedId)) {
-      setSelectedId(items[0]!.id)
-    }
-  }, [items, selectedId])
+  const effectiveSelectedId =
+    selectedId !== null && items.some((ticket) => ticket.id === selectedId)
+      ? selectedId
+      : (items[0]?.id ?? null)
 
   const detailQuery = useQuery({
-    queryKey: superSupportQueryKeys.detail(selectedId ?? 0),
+    queryKey: superSupportQueryKeys.detail(effectiveSelectedId ?? 0),
     queryFn: ({ signal }) => {
-      if (selectedId === null) throw new Error("Missing ticket id")
-      return superSupportApi.get(selectedId, signal)
+      if (effectiveSelectedId === null) throw new Error("Missing ticket id")
+      return superSupportApi.get(effectiveSelectedId, signal)
     },
-    enabled: selectedId !== null,
+    enabled: effectiveSelectedId !== null,
   })
   const ticket = detailQuery.data ?? null
 
@@ -175,17 +185,44 @@ export default function SupportPage() {
     },
   })
 
+  const createMutation = useMutation({
+    mutationFn: (input: SuperCreateTicketInput) => superSupportApi.create(input),
+    onSuccess: (created) => {
+      setCreateError(null)
+      setShowNewModal(false)
+      setStatusFilter("all")
+      const targetShopId = created.shopId
+      setShopId(targetShopId)
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set("shopId", String(targetShopId))
+        return next
+      })
+      setSelectedId(created.id)
+      setReplyText("")
+      setReplyAttachmentUrl(null)
+      setReplyAttachmentError(null)
+      void queryClient.invalidateQueries({ queryKey: superSupportQueryKeys.all })
+      setNotice({
+        tone: "success",
+        message: `Message sent to ${created.shop?.name ?? "shop"}.`,
+      })
+    },
+    onError: (error) => {
+      setCreateError(getErrorMessage(error, "Failed to send the message."))
+    },
+  })
+
+  function openNewTicket() {
+    setCreateError(null)
+    setNotice(null)
+    setShowNewModal(true)
+  }
+
   const messageCount = ticket?.messages.length ?? 0
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [selectedId, messageCount])
-
-  useEffect(() => {
-    setReplyText("")
-    setReplyAttachmentUrl(null)
-    setReplyAttachmentError(null)
-    setUploadingAttachment(false)
-  }, [selectedId])
+  }, [effectiveSelectedId, messageCount])
 
   async function handleReplyAttachmentChange(file: File | null) {
     if (!file) return
@@ -247,13 +284,16 @@ export default function SupportPage() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={shopId}
-            onChange={(event) =>
-              setShopId(
-                event.target.value === "all"
-                  ? "all"
-                  : Number(event.target.value)
-              )
-            }
+            onChange={(event) => {
+              const next = event.target.value === "all" ? "all" : Number(event.target.value)
+              setShopId(next)
+              setSearchParams((prev) => {
+                const params = new URLSearchParams(prev)
+                if (next === "all") params.delete("shopId")
+                else params.set("shopId", String(next))
+                return params
+              })
+            }}
             aria-label="Filter by shop"
             className="h-8 rounded-md border border-(--border-light) bg-(--bg-app) px-2 text-xs text-(--text-primary) outline-none focus:border-primary"
           >
@@ -264,6 +304,14 @@ export default function SupportPage() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={openNewTicket}
+            className="admin-template-button admin-template-button--primary flex h-8 items-center gap-1.5 px-3 text-xs"
+          >
+            <Plus className="size-3.5" />
+            New Message
+          </button>
           <span className="rounded-full bg-(--bg-app) px-2.5 py-1 text-xs font-medium text-(--text-muted) tabular-nums">
             Total {counts.total}
           </span>
@@ -358,9 +406,14 @@ export default function SupportPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setSelectedId(item.id)}
+                  onClick={() => {
+                    setSelectedId(item.id)
+                    setReplyText("")
+                    setReplyAttachmentUrl(null)
+                    setReplyAttachmentError(null)
+                  }}
                   className={`w-full border-b border-(--border-light) px-4 py-3 text-left transition-colors ${
-                    selectedId === item.id
+                    effectiveSelectedId === item.id
                       ? "border-l-2 border-l-primary bg-primary/5"
                       : "hover:bg-(--bg-app)"
                   }`}
@@ -400,7 +453,7 @@ export default function SupportPage() {
                 <MessageCircle className="size-8 text-(--text-muted) opacity-50" />
               </div>
               <p className="text-sm text-(--text-muted)">
-                {selectedId === null
+                {effectiveSelectedId === null
                   ? "Choose a ticket to see the conversation."
                   : "Loading ticket…"}
               </p>
@@ -584,6 +637,18 @@ export default function SupportPage() {
           )}
         </div>
       </div>
+
+      {showNewModal && (
+        <NewSupportMessageModal
+          shops={(shopsQuery.data ?? []).map((shop) => ({ id: shop.id, name: shop.name }))}
+          initialShopId={shopId === "all" ? null : shopId}
+          onClose={() => setShowNewModal(false)}
+          onCreate={(input) => createMutation.mutate(input)}
+          isPending={createMutation.isPending}
+          errorMessage={createError}
+          onDismissError={() => setCreateError(null)}
+        />
+      )}
     </div>
   )
 }
@@ -678,5 +743,142 @@ function ChatBubble({ message }: { message: SupportMessageDto }) {
         </div>
       </div>
     </div>
+  )
+}
+
+
+function NewSupportMessageModal({
+  shops,
+  initialShopId,
+  onClose,
+  onCreate,
+  isPending,
+  errorMessage,
+  onDismissError,
+}: {
+  shops: { id: number; name: string }[]
+  initialShopId: number | null
+  onClose: () => void
+  onCreate: (input: SuperCreateTicketInput) => void
+  isPending: boolean
+  errorMessage: string | null
+  onDismissError: () => void
+}) {
+  const [shopId, setShopId] = useState<number | "">(initialShopId ?? "")
+  const [category, setCategory] = useState<TicketCategory>("service")
+  const [title, setTitle] = useState("")
+  const [message, setMessage] = useState("")
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null)
+
+  function handleSubmit() {
+    if (shopId === "" || !message.trim() || isPending) return
+    onCreate({
+      shopId: Number(shopId),
+      category,
+      title: title.trim() || undefined,
+      message: message.trim(),
+      attachmentUrl,
+    })
+  }
+
+  return (
+    <DialogShell
+      title="New Support Message"
+      subtitle={<p className="text-xs text-(--text-muted)">Send a message directly to a shop.</p>}
+      icon={<MessageCircle className="size-4" />}
+      iconClassName="flex size-7 items-center justify-center rounded-md bg-(--primary-soft) text-primary"
+      panelClassName="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-md border border-(--border-light) bg-(--bg-surface) shadow-xl"
+      onClose={onClose}
+      closeDisabled={isPending}
+    >
+      <div className="space-y-4 overflow-y-auto px-5 py-4">
+        {errorMessage && (
+          <InlineNotice
+            message={errorMessage}
+            variant="error"
+            ariaLive="assertive"
+            dismissLabel="Dismiss error"
+            onDismiss={onDismissError}
+            className="flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+          />
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-(--text-primary)">Shop <span className="text-(--status-cancelled-text)">*</span></label>
+            <select
+              value={shopId}
+              onChange={(e) => setShopId(e.target.value === "" ? "" : Number(e.target.value))}
+              className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none focus:border-primary"
+            >
+              <option value="">Select a shop</option>
+              {shops.map((shop) => (
+                <option key={shop.id} value={shop.id}>{shop.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-(--text-primary)">Category</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value as TicketCategory)}
+              className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none focus:border-primary"
+            >
+              {TICKET_CATEGORIES.map((item) => (
+                <option key={item} value={item}>{CATEGORY_LABELS[item] ?? item}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-(--text-primary)">Subject <span className="text-(--text-muted)">(optional)</span></label>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={200}
+            placeholder="Message from Support"
+            className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-primary"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-(--text-primary)">Message <span className="text-(--status-cancelled-text)">*</span></label>
+          <textarea
+            rows={5}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            maxLength={2000}
+            placeholder="Write your message to the shop..."
+            className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-2 text-sm text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-primary"
+          />
+          <p className="text-right text-xs text-(--text-muted) tabular-nums">{message.length}/2000</p>
+        </div>
+
+        <ImageUploadField
+          label="Attachment (optional)"
+          hint="Upload a screenshot or image if needed."
+          value={attachmentUrl}
+          onChange={setAttachmentUrl}
+          folder="support"
+        />
+      </div>
+
+      <div className="flex items-center justify-end gap-2 border-t border-(--border-light) bg-(--bg-app) px-5 py-3">
+        <button type="button" onClick={onClose} disabled={isPending} className="admin-template-button admin-template-button--secondary h-8 px-3 text-xs disabled:opacity-50">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={isPending || shopId === "" || !message.trim()}
+          className="admin-template-button admin-template-button--primary h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isPending ? "Sending..." : "Send Message"}
+        </button>
+      </div>
+    </DialogShell>
   )
 }

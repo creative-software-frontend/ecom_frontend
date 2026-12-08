@@ -120,7 +120,7 @@ export function CreateCategoryModal({
             </label>
             <input
               type="text"
-              placeholder="e.g. Herbal Supplement"
+              placeholder="e.g. Electronics"
               className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
               {...register("name")}
             />

@@ -123,7 +123,7 @@ export function Header({
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-(--border-light) bg-(--bg-surface) px-4">
+    <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-(--border-light) bg-(--bg-surface) px-4 print:hidden">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -395,7 +395,7 @@ export function MobileSidebar({
 }) {
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-30 lg:hidden">
+    <div className="fixed inset-0 z-30 lg:hidden print:hidden">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="admin-sidebar-shell absolute top-0 left-0 flex h-full w-60 flex-col">
         <div className="admin-sidebar-brand flex h-14 items-center justify-between bg-(--bg-surface) px-4">

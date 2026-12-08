@@ -7,7 +7,7 @@ export function Footer() {
     `© ${new Date().getFullYear()} ${companyInfo.companyName} Store Admin`
 
   return (
-    <footer className="border-t border-(--border-light) bg-white px-6 py-3 text-xs text-(--text-muted)">
+    <footer className="border-t border-(--border-light) bg-white px-6 py-3 text-xs text-(--text-muted) print:hidden">
       {copyright}
     </footer>
   )

@@ -73,9 +73,9 @@ function renderPreview(
   } | null
 ): string {
   const name = sample?.name?.trim() || "রহিম"
-  const orderId = sample?.orderNumber?.trim() || "#PZ-88391"
+  const orderId = sample?.orderNumber?.trim() || "#100001"
   const productName = sample?.productName?.trim() || "Ultra Hot Capsules"
-  const trackingCode = sample?.trackingCode?.trim() || "PZ-88391"
+  const trackingCode = sample?.trackingCode?.trim() || "100001"
 
   return template
     .replaceAll("{name}", name)

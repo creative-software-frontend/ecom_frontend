@@ -539,8 +539,16 @@ export function OrderDetailView({
   )
 
   // Clean phone number for tel: / wa.me links
-  const phoneDigits = order.customerPhone.replace(/[^0-9]/g, "")
-  const waLink = `https://wa.me/88${phoneDigits}`
+  const phoneDigits = order.customerPhone.replace(/[^0-9+]/g, "")
+  const waDigits = phoneDigits.replace(/\D/g, "")
+  const waNumber = waDigits.startsWith("01") && waDigits.length === 11
+    ? `880${waDigits.slice(1)}`
+    : waDigits.startsWith("880")
+      ? waDigits
+      : waDigits.startsWith("0")
+        ? `880${waDigits.slice(1)}`
+        : waDigits
+  const waLink = `https://wa.me/${waNumber}`
 
   const shipments: CourierShipmentSummary[] = order.shipments ?? []
   const latestShipment = shipments[0] ?? null

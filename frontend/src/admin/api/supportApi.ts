@@ -72,6 +72,10 @@ export type CreateTicketInput = {
   attachmentUrl?: string | null
 }
 
+export type SuperCreateTicketInput = CreateTicketInput & {
+  shopId: number
+}
+
 export type ShopSupportListParams = {
   q?: string
   status?: TicketStatus | "all"
@@ -147,6 +151,13 @@ export const superSupportApi = {
     })
     return apiRequest<SupportTicketsListResponse>(withQuery(SUPER_BASE, qs), {
       signal,
+    })
+  },
+
+  create(input: SuperCreateTicketInput): Promise<SupportTicketDetail> {
+    return apiRequest<SupportTicketDetail>(SUPER_BASE, {
+      method: "POST",
+      body: input,
     })
   },
 

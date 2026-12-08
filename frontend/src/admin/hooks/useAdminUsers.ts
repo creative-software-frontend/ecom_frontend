@@ -155,12 +155,25 @@ export function useAdminShopsPaginated(params: ShopListParams = {}) {
 
 export const ADMIN_AUDIT_QUERY_KEY = ["admin", "super", "audit"] as const
 
+export const ADMIN_AUDIT_OPTIONS_QUERY_KEY = [
+  ...ADMIN_AUDIT_QUERY_KEY,
+  "options",
+] as const
+
 export function useAdminAuditLogs(params: AuditLogQueryParams) {
   return useQuery({
     queryKey: [...ADMIN_AUDIT_QUERY_KEY, params],
     queryFn: ({ signal }) => superAdminApi.audit.list(params, signal),
     // ফ্লিকার বন্ধ করার জন্য keepPreviousData (placeholderData) ব্যবহার করা হলো
     placeholderData: keepPreviousData,
+  })
+}
+
+export function useAdminAuditOptions() {
+  return useQuery({
+    queryKey: ADMIN_AUDIT_OPTIONS_QUERY_KEY,
+    queryFn: ({ signal }) => superAdminApi.audit.options(signal),
+    staleTime: 60 * 1000,
   })
 }
 

@@ -24,7 +24,28 @@ function getActionStyle(action: string) {
   return "bg-blue-50 text-blue-700"
 }
 
-// ২. ইউজারের নামের প্রথম অক্ষর দিয়ে ডামি অ্যাভাটার
+// ২. মেটাডেটা থেকে সংক্ষিপ্ত পাঠযোগ্য সারাংশ (শুধু primitive মান)
+function getMetadataSummary(
+  metadata: Record<string, unknown> | null | undefined,
+): string | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+    return null
+  }
+  const preferredKeys = ["name", "title", "status", "email", "reason"]
+  for (const key of preferredKeys) {
+    if (!(key in metadata)) continue
+    const value = metadata[key]
+    if (typeof value === "string" && value.trim()) {
+      return `${key}: ${value.trim()}`
+    }
+    if (typeof value === "number" || typeof value === "boolean") {
+      return `${key}: ${String(value)}`
+    }
+  }
+  return null
+}
+
+// ৩. ইউজারের নামের প্রথম অক্ষর দিয়ে ডামি অ্যাভাটার
 function getAvatar(name: string) {
   const initials = getInitials(name)
   const colors = [
@@ -108,41 +129,48 @@ export function AuditTable({
     {
       name: "TARGET ENTITY",
       minWidth: "240px",
-      cell: (row) => (
-        <div className="text-sm text-(--text-primary)">
-          {row.entityType && (
-            <span className="capitalize">{row.entityType} </span>
-          )}
-          {row.entityId && (
-            <span className="font-mono text-xs text-(--text-muted)">
-              #{row.entityId}
-            </span>
-          )}
-          {!row.entityType && !row.entityId && (
-            <span className="text-(--text-muted)">System</span>
-          )}
-          {/* ডামি ডেসক্রিপশন (কারণ ডাটাবেসে নেই) */}
-          {row.entityType && (
-            <span className="text-(--text-muted)"> (Target Data)</span>
-          )}
-        </div>
-      ),
+      cell: (row) => {
+        const summary = getMetadataSummary(row.metadata)
+        return (
+          <div className="min-w-0 py-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-sm text-(--text-primary)">
+              {row.entityType && (
+                <span className="capitalize">{row.entityType}</span>
+              )}
+              {row.entityId && (
+                <span className="font-mono text-xs text-(--text-muted)">
+                  #{row.entityId}
+                </span>
+              )}
+              {!row.entityType && !row.entityId && (
+                <span className="text-(--text-muted)">System</span>
+              )}
+            </div>
+            {summary && (
+              <p
+                className="mt-0.5 max-w-60 truncate text-xs text-(--text-muted)"
+                title={summary}
+              >
+                {summary}
+              </p>
+            )}
+          </div>
+        )
+      },
     },
     {
       name: "SCOPE / SHOP",
       minWidth: "150px",
       cell: (row) => (
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 py-1 text-xs font-medium text-(--text-primary)`}
-        >
+        <span className="inline-flex max-w-40 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 py-1 text-xs font-medium text-(--text-primary)">
           {row.shop ? (
             <>
-              <span className="size-1.5 rounded-full bg-blue-500" />
-              {row.shop.name}
+              <span className="size-1.5 shrink-0 rounded-full bg-(--primary)" />
+              <span className="truncate">{row.shop.name}</span>
             </>
           ) : (
             <>
-              <span className="size-1.5 rounded-full bg-slate-400" />
+              <span className="size-1.5 shrink-0 rounded-full bg-(--text-muted)" />
               Platform Core
             </>
           )}

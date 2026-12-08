@@ -127,7 +127,7 @@ export function CreateShopModal({
             </label>
             <input
               type="text"
-              placeholder="e.g. Herbal Vitality BD"
+              placeholder="e.g. Dhaka Lifestyle Store"
               className="block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm transition-all outline-none focus:border-(--primary) focus:bg-(--bg-surface)"
               {...register("name")}
             />

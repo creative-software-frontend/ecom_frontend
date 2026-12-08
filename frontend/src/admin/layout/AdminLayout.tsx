@@ -48,10 +48,10 @@ export function AdminLayout() {
   }
 
   return (
-    <div className="admin-root min-h-dvh bg-(--bg-app)">
-      <div className="flex min-h-dvh">
+    <div className="admin-root min-h-dvh bg-(--bg-app) print:min-h-0 print:bg-white">
+      <div className="flex min-h-dvh print:block print:min-h-0">
         <div
-          className={`relative z-30 hidden shrink-0 transition-[width] duration-200 lg:block ${
+          className={`relative z-30 hidden shrink-0 transition-[width] duration-200 lg:block print:hidden ${
             isCollapsed ? "w-16" : "w-60"
           }`}
           onMouseEnter={() => {
@@ -80,7 +80,7 @@ export function AdminLayout() {
             <Sidebar menu={menu} collapsed={effectiveCollapsed} />
           </aside>
         </div>
-        <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+        <div className="flex min-h-dvh min-w-0 flex-1 flex-col print:block print:min-h-0">
           <Header
             onToggleSidebar={() => setMobileOpen(true)}
             sidebarCollapsed={isCollapsed}
@@ -92,7 +92,7 @@ export function AdminLayout() {
             menu={menu}
             brandLabel={brandLabel}
           />
-          <main className="flex-1">
+          <main className="flex-1 print:block">
             <Suspense
               key={location.pathname}
               fallback={

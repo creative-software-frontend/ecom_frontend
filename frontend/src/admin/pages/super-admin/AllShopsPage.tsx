@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { ArrowLeft, CheckCircle2, Search, X } from "lucide-react"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
 import {
   useAdminShopsPaginated,
   useUpdateShopMutation,
@@ -14,6 +14,7 @@ import type { SuperAdminShopListItem } from "@/admin/types/superAdmin"
 import { getErrorMessage } from "@/admin/lib/errors"
 
 export default function AllShopsPage() {
+  const navigate = useNavigate()
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState("all")
   const debouncedSearch = useDebouncedValue(search, 300)
@@ -129,6 +130,7 @@ export default function AllShopsPage() {
           isLoading={isLoading}
           onEdit={(s) => setEditShop(s)}
           onManageCourierLocks={(s) => setCourierLocksShop(s)}
+          onMessage={(shop) => navigate(`/admin/support?shopId=${shop.id}`)}
           onToggleStatus={(s) => {
             setToggleTarget(s)
             setToggleError(null)

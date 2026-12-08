@@ -12,7 +12,7 @@ const Footer = ({
   const footerBackground = theme?.sectionBg ?? "bg-white"
   return (
     <footer
-      className={`border-t border-white/5 px-4 py-8 ${footerBackground} ${classNames} ${textColor}`}
+      className={`border-t border-white/5 px-4 py-8 print:hidden ${footerBackground} ${classNames} ${textColor}`}
     >
       <p className="text-center text-sm font-bold">
         © {APP_NAME} — সকল অধিকার সংরক্ষিত
