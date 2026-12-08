@@ -1,7 +1,7 @@
-import type { CSSProperties } from "react"
 import { MotionConfig } from "motion/react"
 
 import { DEFAULT_HOME_CONFIG, type HomeConfig } from "@/data/homeConfig"
+import { buildHomeThemeStyle } from "@/lib/homeTheme"
 import AboutSection from "./AboutSection"
 import BlogSection from "./BlogSection"
 import ClientsSection from "./ClientsSection"
@@ -15,8 +15,6 @@ import TechStackSection from "./TechStackSection"
 import TestimonialsSection from "./TestimonialsSection"
 import WorksSection from "./WorksSection"
 
-type HomeThemeStyle = CSSProperties & Record<`--home-${string}`, string>
-
 type HomePageViewProps = {
   config?: HomeConfig
 }
@@ -29,18 +27,7 @@ type HomePageViewProps = {
 export default function HomePageView({
   config = DEFAULT_HOME_CONFIG,
 }: HomePageViewProps) {
-  const themeStyle: HomeThemeStyle = {
-    "--home-primary": config.theme.primary,
-    "--home-primary-hover": config.theme.primaryHover,
-    "--home-primary-soft": config.theme.primarySoft,
-    "--home-dark-bg": config.theme.darkBg,
-    "--home-dark-surface": config.theme.darkSurface,
-    "--home-surface-soft": config.theme.surfaceSoft,
-    "--home-text-primary": config.theme.textPrimary,
-    "--home-text-muted": config.theme.textMuted,
-    "--home-danger": config.theme.danger,
-    "--home-success": config.theme.success,
-  }
+  const themeStyle = buildHomeThemeStyle(config.theme)
 
   return (
     <MotionConfig reducedMotion="user">

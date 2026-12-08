@@ -14,6 +14,42 @@ import {
 /** Anonymous submissions may not repeat the same email inside this window. */
 const DEMO_REQUEST_COOLDOWN_MS = 60 * 60 * 1000;
 
+const DEFAULT_COUNTRY_CODE = "+880";
+const DEFAULT_COUNTRY_NAME = "Bangladesh";
+
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+/**
+ * Stores the national part of a phone number. A leading zero is stripped for
+ * international formatting, and a duplicated dialling code is removed when the
+ * user pasted a full `+country` number.
+ */
+function normalizeNationalNumber(
+  rawNumber: string,
+  countryCode: string,
+): string {
+  const trimmed = rawNumber.trim();
+  const hadInternationalPrefix = /^(\+|00)/.test(trimmed);
+  let digits = digitsOnly(trimmed);
+
+  if (hadInternationalPrefix) {
+    if (digits.startsWith("00")) digits = digits.slice(2);
+
+    const dialDigits = digitsOnly(countryCode);
+    if (
+      dialDigits &&
+      digits.startsWith(dialDigits) &&
+      digits.length > dialDigits.length
+    ) {
+      digits = digits.slice(dialDigits.length);
+    }
+  }
+
+  return digits.replace(/^0+/, "");
+}
+
 type DemoRequestWithReviewer = Prisma.DemoRequestGetPayload<{
   include: {
     reviewedBy: { select: { id: true; name: true; email: true } };
@@ -25,8 +61,12 @@ function serializeDemoRequest(row: DemoRequestWithReviewer) {
     id: row.id,
     firstName: row.firstName,
     lastName: row.lastName,
+    fullName: row.fullName,
     email: row.email,
     phone: row.phone,
+    countryCode: row.countryCode,
+    countryName: row.countryName,
+    whatsapp: row.whatsapp,
     company: row.company,
     companySize: row.companySize,
     service: row.service,
@@ -68,9 +108,38 @@ export async function submitDemoRequest(req: Request, res: Response) {
   const parsed = createDemoRequestSchema.safeParse(body);
   if (!parsed.success) return sendValidationError(res, parsed.error);
 
-  const { firstName, lastName, email, phone, company, companySize, service } =
-    parsed.data;
+  const {
+    fullName: providedFullName,
+    firstName: providedFirstName,
+    lastName: providedLastName,
+    email,
+    phone,
+    company,
+    companySize,
+    service,
+  } = parsed.data;
   const message = parsed.data.message ?? null;
+
+  const countryCode = parsed.data.countryCode?.trim() || DEFAULT_COUNTRY_CODE;
+  const countryName = parsed.data.countryName?.trim() || DEFAULT_COUNTRY_NAME;
+
+  // Backward-compatible name resolution: new clients send `fullName`, older
+  // clients still send `firstName`/`lastName`.
+  const fullName =
+    providedFullName?.trim() ||
+    [providedFirstName, providedLastName]
+      .filter((part): part is string => Boolean(part?.trim()))
+      .join(" ")
+      .trim();
+  const baseFirstName =
+    providedFullName?.trim() || providedFirstName?.trim() || fullName;
+  const firstName = baseFirstName.slice(0, 80);
+  const lastName = providedLastName?.trim() || null;
+
+  const phoneNational = normalizeNationalNumber(phone, countryCode);
+  const whatsappNational = parsed.data.whatsapp
+    ? normalizeNationalNumber(parsed.data.whatsapp, countryCode)
+    : null;
 
   try {
     const recent = await prisma.demoRequest.findFirst({
@@ -102,9 +171,13 @@ export async function submitDemoRequest(req: Request, res: Response) {
     const created = await prisma.demoRequest.create({
       data: {
         firstName,
-        lastName: lastName ?? null,
+        lastName,
+        fullName,
         email,
-        phone,
+        phone: phoneNational,
+        countryCode,
+        countryName,
+        whatsapp: whatsappNational,
         company,
         companySize: companySize ?? null,
         service: service ?? null,
@@ -134,11 +207,14 @@ export async function listSuperDemoRequests(req: Request, res: Response) {
     ...(status !== "all" && { status }),
     ...(q && {
       OR: [
+        { fullName: { contains: q } },
         { firstName: { contains: q } },
         { lastName: { contains: q } },
         { email: { contains: q } },
         { phone: { contains: q } },
+        { whatsapp: { contains: q } },
         { company: { contains: q } },
+        { countryName: { contains: q } },
       ],
     }),
   };

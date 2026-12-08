@@ -16,6 +16,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react"
+import SiWhatsapp from "@icons-pack/react-simple-icons/icons/SiWhatsapp"
 import {
   superAdminApi,
   type DemoRequestListResponse,
@@ -44,6 +45,52 @@ import { formatOrderDate } from "../../lib/orderStatus"
 type Notice = { tone: "success" | "error"; message: string }
 
 const DEMO_REQUESTS_QUERY_KEY = ["admin", "demo-requests"] as const
+
+function displayName(row: DemoRequestRecord): string {
+  const fullName = row.fullName?.trim()
+  if (fullName) return fullName
+  return [row.firstName, row.lastName]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" ")
+}
+
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, "")
+}
+
+function formatPhone(row: DemoRequestRecord): string {
+  return row.countryCode ? `${row.countryCode} ${row.phone}` : row.phone
+}
+
+function formatWhatsApp(row: DemoRequestRecord): string {
+  if (!row.whatsapp) return ""
+  return row.countryCode ? `${row.countryCode} ${row.whatsapp}` : row.whatsapp
+}
+
+function buildTelHref(row: DemoRequestRecord): string {
+  const dial = digitsOnly(row.countryCode ?? "")
+  const phoneDigits = digitsOnly(row.phone)
+  const national = phoneDigits.replace(/^0+/, "")
+
+  if (dial && national.startsWith(dial)) return `tel:+${national}`
+  if (dial) return `tel:+${dial}${national}`
+  return `tel:${phoneDigits}`
+}
+
+function buildWhatsAppHref(row: DemoRequestRecord): string | null {
+  if (!row.whatsapp) return null
+
+  const whatsappDigits = digitsOnly(row.whatsapp).replace(/^0+/, "")
+  if (whatsappDigits.length < 6) return null
+
+  const dial = digitsOnly(row.countryCode ?? "")
+  const full =
+    dial && !whatsappDigits.startsWith(dial)
+      ? `${dial}${whatsappDigits}`
+      : whatsappDigits
+
+  return `https://wa.me/${full}`
+}
 
 const STATUSES: readonly DemoRequestStatus[] = [
   "new",
@@ -112,7 +159,8 @@ export default function DemoRequestsPage() {
 
   const query = useQuery({
     queryKey: [...DEMO_REQUESTS_QUERY_KEY, listParams],
-    queryFn: ({ signal }) => superAdminApi.demoRequests.list(listParams, signal),
+    queryFn: ({ signal }) =>
+      superAdminApi.demoRequests.list(listParams, signal),
     placeholderData: keepPreviousData,
     staleTime: 10 * 1000,
   })
@@ -187,6 +235,9 @@ export default function DemoRequestsPage() {
 
   const items = query.data?.items ?? []
   const summary = query.data?.summary ?? EMPTY_SUMMARY
+  const manageWhatsappHref = manageTarget
+    ? buildWhatsAppHref(manageTarget)
+    : null
 
   const columns: TableColumn<DemoRequestRecord>[] = [
     {
@@ -196,8 +247,7 @@ export default function DemoRequestsPage() {
       cell: (row) => (
         <div className="min-w-0 py-2">
           <p className="truncate text-sm font-semibold text-(--text-primary)">
-            {row.firstName}
-            {row.lastName ? ` ${row.lastName}` : ""}
+            {displayName(row)}
           </p>
           <p className="mt-0.5 truncate text-xs text-(--text-muted)">
             {row.email}
@@ -207,17 +257,38 @@ export default function DemoRequestsPage() {
     },
     {
       name: "CONTACT",
-      minWidth: "180px",
-      cell: (row) => (
-        <div className="min-w-0">
-          <p className="text-sm text-(--text-primary) tabular-nums">
-            {row.phone}
-          </p>
-          <p className="mt-0.5 truncate text-xs text-(--text-muted)">
-            {row.company}
-          </p>
-        </div>
-      ),
+      minWidth: "200px",
+      grow: 1,
+      cell: (row) => {
+        const whatsappHref = buildWhatsAppHref(row)
+        return (
+          <div className="min-w-0 space-y-1 py-1.5">
+            <a
+              href={buildTelHref(row)}
+              className="inline-flex max-w-full items-center gap-1.5 text-sm text-(--text-primary) tabular-nums hover:text-(--primary) hover:underline"
+            >
+              <Phone className="size-3.5 shrink-0 text-(--text-muted)" />
+              <span className="truncate">{formatPhone(row)}</span>
+            </a>
+            {whatsappHref ? (
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex max-w-full items-center gap-1.5 text-sm text-(--status-delivered-text) tabular-nums hover:underline"
+              >
+                <SiWhatsapp className="size-3.5 shrink-0" />
+                <span className="truncate">{formatWhatsApp(row)}</span>
+              </a>
+            ) : null}
+            <div>
+              <span className="inline-flex items-center rounded-full border border-(--border-light) bg-(--bg-app) px-2 py-0.5 text-xs font-medium text-(--text-muted)">
+                {row.countryName || row.countryCode || "—"}
+              </span>
+            </div>
+          </div>
+        )
+      },
     },
     {
       name: "INTEREST",
@@ -228,8 +299,10 @@ export default function DemoRequestsPage() {
           <p className="truncate text-xs font-medium text-(--text-primary)">
             {row.service ?? "—"}
           </p>
-          <p className="mt-0.5 text-xs text-(--text-muted)">
-            {row.companySize ?? "—"}
+          <p className="mt-0.5 truncate text-xs text-(--text-muted)">
+            {[row.company, row.companySize]
+              .filter((part): part is string => Boolean(part))
+              .join(" · ") || "—"}
           </p>
         </div>
       ),
@@ -370,7 +443,7 @@ export default function DemoRequestsPage() {
                 setSearch(event.target.value)
                 setPage(1)
               }}
-              placeholder="Search name, email, phone or company..."
+              placeholder="Search name, email, phone or country..."
               aria-label="Search demo requests"
               className="h-8 w-full rounded-md border border-(--border-light) bg-(--bg-app) pr-3 pl-8 text-xs text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-(--primary)"
             />
@@ -474,11 +547,10 @@ export default function DemoRequestsPage() {
               <dl className="grid gap-3 rounded-md border border-(--border-light) bg-(--bg-app) p-3 sm:grid-cols-2">
                 <div>
                   <dt className="text-xs font-semibold text-(--text-muted)">
-                    Name
+                    Full name
                   </dt>
                   <dd className="mt-0.5 text-sm text-(--text-primary)">
-                    {manageTarget.firstName}
-                    {manageTarget.lastName ? ` ${manageTarget.lastName}` : ""}
+                    {displayName(manageTarget)}
                   </dd>
                 </div>
                 <div>
@@ -505,16 +577,57 @@ export default function DemoRequestsPage() {
                 </div>
                 <div>
                   <dt className="text-xs font-semibold text-(--text-muted)">
-                    Phone
+                    Country
+                  </dt>
+                  <dd className="mt-0.5">
+                    <span className="inline-flex items-center rounded-full border border-(--border-light) bg-(--bg-surface) px-2 py-0.5 text-xs font-medium text-(--text-primary)">
+                      {manageTarget.countryName ||
+                        manageTarget.countryCode ||
+                        "—"}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-(--text-muted)">
+                    Dial code
+                  </dt>
+                  <dd className="mt-0.5 text-sm text-(--text-primary) tabular-nums">
+                    {manageTarget.countryCode || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-(--text-muted)">
+                    Regular mobile
                   </dt>
                   <dd className="mt-0.5 text-sm text-(--text-primary) tabular-nums">
                     <a
-                      href={`tel:${manageTarget.phone.replace(/[^\d+]/g, "")}`}
+                      href={buildTelHref(manageTarget)}
                       className="inline-flex items-center gap-1.5 text-(--primary) hover:underline"
                     >
                       <Phone className="size-3.5 shrink-0" />
-                      {manageTarget.phone}
+                      {formatPhone(manageTarget)}
                     </a>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-(--text-muted)">
+                    WhatsApp
+                  </dt>
+                  <dd className="mt-0.5 text-sm text-(--text-primary) tabular-nums">
+                    {(() => {
+                      if (!manageWhatsappHref) return "—"
+                      return (
+                        <a
+                          href={manageWhatsappHref}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="inline-flex items-center gap-1.5 text-(--status-delivered-text) hover:underline"
+                        >
+                          <SiWhatsapp className="size-3.5 shrink-0" />
+                          {formatWhatsApp(manageTarget)}
+                        </a>
+                      )
+                    })()}
                   </dd>
                 </div>
                 <div>
@@ -630,9 +743,7 @@ export default function DemoRequestsPage() {
         description={
           <>
             Delete lead{" "}
-            <strong className="tabular-nums">
-              #{deleteTarget?.id ?? ""}
-            </strong>{" "}
+            <strong className="tabular-nums">#{deleteTarget?.id ?? ""}</strong>{" "}
             from <strong>{deleteTarget?.company ?? "this company"}</strong>?
             This action cannot be undone.
           </>

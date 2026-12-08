@@ -11,6 +11,11 @@ import {
 } from "../lib/publicCheckout.js";
 import { generateShopOrderNumber } from "../lib/orderNumber.js";
 import {
+  autoSuspendShopForInsufficientBalance,
+  chargeShopOrderFeeInTx,
+  InsufficientShopBalanceError,
+} from "../lib/shopOrderFee.js";
+import {
   formatOrderValidationErrors,
   publicOrderSchema,
   validatePublicCouponSchema,
@@ -151,6 +156,7 @@ export async function createOrder(req: Request, res: Response) {
         }
       }
 
+      const orderFee = await chargeShopOrderFeeInTx(tx, cart.shopId);
       const orderNumber = await generateShopOrderNumber(tx, cart.shopId);
 
       return tx.order.create({
@@ -167,6 +173,7 @@ export async function createOrder(req: Request, res: Response) {
           discount,
           advance: 0,
           total,
+          orderFee,
           paymentMethod: "cod",
           paymentStatus: "unpaid",
           status: "pending",
@@ -232,6 +239,14 @@ export async function createOrder(req: Request, res: Response) {
       data: order,
     });
   } catch (error) {
+    if (error instanceof InsufficientShopBalanceError) {
+      await autoSuspendShopForInsufficientBalance(error.shopId, req);
+      // Generic message by design: do not leak shop balance state on public checkout.
+      return res.status(422).json({
+        success: false,
+        message: "This shop is currently not accepting orders.",
+      });
+    }
     return sendCheckoutFailure(error, res, "Error placing order:");
   }
 }

@@ -30,6 +30,7 @@ export type AdminUser = {
     status: string
     accountBalance?: number
     smsBalance?: number
+    orderFee?: number
   } | null
   createdAt?: string
   updatedAt?: string

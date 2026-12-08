@@ -6,6 +6,9 @@ export type RechargeStatusFilter = RechargeStatus | "all"
 export type ShopBalance = {
   accountBalance: number
   smsBalance: number
+  orderFee?: number
+  lowBalanceThreshold?: number
+  isLowBalance?: boolean
 }
 
 export type RechargeRecord = {

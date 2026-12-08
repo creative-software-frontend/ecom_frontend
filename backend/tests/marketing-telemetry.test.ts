@@ -32,7 +32,7 @@ const txMock = {
   product: { updateMany: vi.fn() },
   coupon: { updateMany: vi.fn() },
   order: { findUnique: vi.fn(), create: vi.fn() },
-  shop: { update: vi.fn() },
+  shop: { update: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
 };
 
 const prismaMock = {
@@ -130,6 +130,8 @@ beforeEach(() => {
   txMock.product.updateMany.mockResolvedValue({ count: 1 });
   txMock.coupon.updateMany.mockResolvedValue({ count: 1 });
   txMock.order.findUnique.mockResolvedValue(null);
+  txMock.shop.findUnique.mockResolvedValue({ orderFee: "2.00" });
+  txMock.shop.updateMany.mockResolvedValue({ count: 1 });
   let seq = 0;
   txMock.shop.update.mockImplementation(async () => {
     seq += 1;

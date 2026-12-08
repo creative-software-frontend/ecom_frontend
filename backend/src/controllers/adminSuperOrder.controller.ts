@@ -156,7 +156,7 @@ export async function superCreateOrder(req: Request, res: Response) {
       });
     }
 
-    const result = await createAdminOrder(req, shopId);
+    const result = await createAdminOrder(req, shopId, { deductFee: false });
     if (!result.ok) {
       return res.status(result.status).json(result.body);
     }

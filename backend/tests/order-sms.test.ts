@@ -6,6 +6,7 @@ const txMock = {
   product: { updateMany: vi.fn() },
   orderItem: { findMany: vi.fn() },
   order: { updateMany: vi.fn(), create: vi.fn(), findUnique: vi.fn() },
+  shop: { update: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
 };
 
 const prismaMock = {
@@ -182,9 +183,9 @@ function mockSuccessfulCheckout(): void {
 
   txMock.product.updateMany.mockResolvedValue({ count: 1 });
   txMock.order.findUnique.mockResolvedValue(null);
-  (txMock as { shop?: { update: ReturnType<typeof vi.fn> } }).shop = {
-    update: vi.fn().mockResolvedValue({ lastOrderSeq: 1 }),
-  };
+  txMock.shop.findUnique.mockResolvedValue({ orderFee: "2.00" });
+  txMock.shop.updateMany.mockResolvedValue({ count: 1 });
+  txMock.shop.update.mockResolvedValue({ lastOrderSeq: 1 });
   prismaMock.$transaction.mockImplementation(
     (callback: (tx: typeof txMock) => Promise<unknown>) =>
       Promise.resolve().then(() => callback(txMock))

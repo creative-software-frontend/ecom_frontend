@@ -57,6 +57,7 @@ export type SuperAdminShop = {
   userCount: number
   accountBalance?: number
   smsBalance?: number
+  orderFee?: number
   ordersLast30Days?: number
   createdAt: string
   updatedAt: string
@@ -134,11 +135,10 @@ export type SuperAdminShopListItem = {
   ownerName: string
   ownerMobile: string
   status: "active" | "trial" | "inactive"
-  planName: string
-  expiresAt: string | null
   userCount: number
   accountBalance: number
   smsBalance: number
+  orderFee: number
   ordersLast30Days: number
 }
 
@@ -231,6 +231,7 @@ export type CreateShopInput = {
   status?: "active" | "trial" | "inactive"
   division: string
   ownerName?: string
+  orderFee?: number
 }
 
 export type UpdateShopInput = {
@@ -240,6 +241,7 @@ export type UpdateShopInput = {
   status?: "active" | "trial" | "inactive"
   division?: string
   ownerName?: string
+  orderFee?: number
 }
 
 export type ShopListParams = {

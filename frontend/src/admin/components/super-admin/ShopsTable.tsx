@@ -114,7 +114,7 @@ export function ShopsTable({
     },
     {
       name: "BALANCE",
-      minWidth: "140px",
+      minWidth: "160px",
       cell: (row) => (
         <div>
           <p className="text-sm font-semibold tabular-nums text-(--text-primary)">
@@ -122,6 +122,9 @@ export function ShopsTable({
           </p>
           <p className="text-xs tabular-nums text-(--text-muted)">
             SMS: {formatTaka(row.smsBalance)}
+          </p>
+          <p className="text-xs tabular-nums text-(--text-muted)">
+            Fee/order: {formatTaka(row.orderFee)}
           </p>
         </div>
       ),

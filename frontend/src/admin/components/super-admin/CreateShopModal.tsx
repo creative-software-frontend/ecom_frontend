@@ -26,9 +26,13 @@ const createShopSchema = z.object({
   status: z.enum(["active", "trial", "inactive"]).default("active"),
   division: z.enum(BD_DIVISIONS).default("Dhaka"),
   ownerName: z.string().trim().max(120).optional(),
+  orderFee: z.coerce
+    .number({ error: "Order fee must be a number" })
+    .min(0, "Order fee cannot be negative"),
 })
 
 type CreateShopFormValues = z.input<typeof createShopSchema>
+type CreateShopSubmitValues = z.output<typeof createShopSchema>
 // type CreateShopSubmitValues = z.output<typeof createShopSchema>
 
 type CreateShopModalProps = {
@@ -49,7 +53,7 @@ export function CreateShopModal({
     reset,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<CreateShopFormValues>({
+  } = useForm<CreateShopFormValues, unknown, CreateShopSubmitValues>({
     resolver: zodResolver(createShopSchema),
     defaultValues: {
       name: "",
@@ -58,6 +62,7 @@ export function CreateShopModal({
       status: "active",
       division: "Dhaka",
       ownerName: "",
+      orderFee: 2,
     },
   })
 
@@ -69,7 +74,7 @@ export function CreateShopModal({
 
   if (!open) return null
 
-  async function onSubmit(values: CreateShopFormValues) {
+  async function onSubmit(values: CreateShopSubmitValues) {
     try {
       await mutation.mutateAsync({
         name: values.name,
@@ -78,13 +83,16 @@ export function CreateShopModal({
         status: values.status,
         division: values.division ?? "Dhaka",
         ownerName: values.ownerName,
+        orderFee: values.orderFee,
       })
       onSuccess(`Shop "${values.name}" created successfully.`)
       onClose()
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
         for (const [field, msg] of Object.entries(err.fieldErrors)) {
-          if (["name", "mobile", "address", "division", "ownerName"].includes(field)) {
+          if (
+            ["name", "mobile", "address", "division", "ownerName", "orderFee"].includes(field)
+          ) {
             setError(field as keyof CreateShopFormValues, {
               type: "server",
               message: msg,
@@ -185,6 +193,24 @@ export function CreateShopModal({
               {...register("mobile")}
             />
             {errors.mobile && <FieldError>{errors.mobile.message}</FieldError>}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-(--text-primary)">
+              Order Fee (BDT) <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              inputMode="decimal"
+              className="block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm tabular-nums transition-all outline-none focus:border-(--primary) focus:bg-(--bg-surface)"
+              {...register("orderFee", { valueAsNumber: true })}
+            />
+            {errors.orderFee && <FieldError>{errors.orderFee.message}</FieldError>}
+            <p className="mt-1 text-xs text-(--text-muted)">
+              Deducted from the shop balance for each order placed.
+            </p>
           </div>
 
           <div>

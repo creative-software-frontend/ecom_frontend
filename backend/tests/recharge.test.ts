@@ -219,6 +219,7 @@ describe("Shop balances & recharge requests", () => {
     prismaMock.shop.findUnique.mockResolvedValue({
       accountBalance: "1250.50",
       smsBalance: "80.25",
+      orderFee: "2.00",
     });
 
     const res = await request(app)
@@ -229,10 +230,13 @@ describe("Shop balances & recharge requests", () => {
     expect(res.body.data).toEqual({
       accountBalance: 1250.5,
       smsBalance: 80.25,
+      orderFee: 2,
+      lowBalanceThreshold: 100,
+      isLowBalance: false,
     });
     expect(prismaMock.shop.findUnique).toHaveBeenCalledWith({
       where: { id: 42 },
-      select: { accountBalance: true, smsBalance: true },
+      select: { accountBalance: true, smsBalance: true, orderFee: true },
     });
   });
 
@@ -241,6 +245,7 @@ describe("Shop balances & recharge requests", () => {
     prismaMock.shop.findUnique.mockResolvedValue({
       accountBalance: "1250.50",
       smsBalance: "80.25",
+      orderFee: "2.00",
     });
     prismaMock.rechargeRequest.findMany.mockResolvedValue([rechargeRow()]);
     prismaMock.rechargeRequest.count.mockResolvedValue(1);
@@ -263,6 +268,9 @@ describe("Shop balances & recharge requests", () => {
     expect(res.body.data.balances).toEqual({
       accountBalance: 1250.5,
       smsBalance: 80.25,
+      orderFee: 2,
+      lowBalanceThreshold: 100,
+      isLowBalance: false,
     });
     expect(res.body.data.summary).toEqual({
       totalApprovedAmount: 500.56,

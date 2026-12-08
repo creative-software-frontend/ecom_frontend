@@ -1,5 +1,6 @@
 import { Suspense, useState } from "react"
-import { Outlet, useLocation } from "react-router"
+import { Link, Outlet, useLocation } from "react-router"
+import { AlertTriangle } from "lucide-react"
 import { Header, MobileSidebar } from "./components/Header"
 import { Sidebar } from "./components/Sidebar"
 import { Footer } from "./components/Footer"
@@ -7,6 +8,7 @@ import { useAuth } from "../auth/AuthProvider"
 import { shopMenu } from "./menu"
 import { superAdminMenu } from "./menuSuperAdmin"
 import { SettingsSkeleton } from "../components/settings/SettingsLayout"
+import { useShopBalanceQuery } from "../hooks/useRechargeQuery"
 import { APP_NAME } from "@/lib/appConfig"
 
 const logo = "/logo.png"
@@ -30,9 +32,16 @@ export function AdminLayout() {
 
   const isSuperAdmin =
     state.status === "authenticated" && state.user.role === "super_admin"
+  const isShopAdmin =
+    state.status === "authenticated" && state.user.role === "shop_admin"
   const menu = isSuperAdmin ? superAdminMenu : shopMenu
   const brandLabel = isSuperAdmin ? `${APP_NAME} · Platform` : APP_NAME
   const effectiveCollapsed = isCollapsed && !isHovered
+  const balanceQuery = useShopBalanceQuery(isShopAdmin)
+  const accountBalance =
+    balanceQuery.data?.accountBalance ??
+    (state.status === "authenticated" ? state.user.shop?.accountBalance ?? 0 : 0)
+  const showLowBalanceBanner = isShopAdmin && accountBalance < 100
 
   function handleToggleCollapse() {
     setIsCollapsed((prev) => {
@@ -93,6 +102,24 @@ export function AdminLayout() {
             brandLabel={brandLabel}
           />
           <main className="flex-1 print:block">
+            {showLowBalanceBanner ? (
+              <div className="border-b border-(--status-pending-bg) bg-(--status-pending-bg) px-4 py-2.5 text-sm text-(--status-pending-text)">
+                <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-2">
+                    <AlertTriangle className="size-4 shrink-0" />
+                    <span>
+                      Low balance: your shop balance is below ৳100. Recharge now to avoid order interruptions.
+                    </span>
+                  </p>
+                  <Link
+                    to="/shop/recharge"
+                    className="inline-flex h-7 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-2.5 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+                  >
+                    Recharge
+                  </Link>
+                </div>
+              </div>
+            ) : null}
             <Suspense
               key={location.pathname}
               fallback={

@@ -26,6 +26,7 @@ function toApiShape(
     updatedAt: Date;
     accountBalance: Prisma.Decimal;
     smsBalance: Prisma.Decimal;
+    orderFee: Prisma.Decimal;
   },
   userCount = 0,
   ordersLast30Days = 0,
@@ -44,6 +45,7 @@ function toApiShape(
     userCount,
     accountBalance: Number(s.accountBalance),
     smsBalance: Number(s.smsBalance),
+    orderFee: Number(s.orderFee),
     ordersLast30Days,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
@@ -109,6 +111,9 @@ export async function createShop(req: Request, res: Response) {
             status: parsed.data.status,
             division: parsed.data.division,
             ownerName: parsed.data.ownerName || null,
+            ...(parsed.data.orderFee !== undefined && {
+              orderFee: new Prisma.Decimal(parsed.data.orderFee),
+            }),
           },
         });
         break;
@@ -183,6 +188,9 @@ export async function updateShop(req: Request, res: Response) {
         }),
         ...(parsed.data.ownerName !== undefined && {
           ownerName: parsed.data.ownerName || null,
+        }),
+        ...(parsed.data.orderFee !== undefined && {
+          orderFee: new Prisma.Decimal(parsed.data.orderFee),
         }),
       },
     });

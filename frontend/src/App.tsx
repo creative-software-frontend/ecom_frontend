@@ -10,6 +10,7 @@ import {
   canAny,
   type PermissionCheck,
 } from "./admin/lib/permissions"
+import ContactPage from "./pages/ContactPage"
 import HomePage from "./pages/HomePage"
 import Ultrahot from "./pages/Products/ultrahot/Ultrahot"
 import JingsengPlus from "./pages/Products/jingseng-plus/Jingseng-plus"
@@ -169,6 +170,7 @@ export function App() {
       <Routes>
         {/* Public site */}
         <Route path="/" element={<HomePage />} />
+        <Route path="/contact" element={<ContactPage />} />
         <Route path="p/ultrahot" element={<Ultrahot />} />
         <Route path="p/jingseng-plus" element={<JingsengPlus />} />
         <Route path="p/ling-long" element={<LingLong />} />

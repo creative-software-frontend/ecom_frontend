@@ -72,10 +72,12 @@ function makeShopAdmin() {
 }
 
 const validPayload = {
-  firstName: " Ayesha ",
-  lastName: " Rahman ",
+  fullName: " Ayesha Rahman ",
   email: " AYESHA@Example.COM ",
-  phone: "+880 1712345678",
+  phone: "01712345678",
+  countryCode: "+880",
+  countryName: "Bangladesh",
+  whatsapp: "01712345679",
   company: "Acme Ltd",
   companySize: "11-50",
   service: "E-commerce",
@@ -88,10 +90,14 @@ const updatedAt = new Date("2026-12-07T10:05:00.000Z");
 
 const demoRequestRow = {
   id: 5,
-  firstName: "Ayesha",
-  lastName: "Rahman",
+  firstName: "Ayesha Rahman",
+  lastName: null,
+  fullName: "Ayesha Rahman",
   email: "ayesha@example.com",
-  phone: "+880 1712345678",
+  phone: "1712345678",
+  countryCode: "+880",
+  countryName: "Bangladesh",
+  whatsapp: "1712345679",
   company: "Acme Ltd",
   companySize: "11-50",
   service: "E-commerce",
@@ -149,10 +155,14 @@ describe("Demo requests", () => {
       expect(prismaMock.demoRequest.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            firstName: "Ayesha",
-            lastName: "Rahman",
+            firstName: "Ayesha Rahman",
+            lastName: null,
+            fullName: "Ayesha Rahman",
             email: "ayesha@example.com",
-            phone: "+880 1712345678",
+            phone: "1712345678",
+            countryCode: "+880",
+            countryName: "Bangladesh",
+            whatsapp: "1712345679",
             company: "Acme Ltd",
             companySize: "11-50",
             service: "E-commerce",
@@ -160,6 +170,52 @@ describe("Demo requests", () => {
           }),
         }),
       );
+    });
+
+    it("keeps legacy firstName/lastName submissions working", async () => {
+      prismaMock.demoRequest.findFirst.mockResolvedValue(null);
+      prismaMock.demoRequest.create.mockResolvedValue({
+        id: 6,
+        status: "new",
+      });
+
+      const res = await request(app)
+        .post("/api/public/demo-requests")
+        .send({
+          firstName: "Ayesha",
+          lastName: "Rahman",
+          email: "legacy@example.com",
+          phone: "+8801712345678",
+          company: "Acme Ltd",
+          human: true,
+        });
+
+      expect(res.status).toBe(201);
+      expect(prismaMock.demoRequest.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            firstName: "Ayesha",
+            lastName: "Rahman",
+            fullName: "Ayesha Rahman",
+            phone: "1712345678",
+            countryCode: "+880",
+            countryName: "Bangladesh",
+            whatsapp: null,
+          }),
+        }),
+      );
+    });
+
+    it("rejects a full name that is too short", async () => {
+      const res = await request(app)
+        .post("/api/public/demo-requests")
+        .send({ ...validPayload, fullName: "A" });
+
+      expect(res.status).toBe(422);
+      expect(res.body.errors?.fullName).toBe(
+        "Full name must be at least 2 characters",
+      );
+      expect(prismaMock.demoRequest.create).not.toHaveBeenCalled();
     });
 
     it("rejects missing phone and human confirmation with field errors", async () => {
@@ -278,7 +334,11 @@ describe("Demo requests", () => {
       expect(res.body.data.items).toHaveLength(1);
       expect(res.body.data.items[0]).toMatchObject({
         id: 5,
+        fullName: "Ayesha Rahman",
         email: "ayesha@example.com",
+        countryCode: "+880",
+        countryName: "Bangladesh",
+        whatsapp: "1712345679",
         status: "contacted",
         reviewedBy: {
           id: 1,
@@ -291,11 +351,14 @@ describe("Demo requests", () => {
           where: {
             status: "new",
             OR: [
+              { fullName: { contains: "ayesha" } },
               { firstName: { contains: "ayesha" } },
               { lastName: { contains: "ayesha" } },
               { email: { contains: "ayesha" } },
               { phone: { contains: "ayesha" } },
+              { whatsapp: { contains: "ayesha" } },
               { company: { contains: "ayesha" } },
+              { countryName: { contains: "ayesha" } },
             ],
           },
           skip: 5,

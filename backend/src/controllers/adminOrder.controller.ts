@@ -134,7 +134,7 @@ export async function createShopOrder(req: Request, res: Response) {
   const shopId = getShopIdOrForbid(req, res);
   if (shopId === null) return;
 
-  const result = await createAdminOrder(req, shopId);
+  const result = await createAdminOrder(req, shopId, { deductFee: true });
   if (!result.ok) {
     return res.status(result.status).json(result.body);
   }

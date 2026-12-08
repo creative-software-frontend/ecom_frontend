@@ -48,7 +48,7 @@ export default function ShopsPage() {
         <div>
           <h1 className="text-xl font-bold text-(--text-primary)">Shops</h1>
           <p className="mt-0.5 text-sm text-(--text-muted)">
-            Manage multi-tenant shops, subscriptions, and active statuses.
+            Manage multi-tenant shops, balances, and active statuses.
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -253,10 +253,8 @@ export interface HomeContactAppointment {
 }
 
 export interface HomeContactFields {
-  firstNameLabel: string
-  firstNamePlaceholder: string
-  lastNameLabel: string
-  lastNamePlaceholder: string
+  fullNameLabel: string
+  fullNamePlaceholder: string
   emailLabel: string
   emailPlaceholder: string
   phoneLabel: string
@@ -265,6 +263,9 @@ export interface HomeContactFields {
   companyPlaceholder: string
   companySizeLabel: string
   companySizeOptions: string[]
+  whatsappLabel: string
+  whatsappPlaceholder: string
+  sameAsPhoneLabel: string
   serviceLabel: string
   serviceOptions: string[]
   messageLabel: string
@@ -1128,14 +1129,12 @@ export const DEFAULT_HOME_CONFIG: HomeConfig = {
       subtitle:
         "Share a few details and we will tailor the walkthrough to your business.",
       fields: {
-        firstNameLabel: "First name",
-        firstNamePlaceholder: "Ayesha",
-        lastNameLabel: "Last name",
-        lastNamePlaceholder: "Rahman",
+        fullNameLabel: "Full name",
+        fullNamePlaceholder: "Ayesha Rahman",
         emailLabel: "Work email",
         emailPlaceholder: "you@company.com",
         phoneLabel: "Phone",
-        phonePlaceholder: "+880 1XXX XXXXXX",
+        phonePlaceholder: "1XXX XXXXXX",
         companyLabel: "Company",
         companyPlaceholder: "Company name",
         companySizeLabel: "Company size",
@@ -1145,6 +1144,9 @@ export const DEFAULT_HOME_CONFIG: HomeConfig = {
           "51 – 200 people",
           "200+ people",
         ],
+        whatsappLabel: "WhatsApp number",
+        whatsappPlaceholder: "1XXX XXXXXX",
+        sameAsPhoneLabel: "Same as phone number",
         serviceLabel: "Interested in",
         serviceOptions: [
           "Smart Order Management",

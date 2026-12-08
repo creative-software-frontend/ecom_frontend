@@ -101,6 +101,7 @@ type UserWithRelations = NonNullable<
     status: string;
     accountBalance: Prisma.Decimal;
     smsBalance: Prisma.Decimal;
+    orderFee: Prisma.Decimal;
   } | null;
 };
 
@@ -122,6 +123,7 @@ function toAuthResponse(user: UserWithRelations) {
           status: user.shop.status,
           accountBalance: Number(user.shop.accountBalance ?? 0),
           smsBalance: Number(user.shop.smsBalance ?? 0),
+          orderFee: Number(user.shop.orderFee ?? 2),
         }
       : null,
     createdAt: user.createdAt,

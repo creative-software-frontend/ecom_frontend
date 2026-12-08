@@ -96,6 +96,7 @@ describe("super shops summary and outbound support", () => {
         updatedAt: new Date("2026-01-01T00:00:00Z"),
         accountBalance: "1200.50",
         smsBalance: "35.00",
+        orderFee: "2.50",
         _count: { users: 2 },
       },
     ]);
@@ -111,6 +112,7 @@ describe("super shops summary and outbound support", () => {
       id: 7,
       accountBalance: 1200.5,
       smsBalance: 35,
+      orderFee: 2.5,
       ordersLast30Days: 9,
     });
 

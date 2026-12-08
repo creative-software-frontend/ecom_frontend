@@ -49,11 +49,16 @@ function getShopAccess(req: Request, res: Response) {
 async function loadBalances(shopId: number) {
   const shop = await prisma.shop.findUnique({
     where: { id: shopId },
-    select: { accountBalance: true, smsBalance: true },
+    select: { accountBalance: true, smsBalance: true, orderFee: true },
   });
+  const accountBalance = Number(shop?.accountBalance ?? 0);
+  const orderFee = Number(shop?.orderFee ?? 2);
   return {
-    accountBalance: Number(shop?.accountBalance ?? 0),
+    accountBalance,
     smsBalance: Number(shop?.smsBalance ?? 0),
+    orderFee,
+    lowBalanceThreshold: 100,
+    isLowBalance: accountBalance < 100,
   };
 }
 

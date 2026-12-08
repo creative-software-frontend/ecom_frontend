@@ -3,6 +3,10 @@ import { AnimatePresence, motion } from "motion/react"
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
 
 import type { HomeContactConfig } from "@/data/homeConfig"
+import CountrySelector, {
+  DEFAULT_COUNTRY_CODE,
+  getCountryByCode,
+} from "./CountrySelector"
 import HomeAction from "./HomeAction"
 import HomeBadge from "./HomeBadge"
 import { Reveal } from "./MotionReveal"
@@ -13,19 +17,21 @@ type ContactSectionProps = {
 }
 
 type ContactFormState = {
-  firstName: string
-  lastName: string
+  fullName: string
   email: string
   phone: string
+  country: string
   company: string
   companySize: string
+  whatsapp: string
   service: string
   message: string
   website: string
   human: boolean
+  sameAsPhone: boolean
 }
 
-type ContactErrorKey = "firstName" | "email" | "phone" | "company" | "human"
+type ContactErrorKey = "fullName" | "email" | "phone" | "company" | "human"
 type ContactErrors = Partial<Record<ContactErrorKey, string>>
 
 type DemoRequestErrorPayload = {
@@ -34,7 +40,7 @@ type DemoRequestErrorPayload = {
 }
 
 const CONTACT_ERROR_KEYS: readonly ContactErrorKey[] = [
-  "firstName",
+  "fullName",
   "email",
   "phone",
   "company",
@@ -42,24 +48,53 @@ const CONTACT_ERROR_KEYS: readonly ContactErrorKey[] = [
 ]
 
 const EMPTY_FORM: ContactFormState = {
-  firstName: "",
-  lastName: "",
+  fullName: "",
   email: "",
   phone: "",
+  country: DEFAULT_COUNTRY_CODE,
   company: "",
   companySize: "",
+  whatsapp: "",
   service: "",
   message: "",
   website: "",
   human: false,
+  sameAsPhone: false,
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
 
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, "")
+}
+
+/**
+ * Mirrors the backend normaliser: removes a pasted international prefix and
+ * the duplicated dialling code, then strips the national leading zero.
+ */
+function stripNational(rawNumber: string, dialCode: string): string {
+  const trimmed = rawNumber.trim()
+  const hasInternationalPrefix = /^(\+|00)/.test(trimmed)
+  let digits = digitsOnly(trimmed)
+
+  if (hasInternationalPrefix) {
+    if (digits.startsWith("00")) digits = digits.slice(2)
+    const dial = digitsOnly(dialCode)
+    if (dial && digits.startsWith(dial) && digits.length > dial.length) {
+      digits = digits.slice(dial.length)
+    }
+  }
+
+  return digits.replace(/^0+/, "")
+}
+
 const INPUT_CLASS =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-[var(--home-text-primary)] outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--home-primary)] focus:ring-2 focus:ring-[var(--home-primary-soft)]"
+
+const PHONE_INPUT_CLASS =
+  "min-w-0 flex-1 rounded-r-xl bg-transparent px-3 py-3 text-sm text-[var(--home-text-primary)] outline-none placeholder:text-slate-400"
 
 function FormField({
   htmlFor,
@@ -114,19 +149,45 @@ export default function ContactSection({ config }: ContactSectionProps) {
     }
   }
 
+  const handlePhoneChange = (value: string) => {
+    setForm((current) => ({
+      ...current,
+      phone: value,
+      ...(current.sameAsPhone ? { whatsapp: value } : null),
+    }))
+    setSubmitted(false)
+    setSubmitError(null)
+    if (errors.phone) {
+      setErrors((current) => {
+        const next = { ...current }
+        delete next.phone
+        return next
+      })
+    }
+  }
+
+  const handleSameAsPhoneChange = (checked: boolean) => {
+    setForm((current) => ({
+      ...current,
+      sameAsPhone: checked,
+      ...(checked ? { whatsapp: current.phone } : null),
+    }))
+    setSubmitted(false)
+    setSubmitError(null)
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (isSubmitting) return
 
     const nextErrors: ContactErrors = {}
-    if (!form.firstName.trim())
-      nextErrors.firstName = config.form.requiredMessage
+    if (!form.fullName.trim()) nextErrors.fullName = config.form.requiredMessage
     if (!form.email.trim()) {
       nextErrors.email = config.form.requiredMessage
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       nextErrors.email = config.form.emailMessage
     }
-    const phoneDigits = form.phone.replace(/\D/g, "")
+    const phoneDigits = digitsOnly(form.phone)
     if (!form.phone.trim()) {
       nextErrors.phone = config.form.requiredMessage
     } else if (phoneDigits.length < 7) {
@@ -141,6 +202,7 @@ export default function ContactSection({ config }: ContactSectionProps) {
     if (Object.keys(nextErrors).length > 0) return
 
     setIsSubmitting(true)
+    const country = getCountryByCode(form.country)
     try {
       const response = await fetch("/api/public/demo-requests", {
         method: "POST",
@@ -149,10 +211,14 @@ export default function ContactSection({ config }: ContactSectionProps) {
           Accept: "application/json",
         },
         body: JSON.stringify({
-          firstName: form.firstName.trim(),
-          lastName: form.lastName.trim() || null,
+          fullName: form.fullName.trim(),
           email: form.email.trim(),
-          phone: form.phone.trim(),
+          phone: stripNational(form.phone, country.dialCode),
+          countryCode: country.dialCode,
+          countryName: country.name,
+          whatsapp: form.whatsapp.trim()
+            ? stripNational(form.whatsapp, country.dialCode)
+            : null,
           company: form.company.trim(),
           companySize: form.companySize.trim() || null,
           service: form.service.trim() || null,
@@ -201,9 +267,7 @@ export default function ContactSection({ config }: ContactSectionProps) {
         }
         setErrors(mappedErrors)
         if (Object.keys(mappedErrors).length === 0) {
-          setSubmitError(
-            errorPayload.message ?? config.form.submitErrorMessage
-          )
+          setSubmitError(errorPayload.message ?? config.form.submitErrorMessage)
         }
         return
       }
@@ -348,42 +412,26 @@ export default function ContactSection({ config }: ContactSectionProps) {
               className="sr-only"
             />
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField
-                htmlFor="contact-first-name"
-                label={fields.firstNameLabel}
-                error={errors.firstName}
-              >
-                <input
-                  id="contact-first-name"
-                  name="firstName"
-                  type="text"
-                  autoComplete="given-name"
-                  value={form.firstName}
-                  onChange={(event) =>
-                    updateField("firstName", event.target.value)
-                  }
-                  placeholder={fields.firstNamePlaceholder}
-                  className={INPUT_CLASS}
-                />
-              </FormField>
-
-              <FormField
-                htmlFor="contact-last-name"
-                label={fields.lastNameLabel}
-              >
-                <input
-                  id="contact-last-name"
-                  name="lastName"
-                  type="text"
-                  autoComplete="family-name"
-                  value={form.lastName}
-                  onChange={(event) =>
-                    updateField("lastName", event.target.value)
-                  }
-                  placeholder={fields.lastNamePlaceholder}
-                  className={INPUT_CLASS}
-                />
-              </FormField>
+              <div className="sm:col-span-2">
+                <FormField
+                  htmlFor="contact-full-name"
+                  label={fields.fullNameLabel}
+                  error={errors.fullName}
+                >
+                  <input
+                    id="contact-full-name"
+                    name="fullName"
+                    type="text"
+                    autoComplete="name"
+                    value={form.fullName}
+                    onChange={(event) =>
+                      updateField("fullName", event.target.value)
+                    }
+                    placeholder={fields.fullNamePlaceholder}
+                    className={INPUT_CLASS}
+                  />
+                </FormField>
+              </div>
 
               <FormField
                 htmlFor="contact-email"
@@ -407,16 +455,23 @@ export default function ContactSection({ config }: ContactSectionProps) {
                 label={fields.phoneLabel}
                 error={errors.phone}
               >
-                <input
-                  id="contact-phone"
-                  name="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  value={form.phone}
-                  onChange={(event) => updateField("phone", event.target.value)}
-                  placeholder={fields.phonePlaceholder}
-                  className={INPUT_CLASS}
-                />
+                <div className="flex items-stretch rounded-xl border border-slate-200 bg-white transition-colors focus-within:border-(--home-primary) focus-within:ring-2 focus-within:ring-(--home-primary-soft)">
+                  <CountrySelector
+                    value={form.country}
+                    onChange={(country) => updateField("country", country.code)}
+                    ariaLabel="Phone country code"
+                  />
+                  <input
+                    id="contact-phone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    value={form.phone}
+                    onChange={(event) => handlePhoneChange(event.target.value)}
+                    placeholder={fields.phonePlaceholder}
+                    className={PHONE_INPUT_CLASS}
+                  />
+                </div>
               </FormField>
 
               <FormField
@@ -467,6 +522,57 @@ export default function ContactSection({ config }: ContactSectionProps) {
                   />
                 </div>
               </FormField>
+
+              <div className="space-y-2 sm:col-span-2">
+                <FormField
+                  htmlFor="contact-whatsapp"
+                  label={fields.whatsappLabel}
+                >
+                  <div
+                    className={`flex items-stretch rounded-xl border border-slate-200 bg-white transition-colors focus-within:border-(--home-primary) focus-within:ring-2 focus-within:ring-(--home-primary-soft) ${
+                      form.sameAsPhone ? "opacity-70" : ""
+                    }`}
+                  >
+                    <CountrySelector
+                      value={form.country}
+                      onChange={(country) =>
+                        updateField("country", country.code)
+                      }
+                      ariaLabel="WhatsApp country code"
+                      disabled={form.sameAsPhone}
+                    />
+                    <input
+                      id="contact-whatsapp"
+                      name="whatsapp"
+                      type="tel"
+                      autoComplete="tel"
+                      value={form.whatsapp}
+                      onChange={(event) =>
+                        updateField("whatsapp", event.target.value)
+                      }
+                      disabled={form.sameAsPhone}
+                      placeholder={fields.whatsappPlaceholder}
+                      className={`${PHONE_INPUT_CLASS} disabled:cursor-not-allowed`}
+                    />
+                  </div>
+                </FormField>
+                <label
+                  htmlFor="contact-whatsapp-same"
+                  className="inline-flex cursor-pointer items-center gap-2 text-sm text-(--home-text-muted)"
+                >
+                  <input
+                    id="contact-whatsapp-same"
+                    type="checkbox"
+                    checked={form.sameAsPhone}
+                    onChange={(event) =>
+                      handleSameAsPhoneChange(event.target.checked)
+                    }
+                    style={{ accentColor: "var(--home-primary)" }}
+                    className="size-4 rounded border-slate-300"
+                  />
+                  {fields.sameAsPhoneLabel}
+                </label>
+              </div>
             </div>
 
             <FormField htmlFor="contact-service" label={fields.serviceLabel}>

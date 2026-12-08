@@ -34,8 +34,12 @@ export type DemoRequestRecord = {
   id: number
   firstName: string
   lastName: string | null
+  fullName?: string | null
   email: string
   phone: string
+  countryCode?: string | null
+  countryName?: string | null
+  whatsapp?: string | null
   company: string
   companySize: string | null
   service: string | null
@@ -172,11 +176,8 @@ export const superAdminApi = {
       signal?: AbortSignal
     ): Promise<ShopsListResponse> {
       return this.list(signal).then((shops) => {
-        // NOTE: Plan model এখনো যোগ করা হয়নি — planName আপাতত ডামি।
-        const plans = ["Enterprise", "Growth", "Starter", "14-day Free Trial"]
-
         // ব্যাকএন্ড ডেটাকে ফ্রন্টএন্ডের UI মডেলে রূপান্তর
-        let items: SuperAdminShopListItem[] = shops.map((shop, index) => ({
+        let items: SuperAdminShopListItem[] = shops.map((shop) => ({
           id: shop.id,
           name: shop.name,
           slug: shop.slug,
@@ -184,11 +185,10 @@ export const superAdminApi = {
           ownerName: shop.ownerName || "N/A",
           ownerMobile: shop.mobile || "N/A",
           status: (shop.status as "active" | "trial" | "inactive") || "active",
-          planName: plans[index % plans.length], // ডামি
-          expiresAt: shop.expiryDate || shop.trialEndsAt || null,
           userCount: shop.userCount || 0,
           accountBalance: Number((shop as unknown as { accountBalance?: number }).accountBalance ?? 0),
           smsBalance: Number((shop as unknown as { smsBalance?: number }).smsBalance ?? 0),
+          orderFee: Number((shop as unknown as { orderFee?: number }).orderFee ?? 2),
           ordersLast30Days: Number((shop as unknown as { ordersLast30Days?: number }).ordersLast30Days ?? 0),
         }))
 

@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import { Prisma } from "../../generated/prisma/client.js";
 import {
   createAdminOrderSchema,
   DELIVERY_AREAS,
@@ -6,6 +7,11 @@ import {
 } from "../schemas/order.schema.js";
 import { generateShopOrderNumber } from "./orderNumber.js";
 import { prisma } from "./prisma.js";
+import {
+  autoSuspendShopForInsufficientBalance,
+  chargeShopOrderFeeInTx,
+  InsufficientShopBalanceError,
+} from "./shopOrderFee.js";
 
 type ErrorBody = {
   success: false;
@@ -33,6 +39,10 @@ function failure(
   };
 }
 
+type CreateAdminOrderOptions = {
+  deductFee?: boolean;
+};
+
 /**
  * Shared manual-order writer for Shop Admin and Super Admin.
  * Caller resolves/authorizes `targetShopId` before invoking this function.
@@ -40,6 +50,7 @@ function failure(
 export async function createAdminOrder(
   req: Request,
   targetShopId: number,
+  options: CreateAdminOrderOptions = {},
 ): Promise<CreateAdminOrderResult> {
   const parsed = createAdminOrderSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -202,6 +213,11 @@ export async function createAdminOrder(
         data: { inStock: false },
       });
 
+      const orderFee =
+        options.deductFee === false
+          ? new Prisma.Decimal(0)
+          : await chargeShopOrderFeeInTx(tx, targetShopId);
+
       const orderNumber = await generateShopOrderNumber(tx, targetShopId);
       const created = await tx.order.create({
         data: {
@@ -216,6 +232,7 @@ export async function createAdminOrder(
           discount: data.discount,
           advance: data.advance,
           total,
+          orderFee,
           paymentMethod: "cod",
           paymentStatus,
           status: "pending",
@@ -247,6 +264,10 @@ export async function createAdminOrder(
 
     return result;
   } catch (error) {
+    if (error instanceof InsufficientShopBalanceError) {
+      await autoSuspendShopForInsufficientBalance(targetShopId, req);
+      return failure(422, "Insufficient shop balance. Please recharge to continue.");
+    }
     console.error("createAdminOrder failed:", error);
     return failure(500, "Internal server error");
   }
