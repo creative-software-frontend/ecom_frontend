@@ -1,4 +1,3 @@
-import type { Prisma } from "../../generated/prisma/client.js";
 import { DELIVERY_AREAS } from "../schemas/order.schema.js";
 import { prisma } from "./prisma.js";
 
@@ -271,19 +270,4 @@ export function evaluateCoupon(
   const discount = Math.max(0, Math.min(cappedDiscount, subtotal));
 
   return { ok: true, coupon, discount };
-}
-
-/** Generate an unused order number while holding the transaction open. */
-export async function generatePublicOrderNumber(
-  tx: Prisma.TransactionClient,
-): Promise<string> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    const candidate = `PZ-${Math.floor(100000 + Math.random() * 900000)}`;
-    const existing = await tx.order.findUnique({
-      where: { orderNumber: candidate },
-      select: { id: true },
-    });
-    if (!existing) return candidate;
-  }
-  throw new Error("Unable to generate a unique order number");
 }

@@ -10,6 +10,110 @@ import { prisma } from "./prisma.js";
    Failures are logged to console but never propagate to caller.
    ================================================================ */
 
+/* ================================================================
+   Audit activity categories.
+
+   `AUDIT_ACTION_CATEGORY` is a Record keyed by `AuditAction`, so adding a
+   new action without categorising it fails the build — zero orphaned
+   actions by construction.
+
+   - "user": platform / account activity (auth, users, roles, news,
+     demo requests, platform settings).
+   - "shop": shop-scoped business activity (catalog, orders, support,
+     courier, SMS, recharge, settings, uploads).
+   ================================================================ */
+
+const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
+  login: "user",
+  logout: "user",
+  "user.create": "user",
+  "user.update": "user",
+  "user.deactivate": "user",
+  "user.activate": "user",
+  "user.delete": "user",
+  "user.reset_password": "user",
+  "role.create": "user",
+  "role.update": "user",
+  "role.delete": "user",
+  "shop.create": "shop",
+  "shop.update": "shop",
+  "shop.activate": "shop",
+  "shop.deactivate": "shop",
+  "product.create": "shop",
+  "product.update": "shop",
+  "product.delete": "shop",
+  "product.block": "shop",
+  "product.unblock": "shop",
+  "product.stock_update": "shop",
+  "order.create": "shop",
+  "order.status_update": "shop",
+  "order.courier_dispatch": "shop",
+  "coupon.create": "shop",
+  "coupon.update": "shop",
+  "coupon.status_update": "shop",
+  "coupon.delete": "shop",
+  "page.create": "shop",
+  "page.update": "shop",
+  "page.revision_restore": "shop",
+  "page.delete": "shop",
+  "brand.create": "shop",
+  "brand.update": "shop",
+  "brand.delete": "shop",
+  "category.create": "shop",
+  "category.update": "shop",
+  "category.delete": "shop",
+  "news.create": "user",
+  "news.update": "user",
+  "news.delete": "user",
+  "support.create": "shop",
+  "support.reply": "shop",
+  "support.close": "shop",
+  "support.status_update": "shop",
+  "courier.settings_update": "shop",
+  "settings.store_update": "shop",
+  "settings.storefront_update": "shop",
+  "settings.orders_update": "shop",
+  "settings.marketing_update": "shop",
+  "marketing.settings_lock": "shop",
+  "marketing.settings_unlock": "shop",
+  "courier.account_update": "shop",
+  "courier.account_toggle": "shop",
+  "courier.account_disconnect": "shop",
+  "courier.account_sandbox": "shop",
+  "courier.account_test": "shop",
+  "courier.account_lock": "shop",
+  "courier.account_unlock": "shop",
+  "sms.gateway_update": "shop",
+  "sms.gateway_toggle": "shop",
+  "sms.gateway_test": "shop",
+  "sms.gateway_disconnect": "shop",
+  "sms.gateway_lock": "shop",
+  "sms.gateway_unlock": "shop",
+  "sms.campaign_broadcast": "shop",
+  "recharge.submit": "shop",
+  "recharge.amount_update": "shop",
+  "recharge.approve": "shop",
+  "recharge.reject": "shop",
+  "demo_request.update": "user",
+  "demo_request.delete": "user",
+  "platform.company_info.update": "user",
+  "upload.image": "shop",
+};
+
+const ALL_AUDIT_ACTIONS = Object.keys(AUDIT_ACTION_CATEGORY) as AuditAction[];
+
+export const USER_AUDIT_ACTIONS: readonly string[] = Object.freeze(
+  ALL_AUDIT_ACTIONS.filter(
+    (action) => AUDIT_ACTION_CATEGORY[action] === "user",
+  ),
+);
+
+export const SHOP_AUDIT_ACTIONS: readonly string[] = Object.freeze(
+  ALL_AUDIT_ACTIONS.filter(
+    (action) => AUDIT_ACTION_CATEGORY[action] === "shop",
+  ),
+);
+
 export type AuditAction =
   | "login"
   | "logout"

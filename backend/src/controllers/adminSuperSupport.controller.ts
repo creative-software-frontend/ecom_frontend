@@ -6,8 +6,10 @@ import { prisma } from "../lib/prisma.js";
 import { sendValidationError } from "../lib/validation.js";
 import {
   replyMessageSchema,
+  superCreateTicketSchema,
   superSupportListQuerySchema,
   updateTicketStatusSchema,
+  type CreateTicketInput,
 } from "../schemas/support.schema.js";
 
 /* ================================================================
@@ -111,6 +113,15 @@ async function findDetail(id: number) {
   return ticket ? toDetail(ticket) : null;
 }
 
+const CATEGORY_LABELS: Record<CreateTicketInput["category"], string> = {
+  pickup: "Pickup",
+  delivery: "Delivery",
+  payment: "Payment",
+  billing: "Billing",
+  service: "Service",
+  other: "Other",
+};
+
 export async function superListTickets(req: Request, res: Response) {
   const parsed = superSupportListQuerySchema.safeParse(req.query);
   if (!parsed.success) return sendValidationError(res, parsed.error);
@@ -171,6 +182,73 @@ export async function superGetTicketById(req: Request, res: Response) {
     return res.status(200).json({ success: true, data: ticket });
   } catch (error) {
     console.error("Error fetching support ticket (super):", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function superCreateTicket(req: Request, res: Response) {
+  const parsed = superCreateTicketSchema.safeParse(req.body);
+  if (!parsed.success) return sendValidationError(res, parsed.error);
+
+  const input = parsed.data;
+  const actorId = req.user!.id;
+  const title = input.title || `${CATEGORY_LABELS[input.category]} message from Support`;
+
+  try {
+    const targetShop = await prisma.shop.findUnique({
+      where: { id: input.shopId },
+      select: { id: true },
+    });
+    if (!targetShop) {
+      return res.status(404).json({ success: false, message: "Shop not found" });
+    }
+
+    const createdId = await prisma.$transaction(async (tx) => {
+      const draft = await tx.supportTicket.create({
+        data: {
+          ticketNumber: `T-TMP-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          shopId: input.shopId,
+          createdById: actorId,
+          title,
+          category: input.category,
+          status: "answered",
+          lastMessageAt: new Date(),
+        },
+      });
+      const finalNumber = `T-${1000 + draft.id}`;
+      await tx.supportTicket.update({
+        where: { id: draft.id },
+        data: { ticketNumber: finalNumber },
+      });
+      await tx.supportMessage.create({
+        data: {
+          ticketId: draft.id,
+          senderId: actorId,
+          senderType: "support",
+          message: input.message,
+          attachmentUrl: input.attachmentUrl ?? null,
+        },
+      });
+      return draft.id;
+    });
+
+    const ticket = await findDetail(createdId);
+    if (!ticket) return notFound(res);
+
+    void logAudit({
+      req,
+      action: "support.create",
+      entityType: "support_ticket",
+      entityId: createdId,
+      targetShopId: input.shopId,
+      metadata: { ticketNumber: ticket.ticketNumber, category: input.category, initiatedBy: "super_admin" },
+    });
+
+    return res.status(201).json({ success: true, data: ticket });
+  } catch (error) {
+    console.error("Error creating support ticket (super):", error);
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });

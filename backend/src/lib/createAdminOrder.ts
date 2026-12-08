@@ -1,10 +1,10 @@
 import type { Request } from "express";
-import type { Prisma } from "../../generated/prisma/client.js";
 import {
   createAdminOrderSchema,
   DELIVERY_AREAS,
   formatOrderValidationErrors,
 } from "../schemas/order.schema.js";
+import { generateShopOrderNumber } from "./orderNumber.js";
 import { prisma } from "./prisma.js";
 
 type ErrorBody = {
@@ -202,7 +202,7 @@ export async function createAdminOrder(
         data: { inStock: false },
       });
 
-      const orderNumber = await generateOrderNumber(tx);
+      const orderNumber = await generateShopOrderNumber(tx, targetShopId);
       const created = await tx.order.create({
         data: {
           orderNumber,
@@ -250,18 +250,4 @@ export async function createAdminOrder(
     console.error("createAdminOrder failed:", error);
     return failure(500, "Internal server error");
   }
-}
-
-async function generateOrderNumber(
-  tx: Prisma.TransactionClient,
-): Promise<string> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    const candidate = `PZ-${Math.floor(100000 + Math.random() * 900000)}`;
-    const existing = await tx.order.findUnique({
-      where: { orderNumber: candidate },
-      select: { id: true },
-    });
-    if (!existing) return candidate;
-  }
-  throw new Error("Unable to generate a unique order number");
 }

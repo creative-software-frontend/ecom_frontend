@@ -6,10 +6,10 @@ import {
   calculateDeliveryCharge,
   CheckoutError,
   evaluateCoupon,
-  generatePublicOrderNumber,
   resolveCheckoutCart,
   type CheckoutCoupon,
 } from "../lib/publicCheckout.js";
+import { generateShopOrderNumber } from "../lib/orderNumber.js";
 import {
   formatOrderValidationErrors,
   publicOrderSchema,
@@ -151,7 +151,7 @@ export async function createOrder(req: Request, res: Response) {
         }
       }
 
-      const orderNumber = await generatePublicOrderNumber(tx);
+      const orderNumber = await generateShopOrderNumber(tx, cart.shopId);
 
       return tx.order.create({
         data: {

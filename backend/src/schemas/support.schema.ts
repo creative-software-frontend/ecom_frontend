@@ -77,6 +77,10 @@ export const superSupportListQuerySchema = shopSupportListQuerySchema.extend({
   shopId: z.coerce.number().int().positive().optional(),
 });
 
+export const superCreateTicketSchema = createTicketSchema.extend({
+  shopId: z.coerce.number().int().positive("Shop is required"),
+});
+
 export function formatSupportValidationErrors(
   error: z.ZodError,
 ): Record<string, string> {

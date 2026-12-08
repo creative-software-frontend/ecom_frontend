@@ -32,6 +32,7 @@ const txMock = {
   product: { updateMany: vi.fn() },
   coupon: { updateMany: vi.fn() },
   order: { findUnique: vi.fn(), create: vi.fn() },
+  shop: { update: vi.fn() },
 };
 
 const prismaMock = {
@@ -114,8 +115,7 @@ function mockProductRows(rows: readonly ProductRow[]): void {
     async (args: { where: { id: { in: number[] } } }) => {
       const requested = new Set(args.where.id.in);
       return rows.filter(
-        (row) =>
-          requested.has(row.id) && row.isActive && !row.isBlocked,
+        (row) => requested.has(row.id) && row.isActive && !row.isBlocked,
       );
     },
   );
@@ -145,6 +145,11 @@ beforeEach(() => {
   txMock.product.updateMany.mockResolvedValue({ count: 1 });
   txMock.coupon.updateMany.mockResolvedValue({ count: 1 });
   txMock.order.findUnique.mockResolvedValue(null);
+  let seq = 0;
+  txMock.shop.update.mockImplementation(async () => {
+    seq += 1;
+    return { lastOrderSeq: seq };
+  });
   txMock.order.create.mockImplementation(
     async (args: { data: Record<string, unknown> }) => {
       const data = args.data;
@@ -264,8 +269,10 @@ describe("POST /api/orders — public checkout", () => {
       );
 
     expect(paid.status).toBe(201);
+    expect(paid.body.data.orderNumber).toMatch(/^\d{6,}$/);
     expect(paid.body.data).toMatchObject({
       shopId: 7,
+      orderNumber: "700001",
       subtotal: 1000,
       deliveryCharge: 60,
       discount: 0,
@@ -285,6 +292,7 @@ describe("POST /api/orders — public checkout", () => {
 
     expect(freeDelivery.status).toBe(201);
     expect(freeDelivery.body.data).toMatchObject({
+      orderNumber: "700002",
       subtotal: 2000,
       deliveryCharge: 0,
       total: 2000,
@@ -327,6 +335,7 @@ describe("POST /api/orders — public checkout", () => {
 
     vi.mocked(txMock.order.create).mockClear();
     vi.mocked(txMock.coupon.updateMany).mockClear();
+    prismaMock.order.findFirst.mockResolvedValue(null);
     txMock.product.updateMany.mockImplementation(
       async (args: { where: { id: number } }) => ({
         count: args.where.id === 102 ? 0 : 1,

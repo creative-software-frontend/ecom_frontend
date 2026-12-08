@@ -142,7 +142,7 @@ async function seedProducts(shop: ShopRef) {
         slug,
         name: p.name,
         brandName: p.brand_name || p.brandName || "DZKOM",
-        category: p.category || "Herbal Supplement",
+        category: p.category || "General",
         currentPrice: p.price?.current || p.currentPrice || 0,
         regularPrice: p.price?.regular || p.regularPrice || 0,
         discountPercent: p.price?.discount_percent || p.discountPercent || 0,
@@ -156,6 +156,13 @@ async function seedProducts(shop: ShopRef) {
 
     console.log(`  Synced product: ${p.name}`);
   }
+}
+
+function parseOrderSequence(orderNumber: string): number | null {
+  const match = /^\d{6,}$/.exec(orderNumber.trim());
+  if (!match) return null;
+  const seq = Number(orderNumber.slice(-5));
+  return Number.isInteger(seq) && seq > 0 ? seq : null;
 }
 
 async function seedOrders(shop: ShopRef) {
@@ -330,6 +337,24 @@ async function seedOrders(shop: ShopRef) {
     console.log(
       `  Upserted order: ${orderNumber} (${items.length} item(s), ${status})`,
     );
+  }
+
+  const seededMaxSeq = orders.reduce((maxSeq, order) => {
+    const seq = parseOrderSequence(order.orderNumber);
+    return seq && seq > maxSeq ? seq : maxSeq;
+  }, 0);
+
+  if (seededMaxSeq > 0) {
+    const existingShop = await prisma.shop.findUnique({
+      where: { id: shop.id },
+      select: { lastOrderSeq: true },
+    });
+    const nextSeq = Math.max(existingShop?.lastOrderSeq ?? 0, seededMaxSeq);
+    await prisma.shop.update({
+      where: { id: shop.id },
+      data: { lastOrderSeq: nextSeq },
+    });
+    console.log(`  Updated shop.lastOrderSeq to ${nextSeq}`);
   }
 }
 

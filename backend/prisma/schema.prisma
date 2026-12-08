@@ -15,7 +15,7 @@ model Product {
   slug            String
   name            String
   brandName       String  @map("brand_name")
-  category        String  @default("Herbal Supplement")
+  category        String  @default("General")
   currentPrice    Int     @map("current_price")
   regularPrice    Int     @map("regular_price")
   discountPercent Int     @default(0) @map("discount_percent")
@@ -695,6 +695,7 @@ model Shop {
 
   accountBalance Decimal @default(0.00) @map("account_balance") @db.Decimal(12, 2)
   smsBalance     Decimal @default(0.00) @map("sms_balance") @db.Decimal(12, 2)
+  lastOrderSeq  Int     @default(0) @map("last_order_seq")
 
   users     User[]
   auditLogs AuditLog[]

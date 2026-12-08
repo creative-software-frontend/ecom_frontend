@@ -24,8 +24,11 @@ function toApiShape(
     expiryDate: Date | null;
     createdAt: Date;
     updatedAt: Date;
+    accountBalance: Prisma.Decimal;
+    smsBalance: Prisma.Decimal;
   },
   userCount = 0,
+  ordersLast30Days = 0,
 ) {
   return {
     id: s.id,
@@ -39,6 +42,9 @@ function toApiShape(
     trialEndsAt: s.trialEndsAt,
     expiryDate: s.expiryDate,
     userCount,
+    accountBalance: Number(s.accountBalance),
+    smsBalance: Number(s.smsBalance),
+    ordersLast30Days,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   };
@@ -46,13 +52,34 @@ function toApiShape(
 
 export async function listShops(_req: Request, res: Response) {
   try {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const shops = await prisma.shop.findMany({
       orderBy: { createdAt: "desc" },
       include: { _count: { select: { users: true } } },
     });
+
+    const shopIds = shops.map((s) => s.id);
+    const orderCounts =
+      shopIds.length === 0
+        ? []
+        : await prisma.order.groupBy({
+            by: ["shopId"],
+            where: {
+              shopId: { in: shopIds },
+              status: { not: "cancelled" },
+              createdAt: { gte: thirtyDaysAgo },
+            },
+            _count: { _all: true },
+          });
+    const countMap = new Map(
+      orderCounts.map((row) => [row.shopId, row._count._all]),
+    );
+
     return res.json({
       success: true,
-      data: shops.map((s) => toApiShape(s, s._count.users)),
+      data: shops.map((s) =>
+        toApiShape(s, s._count.users, countMap.get(s.id) ?? 0),
+      ),
     });
   } catch (error) {
     console.error("listShops failed:", error);

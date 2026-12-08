@@ -136,7 +136,7 @@ function checkoutBody() {
 function detailOrder(overrides: Record<string, unknown> = {}) {
   return {
     id: 55,
-    orderNumber: "PZ-100055",
+    orderNumber: "100001",
     customerName: "Rahim Ahmed",
     customerPhone: "01712345678",
     customerAddress: "12 Main Road, Dhaka",
@@ -182,6 +182,9 @@ function mockSuccessfulCheckout(): void {
 
   txMock.product.updateMany.mockResolvedValue({ count: 1 });
   txMock.order.findUnique.mockResolvedValue(null);
+  (txMock as { shop?: { update: ReturnType<typeof vi.fn> } }).shop = {
+    update: vi.fn().mockResolvedValue({ lastOrderSeq: 1 }),
+  };
   prismaMock.$transaction.mockImplementation(
     (callback: (tx: typeof txMock) => Promise<unknown>) =>
       Promise.resolve().then(() => callback(txMock))
@@ -256,7 +259,7 @@ describe("Order status auto-SMS", () => {
       errorMessage: null,
     });
     expect(logArgs.data.message).toContain("Rahim Ahmed");
-    expect(logArgs.data.message).toContain("PZ-");
+    expect(String(logArgs.data.message)).toContain("700001");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];

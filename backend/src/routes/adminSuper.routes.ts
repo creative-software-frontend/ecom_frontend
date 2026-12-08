@@ -17,7 +17,10 @@ import {
   createShop,
   updateShop,
 } from "../controllers/adminShop.controller.js";
-import { listAuditLogs } from "../controllers/adminAudit.controller.js";
+import {
+  listAuditFilterOptions,
+  listAuditLogs,
+} from "../controllers/adminAudit.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireSuperAdmin } from "../middleware/requireSuperAdmin.js";
 import {
@@ -129,7 +132,8 @@ router.get("/demo-requests", listSuperDemoRequests);
 router.patch("/demo-requests/:id", updateSuperDemoRequest);
 router.delete("/demo-requests/:id", deleteSuperDemoRequest);
 
-// Audit log
+// Audit log — list + toolbar filter options (users/shops/actions)
+router.get("/audit/options", listAuditFilterOptions);
 router.get("/audit", listAuditLogs);
 
 // Platform settings — company information (public read via /api/public/company-info)
