@@ -27,6 +27,7 @@
     "country-flag-icons": "^1.6.20",
     "embla-carousel-react": "^8.6.0",
     "jsbarcode": "^3.12.3",
+    "libphonenumber-js": "^1.13.18",
     "lucide-react": "^1.52.0",
     "motion": "^14.0.0",
     "qrcode": "^1.5.4",

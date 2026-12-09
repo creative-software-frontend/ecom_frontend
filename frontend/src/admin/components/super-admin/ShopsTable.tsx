@@ -99,7 +99,7 @@ export function ShopsTable({
       },
     },
     {
-      name: "ORDER SUMMARY (30D)",
+      name: "Summary (30 Days)",
       minWidth: "190px",
       cell: (row) => (
         <div>

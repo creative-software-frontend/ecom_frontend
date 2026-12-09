@@ -32,14 +32,12 @@ export type DemoRequestStatus =
 
 export type DemoRequestRecord = {
   id: number
-  firstName: string
-  lastName: string | null
-  fullName?: string | null
+  fullName: string
   email: string
   phone: string
-  countryCode?: string | null
-  countryName?: string | null
-  whatsapp?: string | null
+  countryCode: string | null
+  countryName: string | null
+  whatsapp: string | null
   company: string
   companySize: string | null
   service: string | null

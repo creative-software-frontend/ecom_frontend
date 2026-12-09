@@ -90,8 +90,6 @@ const updatedAt = new Date("2026-12-07T10:05:00.000Z");
 
 const demoRequestRow = {
   id: 5,
-  firstName: "Ayesha Rahman",
-  lastName: null,
   fullName: "Ayesha Rahman",
   email: "ayesha@example.com",
   phone: "1712345678",
@@ -155,8 +153,6 @@ describe("Demo requests", () => {
       expect(prismaMock.demoRequest.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            firstName: "Ayesha Rahman",
-            lastName: null,
             fullName: "Ayesha Rahman",
             email: "ayesha@example.com",
             phone: "1712345678",
@@ -172,38 +168,126 @@ describe("Demo requests", () => {
       );
     });
 
-    it("keeps legacy firstName/lastName submissions working", async () => {
+    it.each([
+      ["+88001712345678", "1712345678"],
+      ["8801712345678", "1712345678"],
+      ["01712345678", "1712345678"],
+    ])(
+      "strips the Bangladesh calling code and leading zero from %s",
+      async (rawPhone, expectedNational) => {
+        prismaMock.demoRequest.findFirst.mockResolvedValue(null);
+        prismaMock.demoRequest.create.mockResolvedValue({
+          id: 7,
+          status: "new",
+        });
+
+        const res = await request(app)
+          .post("/api/public/demo-requests")
+          .send({
+            ...validPayload,
+            phone: rawPhone,
+            whatsapp: rawPhone,
+            countryCode: "+880",
+            countryName: "Bangladesh",
+          });
+
+        expect(res.status).toBe(201);
+        expect(prismaMock.demoRequest.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              phone: expectedNational,
+              whatsapp: expectedNational,
+              countryCode: "+880",
+              countryName: "Bangladesh",
+            }),
+          }),
+        );
+      },
+    );
+
+    it("strips a pasted +91 calling code and leading zero", async () => {
       prismaMock.demoRequest.findFirst.mockResolvedValue(null);
       prismaMock.demoRequest.create.mockResolvedValue({
-        id: 6,
+        id: 8,
         status: "new",
       });
 
       const res = await request(app)
         .post("/api/public/demo-requests")
         .send({
-          firstName: "Ayesha",
-          lastName: "Rahman",
-          email: "legacy@example.com",
-          phone: "+8801712345678",
-          company: "Acme Ltd",
-          human: true,
+          ...validPayload,
+          phone: "+91 09876543210",
+          whatsapp: "+91 09876543210",
+          countryCode: "+91",
+          countryName: "India",
+          countryIso: "IN",
         });
 
       expect(res.status).toBe(201);
       expect(prismaMock.demoRequest.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            firstName: "Ayesha",
-            lastName: "Rahman",
-            fullName: "Ayesha Rahman",
-            phone: "1712345678",
-            countryCode: "+880",
-            countryName: "Bangladesh",
-            whatsapp: null,
+            phone: "9876543210",
+            whatsapp: "9876543210",
+            countryCode: "+91",
+            countryName: "India",
           }),
         }),
       );
+    });
+
+    it("derives the country from an international number when none is sent", async () => {
+      prismaMock.demoRequest.findFirst.mockResolvedValue(null);
+      prismaMock.demoRequest.create.mockResolvedValue({
+        id: 9,
+        status: "new",
+      });
+
+      const res = await request(app)
+        .post("/api/public/demo-requests")
+        .send({
+          ...validPayload,
+          phone: "+91 9876543210",
+          whatsapp: null,
+          countryCode: undefined,
+          countryName: undefined,
+        });
+
+      expect(res.status).toBe(201);
+      expect(prismaMock.demoRequest.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            phone: "9876543210",
+            whatsapp: null,
+            countryCode: "+91",
+            countryName: "India",
+          }),
+        }),
+      );
+    });
+
+    it("rejects a national phone number that is too short", async () => {
+      const res = await request(app)
+        .post("/api/public/demo-requests")
+        .send({ ...validPayload, phone: "12345" });
+
+      expect(res.status).toBe(422);
+      expect(res.body.errors?.phone).toBe(
+        "Enter a valid phone number with 6 to 15 digits.",
+      );
+      expect(prismaMock.demoRequest.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects a WhatsApp number that is too short", async () => {
+      const res = await request(app)
+        .post("/api/public/demo-requests")
+        .send({ ...validPayload, whatsapp: "12345" });
+
+      expect(res.status).toBe(422);
+      expect(res.body.errors?.whatsapp).toBe(
+        "Enter a valid WhatsApp number with 6 to 15 digits.",
+      );
+      expect(prismaMock.demoRequest.create).not.toHaveBeenCalled();
     });
 
     it("rejects a full name that is too short", async () => {
@@ -352,8 +436,6 @@ describe("Demo requests", () => {
             status: "new",
             OR: [
               { fullName: { contains: "ayesha" } },
-              { firstName: { contains: "ayesha" } },
-              { lastName: { contains: "ayesha" } },
               { email: { contains: "ayesha" } },
               { phone: { contains: "ayesha" } },
               { whatsapp: { contains: "ayesha" } },

@@ -10,6 +10,9 @@ export const DEMO_REQUEST_STATUSES = [
 
 export type DemoRequestStatus = (typeof DEMO_REQUEST_STATUSES)[number];
 
+export const DEFAULT_COUNTRY_CODE = "+880";
+export const DEFAULT_COUNTRY_NAME = "Bangladesh";
+
 const optionalTrimmed = (max: number) =>
   z.preprocess(
     (value) =>
@@ -20,63 +23,72 @@ const optionalTrimmed = (max: number) =>
 const phoneNumber = z
   .string({ message: "Phone number is required" })
   .trim()
-  .min(7, "Phone number is required")
-  .max(40, "Phone number must be 40 characters or fewer")
-  .refine(
-    (value) => (value.match(/\d/g)?.length ?? 0) >= 7,
-    "Enter a valid phone number with at least 7 digits",
-  );
+  .min(1, "Phone number is required")
+  .max(40, "Phone number must be 40 characters or fewer");
 
-export const createDemoRequestSchema = z
-  .object({
-    // New single-field name. Older clients that still post firstName/lastName
-    // keep working through the fallback in the controller.
-    fullName: optionalTrimmed(150),
-    firstName: optionalTrimmed(80),
-    lastName: optionalTrimmed(80),
-    email: z
-      .string({ message: "Email is required" })
+/**
+ * Country dialling code stored as `+NNN`. An empty/omitted value defaults to
+ * the home market so older clients keep working.
+ */
+const countryCode = z
+  .preprocess(
+    (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      return trimmed === "" ? undefined : trimmed;
+    },
+    z
+      .string()
       .trim()
-      .toLowerCase()
-      .min(1, "Email is required")
-      .max(160, "Email must be 160 characters or fewer")
-      .email("Enter a valid email address"),
-    phone: phoneNumber,
-    countryCode: optionalTrimmed(10),
-    countryName: optionalTrimmed(80),
-    whatsapp: optionalTrimmed(40),
-    company: z
-      .string({ message: "Company is required" })
-      .trim()
-      .min(1, "Company is required")
-      .max(120, "Company must be 120 characters or fewer"),
-    companySize: optionalTrimmed(60),
-    service: optionalTrimmed(120),
-    message: optionalTrimmed(2000),
-    human: z.literal(true, { message: "Please confirm you are human." }),
-    website: z.string().max(200).optional(),
-  })
-  .superRefine((data, ctx) => {
-    const fullName = data.fullName?.trim() ?? "";
-    const firstName = data.firstName?.trim() ?? "";
+      .regex(/^\+\d{1,4}$/, "Country code must look like +880")
+      .optional(),
+  )
+  .transform((value) => value ?? DEFAULT_COUNTRY_CODE);
 
-    if (!fullName && !firstName) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["fullName"],
-        message: "Full name is required",
-      });
-      return;
-    }
+const countryName = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().trim().max(80, "Country name must be 80 characters or fewer").optional(),
+);
 
-    if (fullName && fullName.length < 2) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["fullName"],
-        message: "Full name must be at least 2 characters",
-      });
-    }
-  });
+const countryIso = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, "Country ISO code must be two letters")
+    .optional(),
+);
+
+export const createDemoRequestSchema = z.object({
+  fullName: z
+    .string({ message: "Full name is required" })
+    .trim()
+    .min(2, "Full name must be at least 2 characters")
+    .max(150, "Full name must be 150 characters or fewer"),
+  email: z
+    .string({ message: "Email is required" })
+    .trim()
+    .toLowerCase()
+    .min(1, "Email is required")
+    .max(160, "Email must be 160 characters or fewer")
+    .email("Enter a valid email address"),
+  phone: phoneNumber,
+  countryCode,
+  countryName,
+  countryIso,
+  whatsapp: optionalTrimmed(40),
+  company: z
+    .string({ message: "Company is required" })
+    .trim()
+    .min(1, "Company is required")
+    .max(120, "Company must be 120 characters or fewer"),
+  companySize: optionalTrimmed(60),
+  service: optionalTrimmed(120),
+  message: optionalTrimmed(2000),
+  human: z.literal(true, { message: "Please confirm you are human." }),
+  website: z.string().max(200).optional(),
+});
 
 export type CreateDemoRequestInput = z.infer<typeof createDemoRequestSchema>;
 

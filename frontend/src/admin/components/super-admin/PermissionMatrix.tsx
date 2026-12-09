@@ -18,6 +18,7 @@ export const PERMISSION_MODULES = [
   { key: "pages", label: "Pages", scope: "shop" },
   { key: "marketing", label: "Marketing", scope: "shop" },
   { key: "courier", label: "Courier", scope: "shop" },
+  { key: "expenses", label: "Expenses", scope: "shop" },
   { key: "users", label: "Users", scope: "platform" },
   { key: "roles", label: "Roles", scope: "platform" },
   { key: "shops", label: "Shops", scope: "platform" },

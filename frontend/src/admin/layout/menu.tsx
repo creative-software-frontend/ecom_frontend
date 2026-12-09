@@ -5,6 +5,7 @@ import {
   LifeBuoy,
   Newspaper,
   Package,
+  ReceiptText,
   Settings,
   Users,
   UsersRound,
@@ -62,6 +63,13 @@ export const shopMenu: MenuItem[] = [
     href: "/shop/customers",
     icon: UsersRound,
     anyPermission: [["orders", "read"]],
+  },
+  {
+    type: "link",
+    label: "Expense",
+    href: "/shop/expenses",
+    icon: ReceiptText,
+    anyPermission: [["expenses", "read"]],
   },
   {
     type: "link",

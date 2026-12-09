@@ -59,7 +59,7 @@ const STATUS_CONFIG: Record<
 const METHOD_LABEL: Record<string, string> = {
   bkash: "bKash",
   nagad: "Nagad",
-  qr: "QR",
+  qr: "Bangla QR",
 }
 
 const STATUS_OPTIONS: { value: RechargeStatusFilter; label: string }[] = [

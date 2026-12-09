@@ -46,14 +46,6 @@ type Notice = { tone: "success" | "error"; message: string }
 
 const DEMO_REQUESTS_QUERY_KEY = ["admin", "demo-requests"] as const
 
-function displayName(row: DemoRequestRecord): string {
-  const fullName = row.fullName?.trim()
-  if (fullName) return fullName
-  return [row.firstName, row.lastName]
-    .filter((part): part is string => Boolean(part?.trim()))
-    .join(" ")
-}
-
 function digitsOnly(value: string): string {
   return value.replace(/\D/g, "")
 }
@@ -67,27 +59,28 @@ function formatWhatsApp(row: DemoRequestRecord): string {
   return row.countryCode ? `${row.countryCode} ${row.whatsapp}` : row.whatsapp
 }
 
-function buildTelHref(row: DemoRequestRecord): string {
-  const dial = digitsOnly(row.countryCode ?? "")
-  const phoneDigits = digitsOnly(row.phone)
-  const national = phoneDigits.replace(/^0+/, "")
+/**
+ * Re-attach the dialling code to a stored national number exactly once. Legacy
+ * rows that already include the code are left untouched.
+ */
+function joinDialCode(countryCode: string | null, national: string): string {
+  const dial = digitsOnly(countryCode ?? "")
+  const digits = digitsOnly(national).replace(/^0+/, "")
+  if (!dial) return digits
+  if (digits.startsWith(dial)) return digits
+  return `${dial}${digits}`
+}
 
-  if (dial && national.startsWith(dial)) return `tel:+${national}`
-  if (dial) return `tel:+${dial}${national}`
-  return `tel:${phoneDigits}`
+function buildTelHref(row: DemoRequestRecord): string {
+  const full = joinDialCode(row.countryCode, row.phone)
+  return full ? `tel:+${full}` : "tel:"
 }
 
 function buildWhatsAppHref(row: DemoRequestRecord): string | null {
   if (!row.whatsapp) return null
 
-  const whatsappDigits = digitsOnly(row.whatsapp).replace(/^0+/, "")
-  if (whatsappDigits.length < 6) return null
-
-  const dial = digitsOnly(row.countryCode ?? "")
-  const full =
-    dial && !whatsappDigits.startsWith(dial)
-      ? `${dial}${whatsappDigits}`
-      : whatsappDigits
+  const full = joinDialCode(row.countryCode, row.whatsapp)
+  if (full.length < 6) return null
 
   return `https://wa.me/${full}`
 }
@@ -247,7 +240,7 @@ export default function DemoRequestsPage() {
       cell: (row) => (
         <div className="min-w-0 py-2">
           <p className="truncate text-sm font-semibold text-(--text-primary)">
-            {displayName(row)}
+            {row.fullName}
           </p>
           <p className="mt-0.5 truncate text-xs text-(--text-muted)">
             {row.email}
@@ -550,7 +543,7 @@ export default function DemoRequestsPage() {
                     Full name
                   </dt>
                   <dd className="mt-0.5 text-sm text-(--text-primary)">
-                    {displayName(manageTarget)}
+                    {manageTarget.fullName}
                   </dd>
                 </div>
                 <div>

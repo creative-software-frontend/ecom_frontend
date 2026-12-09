@@ -1,6 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
+import {
+  parsePhoneNumberFromString,
+  type CountryCode,
+} from "libphonenumber-js"
 
 import type { HomeContactConfig } from "@/data/homeConfig"
 import CountrySelector, {
@@ -71,15 +75,22 @@ function digitsOnly(value: string): string {
 }
 
 /**
- * Mirrors the backend normaliser: removes a pasted international prefix and
- * the duplicated dialling code, then strips the national leading zero.
+ * Mirrors the backend normaliser: keeps only the national digits, dropping any
+ * pasted calling code and the national leading zero (e.g. `+880017…` → `17…`).
  */
-function stripNational(rawNumber: string, dialCode: string): string {
+function toNationalDigits(
+  rawNumber: string,
+  iso: CountryCode,
+  dialCode: string
+): string {
   const trimmed = rawNumber.trim()
-  const hasInternationalPrefix = /^(\+|00)/.test(trimmed)
-  let digits = digitsOnly(trimmed)
+  if (!trimmed) return ""
 
-  if (hasInternationalPrefix) {
+  const parsed = parsePhoneNumberFromString(trimmed, iso)
+  if (parsed) return parsed.nationalNumber.replace(/^0+/, "")
+
+  let digits = digitsOnly(trimmed)
+  if (/^(\+|00)/.test(trimmed)) {
     if (digits.startsWith("00")) digits = digits.slice(2)
     const dial = digitsOnly(dialCode)
     if (dial && digits.startsWith(dial) && digits.length > dial.length) {
@@ -180,6 +191,16 @@ export default function ContactSection({ config }: ContactSectionProps) {
     event.preventDefault()
     if (isSubmitting) return
 
+    const country = getCountryByCode(form.country)
+    const phoneNational = toNationalDigits(
+      form.phone,
+      country.code,
+      country.dialCode
+    )
+    const whatsappNational = form.whatsapp.trim()
+      ? toNationalDigits(form.whatsapp, country.code, country.dialCode)
+      : null
+
     const nextErrors: ContactErrors = {}
     if (!form.fullName.trim()) nextErrors.fullName = config.form.requiredMessage
     if (!form.email.trim()) {
@@ -187,10 +208,9 @@ export default function ContactSection({ config }: ContactSectionProps) {
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       nextErrors.email = config.form.emailMessage
     }
-    const phoneDigits = digitsOnly(form.phone)
     if (!form.phone.trim()) {
       nextErrors.phone = config.form.requiredMessage
-    } else if (phoneDigits.length < 7) {
+    } else if (phoneNational.length < 6 || phoneNational.length > 15) {
       nextErrors.phone = config.form.phoneMessage
     }
     if (!form.company.trim()) nextErrors.company = config.form.requiredMessage
@@ -202,7 +222,6 @@ export default function ContactSection({ config }: ContactSectionProps) {
     if (Object.keys(nextErrors).length > 0) return
 
     setIsSubmitting(true)
-    const country = getCountryByCode(form.country)
     try {
       const response = await fetch("/api/public/demo-requests", {
         method: "POST",
@@ -213,12 +232,11 @@ export default function ContactSection({ config }: ContactSectionProps) {
         body: JSON.stringify({
           fullName: form.fullName.trim(),
           email: form.email.trim(),
-          phone: stripNational(form.phone, country.dialCode),
+          phone: phoneNational,
           countryCode: country.dialCode,
+          countryIso: country.code,
           countryName: country.name,
-          whatsapp: form.whatsapp.trim()
-            ? stripNational(form.whatsapp, country.dialCode)
-            : null,
+          whatsapp: whatsappNational,
           company: form.company.trim(),
           companySize: form.companySize.trim() || null,
           service: form.service.trim() || null,

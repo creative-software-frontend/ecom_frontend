@@ -29,7 +29,7 @@ const statusConfig: Record<
 const methodLabels: Record<string, string> = {
   bkash: "bKash",
   nagad: "Nagad",
-  qr: "QR",
+  qr: "Bangla QR",
 }
 
 const FILTER_TABS: { value: RechargeStatusFilter; label: string }[] = [
@@ -157,9 +157,10 @@ export function RechargeHistory({
     },
     {
       name: "METHOD",
-      width: "110px",
+      width: "120px",
+      minWidth: "115px",
       cell: (row) => (
-        <span className="text-xs font-medium text-(--text-primary)">
+        <span className="whitespace-nowrap text-xs font-medium text-(--text-primary)">
           {methodLabels[row.method] ?? row.method}
         </span>
       ),

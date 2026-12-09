@@ -1,4 +1,10 @@
 import type { Request, Response } from "express";
+import {
+  getCountries,
+  getCountryCallingCode,
+  parsePhoneNumberFromString,
+  type CountryCode,
+} from "libphonenumber-js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { parseId } from "../lib/parseId.js";
@@ -6,6 +12,7 @@ import { prisma } from "../lib/prisma.js";
 import { sendRateLimitError } from "../lib/rateLimit.js";
 import { sendValidationError } from "../lib/validation.js";
 import {
+  DEFAULT_COUNTRY_NAME,
   createDemoRequestSchema,
   demoRequestListQuerySchema,
   updateDemoRequestSchema,
@@ -14,40 +21,112 @@ import {
 /** Anonymous submissions may not repeat the same email inside this window. */
 const DEMO_REQUEST_COOLDOWN_MS = 60 * 60 * 1000;
 
-const DEFAULT_COUNTRY_CODE = "+880";
-const DEFAULT_COUNTRY_NAME = "Bangladesh";
+/** A national number is stored without its calling code or leading zero. */
+const MIN_NATIONAL_DIGITS = 6;
+const MAX_NATIONAL_DIGITS = 15;
+
+const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
+const SUPPORTED_COUNTRIES = new Set<string>(getCountries());
 
 function digitsOnly(value: string): string {
   return value.replace(/\D/g, "");
 }
 
-/**
- * Stores the national part of a phone number. A leading zero is stripped for
- * international formatting, and a duplicated dialling code is removed when the
- * user pasted a full `+country` number.
- */
-function normalizeNationalNumber(
-  rawNumber: string,
-  countryCode: string,
+/** Resolves the first ISO country assigned to a dialling code (e.g. +880 → BD). */
+function findCountryIsoByDialCode(dialCode: string): CountryCode | undefined {
+  const target = digitsOnly(dialCode);
+  if (!target) return undefined;
+
+  for (const iso of getCountries()) {
+    if (getCountryCallingCode(iso) === target) return iso;
+  }
+  return undefined;
+}
+
+function resolveCountryIso(
+  dialCode: string,
+  iso: string | null | undefined,
+): CountryCode | undefined {
+  if (iso) {
+    const candidate = iso.toUpperCase();
+    if (SUPPORTED_COUNTRIES.has(candidate)) return candidate as CountryCode;
+  }
+  return findCountryIsoByDialCode(dialCode);
+}
+
+function resolveCountryName(
+  iso: CountryCode | undefined,
+  providedName: string | null | undefined,
 ): string {
-  const trimmed = rawNumber.trim();
-  const hadInternationalPrefix = /^(\+|00)/.test(trimmed);
-  let digits = digitsOnly(trimmed);
-
-  if (hadInternationalPrefix) {
-    if (digits.startsWith("00")) digits = digits.slice(2);
-
-    const dialDigits = digitsOnly(countryCode);
-    if (
-      dialDigits &&
-      digits.startsWith(dialDigits) &&
-      digits.length > dialDigits.length
-    ) {
-      digits = digits.slice(dialDigits.length);
+  if (iso) {
+    try {
+      const name = REGION_NAMES.of(iso);
+      if (name) return name;
+    } catch {
+      // Invalid region codes fall through to the provided value.
     }
   }
 
-  return digits.replace(/^0+/, "");
+  const trimmed = providedName?.trim();
+  return trimmed ? trimmed : DEFAULT_COUNTRY_NAME;
+}
+
+type NormalizedPhone = {
+  /** National digits only: no `+`, no calling code, no leading zero. */
+  national: string;
+  /** Dialling code including the `+`, e.g. `+880`. */
+  dialCode: string;
+  iso: CountryCode | undefined;
+};
+
+/**
+ * Splits a raw phone number into its national digits. Handles national input
+ * (`017…`), full international input (`88017…`, `+880017…`) and numbers pasted
+ * with a different calling code (`+91 0987…`).
+ */
+function normalizePhone(
+  rawNumber: string,
+  fallbackIso: CountryCode | undefined,
+  fallbackDialCode: string,
+): NormalizedPhone {
+  const trimmed = rawNumber.trim();
+  const parsed = parsePhoneNumberFromString(trimmed, fallbackIso);
+
+  if (parsed) {
+    return {
+      national: parsed.nationalNumber.replace(/^0+/, ""),
+      dialCode: `+${parsed.countryCallingCode}`,
+      iso: parsed.country,
+    };
+  }
+
+  // Fallback for values libphonenumber cannot parse: drop an international
+  // prefix, the selected calling code and any national leading zero.
+  let digits = digitsOnly(trimmed);
+  const hadInternationalPrefix = /^(\+|00)/.test(trimmed);
+  if (hadInternationalPrefix && digits.startsWith("00")) digits = digits.slice(2);
+
+  const fallbackDialDigits = digitsOnly(fallbackDialCode);
+  if (
+    fallbackDialDigits &&
+    digits.startsWith(fallbackDialDigits) &&
+    digits.length > fallbackDialDigits.length
+  ) {
+    digits = digits.slice(fallbackDialDigits.length);
+  }
+
+  return {
+    national: digits.replace(/^0+/, ""),
+    dialCode: fallbackDialCode,
+    iso: fallbackIso,
+  };
+}
+
+function isNationalLengthValid(national: string): boolean {
+  return (
+    national.length >= MIN_NATIONAL_DIGITS &&
+    national.length <= MAX_NATIONAL_DIGITS
+  );
 }
 
 type DemoRequestWithReviewer = Prisma.DemoRequestGetPayload<{
@@ -59,8 +138,6 @@ type DemoRequestWithReviewer = Prisma.DemoRequestGetPayload<{
 function serializeDemoRequest(row: DemoRequestWithReviewer) {
   return {
     id: row.id,
-    firstName: row.firstName,
-    lastName: row.lastName,
     fullName: row.fullName,
     email: row.email,
     phone: row.phone,
@@ -108,38 +185,50 @@ export async function submitDemoRequest(req: Request, res: Response) {
   const parsed = createDemoRequestSchema.safeParse(body);
   if (!parsed.success) return sendValidationError(res, parsed.error);
 
-  const {
-    fullName: providedFullName,
-    firstName: providedFirstName,
-    lastName: providedLastName,
-    email,
-    phone,
-    company,
-    companySize,
-    service,
-  } = parsed.data;
+  const { fullName, email, phone, company, companySize, service } = parsed.data;
   const message = parsed.data.message ?? null;
 
-  const countryCode = parsed.data.countryCode?.trim() || DEFAULT_COUNTRY_CODE;
-  const countryName = parsed.data.countryName?.trim() || DEFAULT_COUNTRY_NAME;
+  const providedDialCode = parsed.data.countryCode;
+  const providedIso = resolveCountryIso(
+    providedDialCode,
+    parsed.data.countryIso,
+  );
 
-  // Backward-compatible name resolution: new clients send `fullName`, older
-  // clients still send `firstName`/`lastName`.
-  const fullName =
-    providedFullName?.trim() ||
-    [providedFirstName, providedLastName]
-      .filter((part): part is string => Boolean(part?.trim()))
-      .join(" ")
-      .trim();
-  const baseFirstName =
-    providedFullName?.trim() || providedFirstName?.trim() || fullName;
-  const firstName = baseFirstName.slice(0, 80);
-  const lastName = providedLastName?.trim() || null;
+  const phoneNormalized = normalizePhone(phone, providedIso, providedDialCode);
+  const phoneWasInternational = /^(\+|00)/.test(phone.trim());
 
-  const phoneNational = normalizeNationalNumber(phone, countryCode);
+  // When the user pasted a full international number, trust its calling code
+  // instead of the country that happened to be selected in the dropdown.
+  const countryCode = phoneWasInternational
+    ? phoneNormalized.dialCode
+    : providedDialCode;
+  const countryIso = phoneWasInternational
+    ? (phoneNormalized.iso ?? providedIso)
+    : providedIso;
+  const countryName = resolveCountryName(
+    countryIso,
+    parsed.data.countryName,
+  );
+
   const whatsappNational = parsed.data.whatsapp
-    ? normalizeNationalNumber(parsed.data.whatsapp, countryCode)
+    ? normalizePhone(parsed.data.whatsapp, countryIso, countryCode).national
     : null;
+
+  const fieldErrors: Record<string, string> = {};
+  if (!isNationalLengthValid(phoneNormalized.national)) {
+    fieldErrors.phone = "Enter a valid phone number with 6 to 15 digits.";
+  }
+  if (whatsappNational !== null && !isNationalLengthValid(whatsappNational)) {
+    fieldErrors.whatsapp =
+      "Enter a valid WhatsApp number with 6 to 15 digits.";
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    return res.status(422).json({
+      success: false,
+      message: "Validation failed",
+      errors: fieldErrors,
+    });
+  }
 
   try {
     const recent = await prisma.demoRequest.findFirst({
@@ -170,11 +259,9 @@ export async function submitDemoRequest(req: Request, res: Response) {
 
     const created = await prisma.demoRequest.create({
       data: {
-        firstName,
-        lastName,
         fullName,
         email,
-        phone: phoneNational,
+        phone: phoneNormalized.national,
         countryCode,
         countryName,
         whatsapp: whatsappNational,
@@ -208,8 +295,6 @@ export async function listSuperDemoRequests(req: Request, res: Response) {
     ...(q && {
       OR: [
         { fullName: { contains: q } },
-        { firstName: { contains: q } },
-        { lastName: { contains: q } },
         { email: { contains: q } },
         { phone: { contains: q } },
         { whatsapp: { contains: q } },

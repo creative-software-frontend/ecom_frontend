@@ -120,6 +120,7 @@ const CustomersPage = lazy(
   () => import("./admin/pages/shop-admin/CustomersPage")
 )
 const ReportsPage = lazy(() => import("./admin/pages/shop-admin/ReportsPage"))
+const ExpensesPage = lazy(() => import("./admin/pages/shop-admin/ExpensesPage"))
 const SupportPage = lazy(() => import("./admin/pages/SupportPage"))
 const NewsPage = lazy(() => import("./admin/pages/NewsPage"))
 
@@ -128,6 +129,7 @@ const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
 const PRODUCTS_UPDATE: readonly PermissionCheck[] = [["products", "update"]]
 const ORDERS_READ: readonly PermissionCheck[] = [["orders", "read"]]
 const ORDERS_CREATE: readonly PermissionCheck[] = [["orders", "create"]]
+const EXPENSES_READ: readonly PermissionCheck[] = [["expenses", "read"]]
 const SETTINGS_READ: readonly PermissionCheck[] = [["settings", "read"]]
 
 function SettingsIndex() {
@@ -366,6 +368,14 @@ export function App() {
                 element={
                   <RequireShopPermission anyOf={ORDERS_READ}>
                     <CustomersPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="expenses"
+                element={
+                  <RequireShopPermission anyOf={EXPENSES_READ}>
+                    <ExpensesPage />
                   </RequireShopPermission>
                 }
               />
