@@ -57,12 +57,23 @@ const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
   "page.update": "shop",
   "page.revision_restore": "shop",
   "page.delete": "shop",
+  "landing_page.create": "shop",
+  "landing_page.update": "shop",
+  "landing_page.status_update": "shop",
+  "landing_page.primary_set": "shop",
+  "landing_page.delete": "shop",
   "brand.create": "shop",
   "brand.update": "shop",
   "brand.delete": "shop",
   "category.create": "shop",
   "category.update": "shop",
   "category.delete": "shop",
+  "section.create": "shop",
+  "section.update": "shop",
+  "section.delete": "shop",
+  "variant_option.create": "shop",
+  "variant_option.update": "shop",
+  "variant_option.delete": "shop",
   "news.create": "user",
   "news.update": "user",
   "news.delete": "user",
@@ -149,12 +160,23 @@ export type AuditAction =
   | "page.update"
   | "page.revision_restore"
   | "page.delete"
+  | "landing_page.create"
+  | "landing_page.update"
+  | "landing_page.status_update"
+  | "landing_page.primary_set"
+  | "landing_page.delete"
   | "brand.create"
   | "brand.update"
   | "brand.delete"
   | "category.create"
   | "category.update"
   | "category.delete"
+  | "section.create"
+  | "section.update"
+  | "section.delete"
+  | "variant_option.create"
+  | "variant_option.update"
+  | "variant_option.delete"
   | "news.create"
   | "news.update"
   | "news.delete"

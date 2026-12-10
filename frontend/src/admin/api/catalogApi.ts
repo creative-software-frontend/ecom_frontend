@@ -9,7 +9,18 @@ import type {
   CategoryListParams,
   CategoryListResponse,
   CategoryWriteInput,
+  ProductVariantsListParams,
+  ProductVariantsListResponse,
+  SectionListParams,
+  SectionListResponse,
+  SectionRecord,
+  SectionWriteInput,
   SuperCatalogOptions,
+  VariantOption,
+  VariantOptionListParams,
+  VariantOptionListResponse,
+  VariantOptionUpdateInput,
+  VariantOptionWriteInput,
 } from "../types/catalog"
 
 export const brandsApi = {
@@ -108,4 +119,111 @@ export const superCatalogApi = {
 export const superCatalogQueryKeys = {
   all: ["admin", "super", "catalog-options"] as const,
   options: (shopId: number) => [...superCatalogQueryKeys.all, shopId] as const,
+}
+
+export const sectionsApi = {
+  list(
+    params: SectionListParams = {},
+    signal?: AbortSignal
+  ): Promise<SectionListResponse> {
+    const qs = buildQueryString({ q: params.q?.trim(), status: params.status })
+    return apiRequest<SectionListResponse>(withQuery("/shop/sections", qs), {
+      signal,
+    })
+  },
+
+  create(input: SectionWriteInput): Promise<SectionRecord> {
+    return apiRequest<SectionRecord>("/shop/sections", {
+      method: "POST",
+      body: input,
+    })
+  },
+
+  update(id: number | string, input: SectionWriteInput): Promise<SectionRecord> {
+    return apiRequest<SectionRecord>(
+      `/shop/sections/${encodeURIComponent(String(id))}`,
+      { method: "PUT", body: input }
+    )
+  },
+
+  remove(id: number | string): Promise<void> {
+    return apiRequest<void>(
+      `/shop/sections/${encodeURIComponent(String(id))}`,
+      { method: "DELETE" }
+    )
+  },
+}
+
+export const sectionQueryKeys = {
+  all: ["admin", "sections"] as const,
+  lists: () => [...sectionQueryKeys.all, "list"] as const,
+  list: (params: SectionListParams = {}) =>
+    [...sectionQueryKeys.lists(), params] as const,
+  detail: (id: number | string) =>
+    [...sectionQueryKeys.all, "detail", id] as const,
+}
+
+export const variantsApi = {
+  listOptions(
+    params: VariantOptionListParams = {},
+    signal?: AbortSignal
+  ): Promise<VariantOptionListResponse> {
+    const qs = buildQueryString({
+      q: params.q?.trim(),
+      status: params.status,
+      attribute: params.attribute,
+    })
+    return apiRequest<VariantOptionListResponse>(
+      withQuery("/shop/variants/options", qs),
+      { signal }
+    )
+  },
+
+  createOption(input: VariantOptionWriteInput): Promise<VariantOption> {
+    return apiRequest<VariantOption>("/shop/variants/options", {
+      method: "POST",
+      body: input,
+    })
+  },
+
+  updateOption(
+    id: number | string,
+    input: VariantOptionUpdateInput
+  ): Promise<VariantOption> {
+    return apiRequest<VariantOption>(
+      `/shop/variants/options/${encodeURIComponent(String(id))}`,
+      { method: "PUT", body: input }
+    )
+  },
+
+  removeOption(id: number | string): Promise<void> {
+    return apiRequest<void>(
+      `/shop/variants/options/${encodeURIComponent(String(id))}`,
+      { method: "DELETE" }
+    )
+  },
+
+  listProducts(
+    params: ProductVariantsListParams = {},
+    signal?: AbortSignal
+  ): Promise<ProductVariantsListResponse> {
+    const qs = buildQueryString({
+      q: params.q?.trim(),
+      productId: params.productId,
+    })
+    return apiRequest<ProductVariantsListResponse>(
+      withQuery("/shop/variants/products", qs),
+      { signal }
+    )
+  },
+}
+
+export const variantQueryKeys = {
+  all: ["admin", "variants"] as const,
+  options: () => [...variantQueryKeys.all, "options"] as const,
+  optionList: (params: VariantOptionListParams = {}) =>
+    [...variantQueryKeys.options(), "list", params] as const,
+  products: () => [...variantQueryKeys.all, "products"] as const,
+  productList: (params: ProductVariantsListParams = {}) =>
+    [...variantQueryKeys.products(), "list", params] as const,
 }

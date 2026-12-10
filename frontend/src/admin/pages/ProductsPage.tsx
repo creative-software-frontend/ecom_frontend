@@ -4,7 +4,9 @@ import {
   Archive,
   Banknote,
   Download,
+  Layers,
   LayoutGrid,
+  LayoutList,
   PackageCheck,
   Plus,
   Tags,
@@ -254,7 +256,7 @@ export default function ProductsPage() {
             across regional channels
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -288,6 +290,30 @@ export default function ProductsPage() {
               <LayoutGrid className="size-4" />
             </span>
             Categories
+          </Link>
+          <Link
+            to="/shop/variants"
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-8 gap-2 rounded-md px-3 text-xs"
+            )}
+          >
+            <span aria-hidden="true">
+              <Layers className="size-4" />
+            </span>
+            Variants
+          </Link>
+          <Link
+            to="/shop/sections"
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-8 gap-2 rounded-md px-3 text-xs"
+            )}
+          >
+            <span aria-hidden="true">
+              <LayoutList className="size-4" />
+            </span>
+            Sections
           </Link>
           {canCreate ? (
             <Link

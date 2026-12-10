@@ -104,6 +104,52 @@ export const categoryListQuerySchema = brandListQuerySchema.extend({
   level: z.enum(["all", "parent", "subcategory"]).default("all"),
 });
 
+export const sectionInputSchema = z.object({
+  name: nameSchema,
+  description: optionalNullableText(500, "Description"),
+  isActive: z.boolean().default(true),
+});
+
+export const sectionUpdateInputSchema = sectionInputSchema.extend({
+  name: nameSchema.optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const sectionListQuerySchema = brandListQuerySchema;
+
+export const VARIANT_ATTRIBUTES = ["size", "color"] as const;
+
+export const variantOptionInputSchema = z.object({
+  attribute: z.enum(VARIANT_ATTRIBUTES),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(50, "Name must be 50 characters or fewer."),
+  isActive: z.boolean().default(true),
+});
+
+export const variantOptionUpdateInputSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(50, "Name must be 50 characters or fewer.")
+    .optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const variantOptionListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(["all", "active", "inactive"]).default("all"),
+  attribute: z.enum(["all", "size", "color"]).default("all"),
+});
+
+export const productVariantsListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  productId: z.coerce.number().int().positive().optional(),
+});
+
 export function formatCatalogValidationErrors(
   error: z.ZodError,
 ): Record<string, string> {
@@ -114,3 +160,7 @@ export type BrandInput = z.infer<typeof brandInputSchema>;
 export type BrandUpdateInput = z.infer<typeof brandUpdateInputSchema>;
 export type CategoryInput = z.infer<typeof categoryInputSchema>;
 export type CategoryUpdateInput = z.infer<typeof categoryUpdateInputSchema>;
+export type SectionInput = z.infer<typeof sectionInputSchema>;
+export type SectionUpdateInput = z.infer<typeof sectionUpdateInputSchema>;
+export type VariantOptionInput = z.infer<typeof variantOptionInputSchema>;
+export type VariantOptionUpdateInput = z.infer<typeof variantOptionUpdateInputSchema>;

@@ -152,6 +152,18 @@ export type PublicCmsPage = {
   updatedAt: string
 }
 
+export type PublicLandingTemplate = "classic-cod" | "minimal-offer"
+
+export type PublicLandingPage = {
+  id: number
+  title: string
+  template: PublicLandingTemplate
+  status: "draft" | "published"
+  isPrimary: boolean
+  config: unknown
+  productId: number | null
+}
+
 export type StorefrontResponse = PublicShopShell & {
   shop: PublicShop
   products: PublicProduct[]
@@ -165,6 +177,12 @@ export type StorefrontProductResponse = PublicShopShell & {
 export type StorefrontPageResponse = PublicShopShell & {
   shop: PublicShop
   page: PublicCmsPage
+}
+
+export type StorefrontLandingResponse = PublicShopShell & {
+  shop: PublicShop
+  landingPage: PublicLandingPage
+  product: PublicProductDetail
 }
 
 export type PublicOrderItem = {
@@ -193,6 +211,7 @@ export type PublicOrderPayload = {
   deliveryArea: DeliveryArea
   items: PublicOrderItem[]
   couponCode?: string | null
+  landingPageId?: number | null
 }
 
 export type PublicOrder = {
@@ -325,6 +344,27 @@ export function getStorefrontPage(
 ): Promise<StorefrontPageResponse> {
   return request<StorefrontPageResponse>(
     `/storefront/${encodeURIComponent(String(shopId))}/pages/${encodeURIComponent(pageSlug)}`,
+    { signal }
+  )
+}
+
+export function getStorefrontLanding(
+  shopId: number | string,
+  signal?: AbortSignal
+): Promise<StorefrontLandingResponse> {
+  return request<StorefrontLandingResponse>(
+    `/storefront/${encodeURIComponent(String(shopId))}/landing`,
+    { signal }
+  )
+}
+
+export function getStorefrontLandingById(
+  shopId: number | string,
+  landingId: number | string,
+  signal?: AbortSignal
+): Promise<StorefrontLandingResponse> {
+  return request<StorefrontLandingResponse>(
+    `/storefront/${encodeURIComponent(String(shopId))}/landing/${encodeURIComponent(String(landingId))}`,
     { signal }
   )
 }

@@ -6,6 +6,7 @@ import {
   Megaphone,
   ScrollText,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Store,
   User,
@@ -43,6 +44,12 @@ export const superAdminMenu: MenuItem[] = [
     label: "Recharges",
     href: "/admin/recharges",
     icon: Wallet,
+  },
+  {
+    type: "link",
+    label: "Ownership",
+    href: "/admin/ownership",
+    icon: ShieldCheck,
   },
   { type: "link", label: "News", href: "/admin/news", icon: Megaphone },
 

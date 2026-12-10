@@ -12,6 +12,7 @@ const UPLOAD_FOLDERS = [
   "logos",
   "recharges",
   "support",
+  "landing",
 ] as const;
 type UploadFolder = (typeof UPLOAD_FOLDERS)[number];
 

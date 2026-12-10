@@ -23,6 +23,9 @@ const ShopStorefrontPage = lazy(
 )
 const ShopProductPage = lazy(() => import("./pages/storefront/ShopProductPage"))
 const ShopCmsPage = lazy(() => import("./pages/storefront/ShopCmsPage"))
+const ShopLandingPage = lazy(
+  () => import("./pages/storefront/ShopLandingPage")
+)
 
 // Admin shell (shared by super admin + shop)
 const AdminRoot = lazy(() => import("./admin/auth/AdminRoot"))
@@ -94,11 +97,17 @@ const SuperAdminProductEditPage = lazy(
 const SuperAdminRechargesPage = lazy(
   () => import("./admin/pages/super-admin/RechargesPage")
 )
+const SuperAdminOwnershipPage = lazy(
+  () => import("./admin/pages/super-admin/OwnershipPage")
+)
 
 // Shop pages (existing)
 const DashboardPage = lazy(() => import("./admin/pages/DashboardPage"))
 const ProductsPage = lazy(() => import("./admin/pages/ProductsPage"))
 const UsersPage = lazy(() => import("./admin/pages/shop-admin/ShopUsersPage"))
+const ShopOwnershipPage = lazy(
+  () => import("./admin/pages/shop-admin/OwnershipPage")
+)
 const ProductCreatePage = lazy(() => import("./admin/pages/ProductCreatePage"))
 const ProductEditPage = lazy(() => import("./admin/pages/ProductEditPage"))
 const OrdersPage = lazy(() => import("./admin/pages/OrdersPage"))
@@ -116,6 +125,12 @@ const BrandsPage = lazy(() => import("./admin/pages/shop-admin/BrandsPage"))
 const CategoriesPage = lazy(
   () => import("./admin/pages/shop-admin/CategoriesPage")
 )
+const SectionsPage = lazy(
+  () => import("./admin/pages/shop-admin/SectionsPage")
+)
+const VariantsPage = lazy(
+  () => import("./admin/pages/shop-admin/VariantsPage")
+)
 const CustomersPage = lazy(
   () => import("./admin/pages/shop-admin/CustomersPage")
 )
@@ -123,6 +138,15 @@ const ReportsPage = lazy(() => import("./admin/pages/shop-admin/ReportsPage"))
 const ExpensesPage = lazy(() => import("./admin/pages/shop-admin/ExpensesPage"))
 const SupportPage = lazy(() => import("./admin/pages/SupportPage"))
 const NewsPage = lazy(() => import("./admin/pages/NewsPage"))
+const LandingPagesPage = lazy(
+  () => import("./admin/pages/shop-admin/LandingPagesPage")
+)
+const LandingPageCreatePage = lazy(
+  () => import("./admin/pages/shop-admin/LandingPageCreatePage")
+)
+const LandingPageEditPage = lazy(
+  () => import("./admin/pages/shop-admin/LandingPageEditPage")
+)
 
 const PRODUCTS_READ: readonly PermissionCheck[] = [["products", "read"]]
 const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
@@ -131,6 +155,9 @@ const ORDERS_READ: readonly PermissionCheck[] = [["orders", "read"]]
 const ORDERS_CREATE: readonly PermissionCheck[] = [["orders", "create"]]
 const EXPENSES_READ: readonly PermissionCheck[] = [["expenses", "read"]]
 const SETTINGS_READ: readonly PermissionCheck[] = [["settings", "read"]]
+const PAGES_READ: readonly PermissionCheck[] = [["pages", "read"]]
+const PAGES_CREATE: readonly PermissionCheck[] = [["pages", "create"]]
+const PAGES_UPDATE: readonly PermissionCheck[] = [["pages", "update"]]
 
 function SettingsIndex() {
   const { state } = useAuth()
@@ -201,6 +228,22 @@ export function App() {
             </Suspense>
           }
         />
+        <Route
+          path="/s/:shopId/landing"
+          element={
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ShopLandingPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/s/:shopId/landing/:landingId"
+          element={
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ShopLandingPage />
+            </Suspense>
+          }
+        />
 
         {/* Admin group — all admin-ish routes share AuthProvider */}
         <Route
@@ -253,6 +296,7 @@ export function App() {
               />
               <Route path="audit" element={<SuperAdminAuditPage />} />
               <Route path="recharges" element={<SuperAdminRechargesPage />} />
+              <Route path="ownership" element={<SuperAdminOwnershipPage />} />
               <Route path="news" element={<SuperAdminNewsPage />} />
               <Route
                 path="demo-requests"
@@ -331,6 +375,22 @@ export function App() {
                 }
               />
               <Route
+                path="sections"
+                element={
+                  <RequireShopPermission anyOf={PRODUCTS_READ}>
+                    <SectionsPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="variants"
+                element={
+                  <RequireShopPermission anyOf={PRODUCTS_READ}>
+                    <VariantsPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
                 path="products"
                 element={
                   <RequireShopPermission anyOf={PRODUCTS_READ}>
@@ -351,6 +411,30 @@ export function App() {
                 element={
                   <RequireShopPermission anyOf={PRODUCTS_UPDATE}>
                     <ProductEditPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="landing-pages"
+                element={
+                  <RequireShopPermission anyOf={PAGES_READ}>
+                    <LandingPagesPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="landing-pages/new"
+                element={
+                  <RequireShopPermission anyOf={PAGES_CREATE}>
+                    <LandingPageCreatePage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="landing-pages/:id/edit"
+                element={
+                  <RequireShopPermission anyOf={PAGES_UPDATE}>
+                    <LandingPageEditPage />
                   </RequireShopPermission>
                 }
               />
@@ -416,6 +500,14 @@ export function App() {
                 element={
                   <RequireShopPermission shopAdminOnly>
                     <UsersPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="ownership"
+                element={
+                  <RequireShopPermission shopAdminOnly>
+                    <ShopOwnershipPage />
                   </RequireShopPermission>
                 }
               />

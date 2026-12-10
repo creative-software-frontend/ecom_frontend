@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useForm, useFieldArray, Controller, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { Link } from "react-router"
 import {
   ArrowLeft,
   Tag,
@@ -40,13 +41,18 @@ import {
   brandsApi,
   categoriesApi,
   categoryQueryKeys,
+  sectionQueryKeys,
+  sectionsApi,
   superCatalogApi,
   superCatalogQueryKeys,
+  variantQueryKeys,
+  variantsApi,
 } from "../../api/catalogApi"
 import type {
   CatalogOption,
   CategoryOption,
   SuperCatalogOptions,
+  VariantOptionOption,
 } from "../../types/catalog"
 
 type CatalogSelectOption = CatalogOption & { isLegacy: boolean }
@@ -56,10 +62,10 @@ const MAX_PRODUCT_IMAGES = 6
 
 /**
  * Keep an existing product's text value selectable even when the matching
- * brand has since been deleted or deactivated. `id: -1` is only a UI marker;
- * the option's `name` is what the product API stores.
+ * catalog record has since been deleted or deactivated. `id: -1` is only a UI
+ * marker; the option's `name` is what the product API stores.
  */
-function withLegacyBrand(
+function withLegacyOption(
   options: CatalogOption[],
   legacyName: string | undefined
 ): CatalogSelectOption[] {
@@ -70,6 +76,22 @@ function withLegacyBrand(
   const name = legacyName?.trim()
   if (name && !merged.some((option) => option.name === name)) {
     merged.push({ id: -1, name, slug: name, isLegacy: true })
+  }
+  return merged
+}
+
+/** Same fallback for brands. */
+const withLegacyBrand = withLegacyOption
+
+/** Merge shop-defined options with legacy values already saved on a product. */
+function withLegacyValues(
+  options: string[],
+  legacyValues: string[] | undefined
+): string[] {
+  const merged = [...options]
+  for (const value of legacyValues ?? []) {
+    const trimmed = value.trim()
+    if (trimmed && !merged.includes(trimmed)) merged.push(trimmed)
   }
   return merged
 }
@@ -119,6 +141,7 @@ export function ProductForm({
     control,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<ProductFormInput, unknown, ProductFormValues>({
     resolver: zodResolver(productFormSchema),
@@ -145,7 +168,8 @@ export function ProductForm({
     append: appendSpec,
     remove: removeSpec,
   } = useFieldArray({ control, name: "specifications" })
-  const { fields: variantFields } = useFieldArray({ control, name: "variants" })
+  const { fields: variantFields, replace: replaceVariants, remove: removeVariant } =
+    useFieldArray({ control, name: "variants" })
 
   // Watch fields
   const imageValues = useWatch({ control, name: "images" }) || []
@@ -181,6 +205,19 @@ export function ProductForm({
     enabled: variant === "shop",
     staleTime: 60 * 1000,
   })
+  const shopSectionsQuery = useQuery({
+    queryKey: sectionQueryKeys.list({ status: "active" }),
+    queryFn: ({ signal }) => sectionsApi.list({ status: "active" }, signal),
+    enabled: variant === "shop",
+    staleTime: 60 * 1000,
+  })
+  const shopVariantOptionsQuery = useQuery({
+    queryKey: variantQueryKeys.optionList({ status: "active" }),
+    queryFn: ({ signal }) =>
+      variantsApi.listOptions({ status: "active" }, signal),
+    enabled: variant === "shop",
+    staleTime: 60 * 1000,
+  })
 
   const superCatalogShopId =
     variant === "super" && shopIdValue ? shopIdValue : null
@@ -188,7 +225,13 @@ export function ProductForm({
     queryKey: superCatalogQueryKeys.options(superCatalogShopId ?? 0),
     queryFn: ({ signal }): Promise<SuperCatalogOptions> => {
       if (superCatalogShopId === null) {
-        return Promise.resolve({ brands: [], categories: [] })
+        return Promise.resolve({
+          brands: [],
+          categories: [],
+          sections: [],
+          sizeOptions: [],
+          colorOptions: [],
+        })
       }
       return superCatalogApi.getOptions(superCatalogShopId, signal)
     },
@@ -200,6 +243,9 @@ export function ProductForm({
     variant === "shop"
       ? shopBrandsQuery.isSuccess && shopCategoriesQuery.isSuccess
       : superCatalogShopId !== null && superCatalogQuery.isSuccess
+
+  const sectionsReady =
+    variant === "shop" ? shopSectionsQuery.isSuccess : catalogReady
 
   const rawBrandOptions: CatalogOption[] =
     variant === "shop"
@@ -217,11 +263,44 @@ export function ProductForm({
         )
       : (superCatalogQuery.data?.categories ?? [])
 
+  const rawSectionOptions: CatalogOption[] =
+    variant === "shop"
+      ? (shopSectionsQuery.data?.items ?? []).map(({ id, name, slug }) => ({
+          id,
+          name,
+          slug,
+        }))
+      : (superCatalogQuery.data?.sections ?? [])
+
+  const rawSizeOptions: VariantOptionOption[] =
+    variant === "shop"
+      ? (shopVariantOptionsQuery.data?.items ?? [])
+          .filter((option) => option.attribute === "size")
+          .map(({ id, name, slug, attribute }) => ({ id, name, slug, attribute }))
+      : (superCatalogQuery.data?.sizeOptions ?? [])
+
+  const rawColorOptions: VariantOptionOption[] =
+    variant === "shop"
+      ? (shopVariantOptionsQuery.data?.items ?? [])
+          .filter((option) => option.attribute === "color")
+          .map(({ id, name, slug, attribute }) => ({ id, name, slug, attribute }))
+      : (superCatalogQuery.data?.colorOptions ?? [])
+
   const initialBrandName = initialValues?.brand?.trim()
   const initialCategoryName = initialValues?.category?.trim()
   const initialSubcategoryName = initialValues?.subcategory?.trim()
+  const initialSectionName = initialValues?.section?.trim()
 
   const brandOptions = withLegacyBrand(rawBrandOptions, initialBrandName)
+  const sectionOptions = withLegacyOption(rawSectionOptions, initialSectionName)
+  const availableSizeOptions = withLegacyValues(
+    rawSizeOptions.map((option) => option.name),
+    initialValues?.sizeOptions
+  )
+  const availableColorOptions = withLegacyValues(
+    rawColorOptions.map((option) => option.name),
+    initialValues?.colorOptions
+  )
   const categoryOptions = withLegacyCategory(
     rawCategoryOptions.filter((option) => option.parentId === null),
     initialCategoryName
@@ -257,6 +336,10 @@ export function ProductForm({
     setValue("brand", "", { shouldDirty: true, shouldValidate: true })
     setValue("category", "", { shouldDirty: true, shouldValidate: true })
     setValue("subcategory", "", { shouldDirty: true, shouldValidate: true })
+    setValue("section", "", { shouldDirty: true, shouldValidate: true })
+    setValue("sizeOptions", [], { shouldDirty: true, shouldValidate: true })
+    setValue("colorOptions", [], { shouldDirty: true, shouldValidate: true })
+    setValue("variants", [], { shouldDirty: true, shouldValidate: true })
   }, [shopIdValue, setValue, variant])
 
   // Drop a stale subcategory only after the real category changes and the
@@ -287,22 +370,50 @@ export function ProductForm({
   const profitPercent =
     buyingPrice > 0 ? ((profit / buyingPrice) * 100).toFixed(1) : "0"
 
-  // Variant Generator (Mock)
+  // Variant generator — supports size-only, color-only and size + color
+  // combinations while preserving price/SKU/stock already entered per row.
   const handleGenerateVariants = () => {
-    const generated = []
-    for (const size of sizeOptions) {
-      for (const color of colorOptions) {
+    if (sizeOptions.length === 0 && colorOptions.length === 0) return
+
+    const sizes = sizeOptions.length > 0 ? sizeOptions : [""]
+    const colors = colorOptions.length > 0 ? colorOptions : [""]
+
+    // `variantFields` is a mount-time snapshot, so read the live form values
+    // instead — otherwise edits typed into the table are lost on regenerate.
+    const liveVariants = getValues("variants") ?? []
+    const existing = new Map<
+      string,
+      { id: string; price: number; sku: string; stock: number }
+    >()
+    for (const variant of liveVariants) {
+      existing.set(`${variant.size ?? ""}|${variant.color ?? ""}`, {
+        id: variant.id,
+        price: variant.price,
+        sku: variant.sku,
+        stock: variant.stock,
+      })
+    }
+
+    const generated: NonNullable<ProductFormValues["variants"]> = []
+    for (const size of sizes) {
+      for (const color of colors) {
+        if (!size && !color) continue
+        const key = `${size}|${color}`
+        const previous = existing.get(key)
+        const sku = [size, color ? color.substring(0, 3).toUpperCase() : ""]
+          .filter(Boolean)
+          .join("-")
         generated.push({
-          id: `${size}-${color}`,
+          id: previous?.id ?? key,
           size,
           color,
-          price: sellingPrice || 0,
-          sku: `${size}-${color.substring(0, 3).toUpperCase()}`,
-          stock: 0,
+          price: previous?.price ?? (sellingPrice || 0),
+          sku: previous?.sku ?? sku,
+          stock: previous?.stock ?? 0,
         })
       }
     }
-    setValue("variants", generated)
+    replaceVariants(generated)
   }
 
   async function handleImageUpload(files: FileList | null) {
@@ -541,22 +652,35 @@ export function ProductForm({
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-(--text-primary)">
-                      Section
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-(--text-primary)">
+                        Section
+                      </label>
+                      {variant === "shop" ? (
+                        <Link
+                          to="/shop/sections"
+                          className="text-xs font-medium text-(--primary) hover:underline"
+                        >
+                          Manage sections
+                        </Link>
+                      ) : null}
+                    </div>
                     <select
-                      className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-primary"
+                      className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
                       {...register("section")}
                     >
-                      <option value="">Select section</option>
-                      <option value="Flash Sale">Flash Sale</option>
-                      <option value="New Arrivals">New Arrivals</option>
-                      <option value="Featured Products">
-                        Featured Products
+                      <option value="">
+                        {sectionsReady
+                          ? "Select section"
+                          : "Loading sections..."}
                       </option>
-                      <option value="Upcoming Products">
-                        Upcoming Products
-                      </option>
+                      {sectionOptions.map((option) => (
+                        <option key={option.id} value={option.name}>
+                          {option.isLegacy
+                            ? `${option.name} (legacy)`
+                            : option.name}
+                        </option>
+                      ))}
                     </select>
                     {errors.section && (
                       <FieldError>{errors.section.message}</FieldError>
@@ -633,22 +757,25 @@ export function ProductForm({
             >
               {productType === "variant" && (
                 <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-(--text-muted)">
+                      Pick the sizes and colors this product is available in.
+                    </p>
+                    {variant === "shop" ? (
+                      <Link
+                        to="/shop/variants"
+                        className="text-xs font-medium text-(--primary) hover:underline"
+                      >
+                        Manage options
+                      </Link>
+                    ) : null}
+                  </div>
                   <div>
                     <label className="mb-2 block text-xs font-semibold text-(--text-primary)">
                       Size
                     </label>
                     <div className="flex flex-wrap gap-2">
-                      {[
-                        "38",
-                        "39",
-                        "40",
-                        "41",
-                        "42",
-                        "43",
-                        "44",
-                        "45",
-                        "46",
-                      ].map((size) => (
+                      {availableSizeOptions.map((size) => (
                         <button
                           type="button"
                           key={size}
@@ -660,11 +787,16 @@ export function ProductForm({
                                 : [...sizeOptions, size]
                             )
                           }
-                          className={`flex size-8 items-center justify-center rounded-full border text-xs transition-colors ${sizeOptions.includes(size) ? "border-(--primary) bg-(--primary) text-white" : "border-(--border-light) text-(--text-primary) hover:border-(--primary)"}`}
+                          className={`flex min-w-8 items-center justify-center rounded-full border px-2 py-1 text-xs transition-colors ${sizeOptions.includes(size) ? "border-(--primary) bg-(--primary) text-white" : "border-(--border-light) text-(--text-primary) hover:border-(--primary)"}`}
                         >
                           {size}
                         </button>
                       ))}
+                      {availableSizeOptions.length === 0 ? (
+                        <span className="text-xs text-(--text-muted)">
+                          No active size options.
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                   <div>
@@ -672,7 +804,7 @@ export function ProductForm({
                       Color
                     </label>
                     <div className="flex flex-wrap gap-2">
-                      {["Red", "Green", "Blue", "Black"].map((color) => (
+                      {availableColorOptions.map((color) => (
                         <button
                           type="button"
                           key={color}
@@ -692,15 +824,26 @@ export function ProductForm({
                           )}
                         </button>
                       ))}
+                      {availableColorOptions.length === 0 ? (
+                        <span className="text-xs text-(--text-muted)">
+                          No active color options.
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={handleGenerateVariants}
-                    className="flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-4 text-xs font-medium text-white hover:bg-(--primary-hover)"
+                    disabled={
+                      sizeOptions.length === 0 && colorOptions.length === 0
+                    }
+                    className="flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-4 text-xs font-medium text-white hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Layers className="size-3.5" /> Generate Variants
                   </button>
+                  {errors.variants?.root?.message ? (
+                    <FieldError>{errors.variants.root.message}</FieldError>
+                  ) : null}
                   {variantFields.length > 0 && (
                     <div className="mt-4 overflow-hidden rounded border border-(--border-light)">
                       <table className="w-full text-left text-xs">
@@ -710,18 +853,21 @@ export function ProductForm({
                             <th className="p-2">Price</th>
                             <th className="p-2">SKU</th>
                             <th className="p-2">Stock</th>
+                            <th className="p-2">
+                              <span className="sr-only">Remove</span>
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-(--border-light)">
                           {variantFields.map((v, i) => (
                             <tr key={v.id}>
                               <td className="p-2">
-                                {v.size} / {v.color}
+                                {[v.size, v.color].filter(Boolean).join(" / ")}
                               </td>
                               <td className="p-2">
                                 <input
                                   type="number"
-                                  className="w-16 rounded border p-1"
+                                  className="w-16 rounded border border-(--border-light) p-1"
                                   {...register(`variants.${i}.price`, {
                                     valueAsNumber: true,
                                   })}
@@ -730,18 +876,28 @@ export function ProductForm({
                               <td className="p-2">
                                 <input
                                   type="text"
-                                  className="w-20 rounded border p-1"
+                                  className="w-20 rounded border border-(--border-light) p-1"
                                   {...register(`variants.${i}.sku`)}
                                 />
                               </td>
                               <td className="p-2">
                                 <input
                                   type="number"
-                                  className="w-12 rounded border p-1"
+                                  className="w-12 rounded border border-(--border-light) p-1"
                                   {...register(`variants.${i}.stock`, {
                                     valueAsNumber: true,
                                   })}
                                 />
+                              </td>
+                              <td className="p-2">
+                                <button
+                                  type="button"
+                                  onClick={() => removeVariant(i)}
+                                  aria-label={`Remove variant ${[v.size, v.color].filter(Boolean).join(" / ")}`}
+                                  className="rounded p-1 text-red-500 hover:bg-red-50"
+                                >
+                                  <X className="size-3.5" />
+                                </button>
                               </td>
                             </tr>
                           ))}

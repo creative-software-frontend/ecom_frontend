@@ -123,6 +123,10 @@ export const publicOrderSchema = z
         .nullable()
         .optional(),
     ),
+    landingPageId: z.preprocess(
+      optionalNullableId,
+      z.coerce.number().int().positive().nullable().optional(),
+    ),
   })
   .strip();
 

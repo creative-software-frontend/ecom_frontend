@@ -39,6 +39,21 @@ function requireUploadPermission(req: Request, res: Response, next: NextFunction
     return next();
   }
 
+  if (folder === "landing") {
+    if (
+      hasAnyPermission(permissions, [
+        ["pages", "create"],
+        ["pages", "update"],
+      ])
+    ) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: "You do not have permission to perform this action.",
+    });
+  }
+
   const settingsFolder =
     folder === "banners" || folder === "logos" || folder === "recharges";
   const checks: readonly (readonly [string, string])[] = settingsFolder

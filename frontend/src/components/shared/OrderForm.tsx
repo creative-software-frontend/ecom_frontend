@@ -92,6 +92,8 @@ type OrderFormProps = {
   delivery?: PublicDelivery
   marketing?: PublicMarketing
   orderNote?: string
+  landingPageId?: number | null
+  ctaLabel?: string
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -285,6 +287,7 @@ const OrderForm = (props: OrderFormProps) => {
         deliveryArea: values.deliveryArea,
         items: [{ productId, quantity: values.quantity }],
         couponCode: appliedCoupon?.code ?? null,
+        ...(props.landingPageId ? { landingPageId: props.landingPageId } : {}),
       })
       try {
         trackPurchase(props.marketing, {
@@ -846,7 +849,7 @@ const OrderForm = (props: OrderFormProps) => {
                     ? "অর্ডার হচ্ছে…"
                     : isUnavailable
                       ? "অর্ডার এখন নেওয়া যাচ্ছে না"
-                      : "অর্ডার নিশ্চিত করুন"}
+                      : (props.ctaLabel?.trim() || "অর্ডার নিশ্চিত করুন")}
                 </span>
               </Button>
             </motion.div>

@@ -5,6 +5,8 @@ import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
 import { logAudit } from "../lib/auditLog.js";
 import { generateShopSlug, isShopSlugUniqueConflict } from "../lib/shopSlug.js";
+import { createDefaultLandingPageInTx } from "../lib/defaultLandingPage.js";
+import { seedDefaultShopCatalogInTx } from "../lib/defaultShopCatalog.js";
 import {
   createShopSchema,
   updateShopSchema,
@@ -102,19 +104,24 @@ export async function createShop(req: Request, res: Response) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const slug = await generateShopSlug(parsed.data.name);
       try {
-        shop = await prisma.shop.create({
-          data: {
-            slug,
-            name: parsed.data.name,
-            mobile: parsed.data.mobile || null,
-            address: parsed.data.address || null,
-            status: parsed.data.status,
-            division: parsed.data.division,
-            ownerName: parsed.data.ownerName || null,
-            ...(parsed.data.orderFee !== undefined && {
-              orderFee: new Prisma.Decimal(parsed.data.orderFee),
-            }),
-          },
+        shop = await prisma.$transaction(async (tx) => {
+          const createdShop = await tx.shop.create({
+            data: {
+              slug,
+              name: parsed.data.name,
+              mobile: parsed.data.mobile || null,
+              address: parsed.data.address || null,
+              status: parsed.data.status,
+              division: parsed.data.division,
+              ownerName: parsed.data.ownerName || null,
+              ...(parsed.data.orderFee !== undefined && {
+                orderFee: new Prisma.Decimal(parsed.data.orderFee),
+              }),
+            },
+          });
+          await createDefaultLandingPageInTx(tx, createdShop.id, createdShop.name);
+          await seedDefaultShopCatalogInTx(tx, createdShop.id);
+          return createdShop;
         });
         break;
       } catch (error) {

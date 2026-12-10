@@ -109,6 +109,26 @@ export async function createOrder(req: Request, res: Response) {
 
     const total = cart.subtotal + deliveryCharge - discount;
 
+    let landingPageId: number | null = null;
+    if (data.landingPageId !== undefined && data.landingPageId !== null) {
+      const landingPage = await prisma.landingPage.findFirst({
+        where: {
+          id: data.landingPageId,
+          shopId: cart.shopId,
+          status: "published",
+        },
+        select: { id: true },
+      });
+      if (!landingPage) {
+        return res.status(422).json({
+          success: false,
+          message: "Validation failed",
+          errors: { landingPageId: "Invalid landing page." },
+        });
+      }
+      landingPageId = landingPage.id;
+    }
+
     // All stock/coupon writes happen in one transaction: every CheckoutError
     // rejects the callback and rolls back every earlier reservation.
     const order = await prisma.$transaction(async (tx) => {
@@ -178,6 +198,7 @@ export async function createOrder(req: Request, res: Response) {
           paymentStatus: "unpaid",
           status: "pending",
           source: "website",
+          landingPageId,
           items: {
             create: cart.items.map((item) => ({
               productId: item.productId,

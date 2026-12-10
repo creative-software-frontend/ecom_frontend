@@ -55,10 +55,11 @@ model Product {
   seo            Json? // { metaTitle, metaDescription, keywords }
   specifications Json? // { key: string, value: string }[]
 
-  orders    OrderItem[]
-  reviews   Review[]
-  createdAt DateTime    @default(now()) @map("created_at")
-  updatedAt DateTime    @updatedAt @map("updated_at")
+  orders       OrderItem[]
+  reviews      Review[]
+  landingPages LandingPage[]
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
 
   @@unique([shopId, slug])
   @@index([slug])
@@ -129,6 +130,40 @@ model Category {
   @@map("categories")
 }
 
+model ProductSection {
+  id          Int      @id @default(autoincrement())
+  shopId      Int      @map("shop_id")
+  name        String
+  slug        String
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, slug])
+  @@index([shopId, isActive])
+  @@map("product_sections")
+}
+
+model VariantOption {
+  id        Int      @id @default(autoincrement())
+  shopId    Int      @map("shop_id")
+  attribute String   @db.VarChar(20)
+  name      String   @db.VarChar(50)
+  slug      String   @db.VarChar(80)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, attribute, slug])
+  @@index([shopId, attribute, isActive])
+  @@map("variant_options")
+}
+
 model Order {
   id              Int               @id @default(autoincrement())
   orderNumber     String            @unique @map("order_number")
@@ -151,6 +186,8 @@ model Order {
   courierNote     String?           @map("courier_note") @db.Text
   assignedToId    Int?              @map("assigned_to_id")
   assignedTo      User?             @relation("OrderAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  landingPageId   Int?              @map("landing_page_id")
+  landingPage     LandingPage?      @relation(fields: [landingPageId], references: [id], onDelete: SetNull)
   shopId          Int               @map("shop_id")
   shop            Shop              @relation(fields: [shopId], references: [id])
   items           OrderItem[]
@@ -160,9 +197,31 @@ model Order {
 
   @@index([shopId, createdAt])
   @@index([assignedToId])
+  @@index([shopId, landingPageId])
   @@map("orders")
 }
 
+
+model LandingPage {
+  id        Int      @id @default(autoincrement())
+  shopId    Int      @map("shop_id")
+  productId Int?     @map("product_id")
+  title     String   @db.VarChar(150)
+  template  String   @default("classic-cod") @db.VarChar(40)
+  status    String   @default("draft") @db.VarChar(20)
+  isPrimary Boolean  @default(false) @map("is_primary")
+  config    Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop    Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  orders  Order[]
+
+  @@index([shopId, status, isPrimary])
+  @@index([productId])
+  @@map("landing_pages")
+}
 model OrderItem {
   id        Int     @id @default(autoincrement())
   orderId   Int     @map("order_id")
@@ -698,10 +757,13 @@ model Shop {
   products           Product[]
   brands             Brand[]
   categories         Category[]
+  sections           ProductSection[]
+  variantOptions     VariantOption[]
   smsTemplates       SmsTemplate[]
   orders             Order[]
   coupons            Coupon[]
   pages              Page[]
+  landingPages       LandingPage[]
   supportTickets     SupportTicket[]
   courierSettings    CourierSettings?
   courierAccounts    CourierAccount[]

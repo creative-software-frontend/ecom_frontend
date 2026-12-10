@@ -23,22 +23,39 @@ export async function getShopCatalogOptions(req: Request, res: Response) {
         .json({ success: false, message: "Shop not found" });
     }
 
-    const [brands, categories] = await Promise.all([
-      prisma.brand.findMany({
-        where: { shopId: id, isActive: true },
-        select: { id: true, name: true, slug: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.category.findMany({
-        where: { shopId: id, isActive: true },
-        select: { id: true, name: true, slug: true, parentId: true },
-        orderBy: [{ parentId: "asc" }, { name: "asc" }],
-      }),
-    ]);
+    const [brands, categories, sections, sizeOptions, colorOptions] =
+      await Promise.all([
+        prisma.brand.findMany({
+          where: { shopId: id, isActive: true },
+          select: { id: true, name: true, slug: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.category.findMany({
+          where: { shopId: id, isActive: true },
+          select: { id: true, name: true, slug: true, parentId: true },
+          orderBy: [{ parentId: "asc" }, { name: "asc" }],
+        }),
+        prisma.productSection.findMany({
+          where: { shopId: id, isActive: true },
+          select: { id: true, name: true, slug: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.variantOption.findMany({
+          where: { shopId: id, isActive: true, attribute: "size" },
+          select: { id: true, name: true, slug: true, attribute: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.variantOption.findMany({
+          where: { shopId: id, isActive: true, attribute: "color" },
+          select: { id: true, name: true, slug: true, attribute: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
 
-    return res
-      .status(200)
-      .json({ success: true, data: { brands, categories } });
+    return res.status(200).json({
+      success: true,
+      data: { brands, categories, sections, sizeOptions, colorOptions },
+    });
   } catch (error) {
     console.error("Error fetching shop catalog options:", error);
     return res

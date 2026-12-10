@@ -358,6 +358,32 @@ const publicProductDetailSelect = defineProductSelect({
   },
 });
 
+const publicLandingProductSelect = defineProductSelect({
+  ...publicProductDetailSelect,
+});
+
+type LandingPagePayload = {
+  id: number;
+  title: string;
+  template: string;
+  status: string;
+  isPrimary: boolean;
+  config: unknown;
+  productId: number | null;
+};
+
+function toPublicLandingPage(page: LandingPagePayload) {
+  return {
+    id: page.id,
+    title: page.title,
+    template: page.template,
+    status: page.status,
+    isPrimary: page.isPrimary,
+    config: page.config,
+    productId: page.productId,
+  };
+}
+
 /* ================================================================
    GET /api/storefront/:shopId
    ================================================================ */
@@ -487,5 +513,110 @@ export async function getPublicStorefrontPage(req: Request, res: Response) {
     });
   } catch (error) {
     return serverError(res, "Error fetching public page:", error);
+  }
+}
+
+/* ================================================================
+   GET /api/storefront/:shopId/landing
+   ================================================================ */
+
+export async function getPublicStorefrontLanding(req: Request, res: Response) {
+  const shopId = parseId(req.params.shopId);
+  if (shopId === null) return notFound(res, "Store not found");
+
+  try {
+    const shop = await resolveActiveShop(shopId);
+    if (!shop) return notFound(res, "Store not found");
+
+    const landingPage = await prisma.landingPage.findFirst({
+      where: {
+        shopId: shop.id,
+        status: "published",
+        product: { isActive: true, isBlocked: false },
+      },
+      orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+      select: {
+        id: true,
+        title: true,
+        template: true,
+        status: true,
+        isPrimary: true,
+        config: true,
+        productId: true,
+        product: { select: publicLandingProductSelect },
+      },
+    });
+
+    if (!landingPage || !landingPage.product) {
+      return notFound(res, "Landing page not found");
+    }
+
+    const shell = await loadShopShell(shop);
+    return res.status(200).json({
+      success: true,
+      data: {
+        shop: { id: shop.id, name: shop.name, slug: shop.slug },
+        ...shell,
+        landingPage: toPublicLandingPage(landingPage),
+        product: landingPage.product,
+      },
+    });
+  } catch (error) {
+    return serverError(res, "Error fetching public landing page:", error);
+  }
+}
+
+/* ================================================================
+   GET /api/storefront/:shopId/landing/:landingId
+   ================================================================ */
+
+export async function getPublicStorefrontLandingById(
+  req: Request,
+  res: Response,
+) {
+  const shopId = parseId(req.params.shopId);
+  if (shopId === null) return notFound(res, "Store not found");
+  const landingId = parseId(req.params.landingId);
+  if (landingId === null) return notFound(res, "Landing page not found");
+
+  try {
+    const shop = await resolveActiveShop(shopId);
+    if (!shop) return notFound(res, "Store not found");
+
+    const landingPage = await prisma.landingPage.findFirst({
+      where: {
+        id: landingId,
+        shopId: shop.id,
+        status: "published",
+        product: { isActive: true, isBlocked: false },
+      },
+      select: {
+        id: true,
+        title: true,
+        template: true,
+        status: true,
+        isPrimary: true,
+        config: true,
+        productId: true,
+        product: { select: publicLandingProductSelect },
+      },
+    });
+
+    if (!landingPage || !landingPage.product) {
+      return notFound(res, "Landing page not found");
+    }
+
+    const shell = await loadShopShell(shop);
+    return res.status(200).json({
+      success: true,
+      data: {
+        shop: { id: shop.id, name: shop.name, slug: shop.slug },
+        ...shell,
+        landingPage: toPublicLandingPage(landingPage),
+        product: landingPage.product,
+      },
+    });
+  } catch (error) {
+    return serverError(res, "Error fetching public landing page:", error);
   }
 }

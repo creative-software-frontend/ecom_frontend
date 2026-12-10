@@ -14,6 +14,8 @@ import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { logAudit } from "../lib/auditLog.js";
 import { generateShopSlug, isShopSlugUniqueConflict } from "../lib/shopSlug.js";
+import { createDefaultLandingPageInTx } from "../lib/defaultLandingPage.js";
+import { seedDefaultShopCatalogInTx } from "../lib/defaultShopCatalog.js";
 
 const DUMMY_PASSWORD_HASH =
   "$2b$12$ovTjS60rfPUAij6cC069qeltkyg7GtK7Ety/1nzknk1bx8YRFuxdK";
@@ -481,6 +483,9 @@ export async function register(req: Request, res: Response) {
             status: "inactive",
           },
         });
+
+        await createDefaultLandingPageInTx(transaction, shop.id, shop.name);
+        await seedDefaultShopCatalogInTx(transaction, shop.id);
 
         return transaction.user.create({
           data: {
