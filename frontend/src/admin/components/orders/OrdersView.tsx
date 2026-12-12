@@ -427,40 +427,14 @@ export function OrdersView({
         name: "Order",
         selector: (row) => row.orderNumber,
         sortable: true,
-        cell: (row) => {
-          const externalLabel = row.externalOrderId
-            ? `#${row.externalOrderId}`
-            : row.externalRemark
-              ? row.externalRemark
-              : null
-          const externalTitle = [
-            row.source ? `Source: ${row.source}` : null,
-            row.externalOrderId ? `External ID: ${row.externalOrderId}` : null,
-            row.externalRemark ? `Remark: ${row.externalRemark}` : null,
-          ]
-            .filter(Boolean)
-            .join(" • ")
-
-          return (
-            <div className="min-w-0 py-0.5">
-              <Link
-                to={`${basePath}/${row.id}`}
-                className="font-medium text-primary hover:underline"
-              >
-                {row.orderNumber}
-              </Link>
-              {externalLabel && (
-                <div
-                  className="mt-0.5 truncate text-xs text-(--text-muted) tabular-nums"
-                  title={externalTitle || undefined}
-                >
-                  {row.source ? `${row.source.toUpperCase()} ` : ""}
-                  {externalLabel}
-                </div>
-              )}
-            </div>
-          )
-        },
+        cell: (row) => (
+          <Link
+            to={`${basePath}/${row.id}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {row.orderNumber}
+          </Link>
+        ),
         width: "150px",
       },
       ...(showShopColumn
@@ -478,6 +452,47 @@ export function OrdersView({
             },
           ]
         : []),
+      {
+        name: "Source & Ref",
+        selector: (row) =>
+          [row.source, row.externalOrderId, row.externalRemark]
+            .filter(Boolean)
+            .join(" · "),
+        minWidth: "170px",
+        maxWidth: "230px",
+        cell: (row) => {
+          const hasSourceRef = Boolean(
+            row.source || row.externalOrderId || row.externalRemark
+          )
+
+          if (!hasSourceRef) {
+            return <span className="text-xs text-(--text-muted)">—</span>
+          }
+
+          return (
+            <div className="flex flex-col gap-0.5 py-1.5">
+              {row.source ? (
+                <span className="inline-flex w-fit items-center rounded border border-(--border-light) bg-(--bg-app) px-1.5 py-0.5 text-xs font-medium capitalize text-(--text-primary)">
+                  {row.source}
+                </span>
+              ) : null}
+              {row.externalOrderId ? (
+                <span className="font-mono text-xs font-medium text-(--text-primary) tabular-nums">
+                  Ref: #{row.externalOrderId}
+                </span>
+              ) : null}
+              {row.externalRemark ? (
+                <span
+                  className="line-clamp-2 text-xs leading-snug text-(--text-muted)"
+                  title={row.externalRemark}
+                >
+                  {row.externalRemark}
+                </span>
+              ) : null}
+            </div>
+          )
+        },
+      },
       {
         name: "Date & Time",
         selector: (row) => row.createdAt,

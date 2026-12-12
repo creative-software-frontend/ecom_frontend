@@ -14,6 +14,7 @@ import {
 import { getErrorMessage } from "../../lib/errors"
 import type { SuperAdminRole } from "../../types/superAdmin"
 import { Link } from "react-router"
+import { downloadCsv } from "../../lib/csvExport"
 
 export default function RolesPage() {
   const [search, setSearch] = useState("")
@@ -77,7 +78,26 @@ export default function RolesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
+          <button
+            type="button"
+            disabled={filteredRoles.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "roles.csv",
+                ["ID", "Name", "Display Name", "Scope", "System", "Users", "Description"],
+                filteredRoles.map((role) => [
+                  role.id,
+                  role.name,
+                  role.displayName,
+                  role.scope,
+                  role.isSystem ? "Yes" : "No",
+                  role.userCount,
+                  role.description,
+                ]),
+              )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
             <Download className="size-4" /> Export CSV
           </button>
           <button

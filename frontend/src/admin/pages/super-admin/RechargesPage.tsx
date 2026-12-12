@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
   Lock,
   MoreVertical,
@@ -32,6 +33,7 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { getErrorMessage } from "../../lib/errors"
 import { formatOrderDate, formatTaka } from "../../lib/orderStatus"
+import { downloadCsv } from "../../lib/csvExport"
 import type {
   RechargePurpose,
   RechargeStatus,
@@ -450,14 +452,39 @@ export default function RechargesPage() {
             shop balances.
           </p>
         </div>
-        <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-2">
-          <Wallet className="size-4 text-(--primary)" />
-          <span className="text-xs font-medium text-(--text-muted)">
-            Pending review
-          </span>
-          <span className="text-sm font-bold text-(--text-primary) tabular-nums">
-            {smsSummary.pendingCount + generalSummary.pendingCount}
-          </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "recharges.csv",
+                ["ID", "Shop", "Purpose", "Amount", "Status", "User TrxID", "Server TrxID", "Created"],
+                items.map((item) => [
+                  item.id,
+                  item.shop.name,
+                  item.purpose,
+                  item.amount,
+                  item.status,
+                  item.userTrxId,
+                  item.internalTrxId ?? "",
+                  item.createdAt,
+                ]),
+              )
+            }
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="size-4" /> Export CSV
+          </button>
+          <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-2">
+            <Wallet className="size-4 text-(--primary)" />
+            <span className="text-xs font-medium text-(--text-muted)">
+              Pending review
+            </span>
+            <span className="text-sm font-bold text-(--text-primary) tabular-nums">
+              {smsSummary.pendingCount + generalSummary.pendingCount}
+            </span>
+          </div>
         </div>
       </header>
 

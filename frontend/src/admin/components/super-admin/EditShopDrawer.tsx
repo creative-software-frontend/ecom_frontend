@@ -28,6 +28,9 @@ const editShopSchema = z.object({
   orderFee: z.coerce
     .number({ error: "Order fee must be a number" })
     .min(0, "Order fee cannot be negative"),
+  smsBalance: z.coerce
+    .number({ error: "SMS balance must be a number" })
+    .min(0, "SMS balance cannot be negative"),
 })
 
 type EditShopFormValues = z.input<typeof editShopSchema>
@@ -65,6 +68,7 @@ export function EditShopDrawer({
         division: isBdDivision(shop.division) ? shop.division : "Dhaka",
         ownerName: shop.ownerName === "N/A" ? "" : shop.ownerName,
         orderFee: shop.orderFee,
+        smsBalance: shop.smsBalance,
       })
     }
   }, [open, shop, reset])
@@ -84,6 +88,7 @@ export function EditShopDrawer({
           division: values.division,
           ownerName: values.ownerName,
           orderFee: values.orderFee,
+          smsBalance: values.smsBalance,
         },
       })
       onSuccess(`Shop "${values.name}" updated.`)
@@ -92,11 +97,24 @@ export function EditShopDrawer({
       if (err instanceof ApiError && err.fieldErrors) {
         let mapped = false
         for (const [field, msg] of Object.entries(err.fieldErrors)) {
-          if (["name", "mobile", "division", "ownerName", "orderFee"].includes(field)) {
-            setError(field as "name" | "mobile" | "division" | "ownerName" | "orderFee", {
-              type: "server",
-              message: msg,
-            })
+          if (
+            ["name", "mobile", "division", "ownerName", "orderFee", "smsBalance"].includes(
+              field
+            )
+          ) {
+            setError(
+              field as
+                | "name"
+                | "mobile"
+                | "division"
+                | "ownerName"
+                | "orderFee"
+                | "smsBalance",
+              {
+                type: "server",
+                message: msg,
+              }
+            )
             mapped = true
           }
         }
@@ -220,6 +238,26 @@ export function EditShopDrawer({
             {errors.orderFee && <FieldError>{errors.orderFee.message}</FieldError>}
             <p className="mt-1 text-xs text-(--text-muted)">
               Deducted from the shop balance for each order placed.
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-(--text-primary)">
+              SMS Balance (BDT) <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              inputMode="decimal"
+              className="block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm tabular-nums transition-all outline-none focus:border-(--primary) focus:bg-(--bg-surface)"
+              {...register("smsBalance", { valueAsNumber: true })}
+            />
+            {errors.smsBalance && (
+              <FieldError>{errors.smsBalance.message}</FieldError>
+            )}
+            <p className="mt-1 text-xs text-(--text-muted)">
+              Current SMS balance available for this shop.
             </p>
           </div>
 

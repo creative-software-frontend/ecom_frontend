@@ -11,6 +11,7 @@ import {
   Plus,
   Send,
   Trash2,
+  Download,
 } from "lucide-react"
 import {
   superNewsApi,
@@ -32,6 +33,7 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { getErrorMessage } from "../../lib/errors"
 import { formatTimestamp } from "../../lib/formatTime"
+import { downloadCsv } from "../../lib/csvExport"
 
 type Notice = { tone: "success" | "error"; message: string }
 
@@ -303,14 +305,38 @@ export default function NewsPage() {
             Publish platform announcements visible to every shop.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-white transition-colors hover:bg-(--primary-hover)"
-        >
-          <Plus className="size-4" />
-          New Announcement
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "news.csv",
+                ["ID", "Title", "Description", "Category", "Status", "Pinned", "Published"],
+                items.map((item) => [
+                  item.id,
+                  item.title,
+                  item.description ?? "",
+                  item.category,
+                  item.status,
+                  item.isPinned ? "Yes" : "No",
+                  item.publishedAt ?? "",
+                ]),
+              )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="size-4" /> Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-white transition-colors hover:bg-(--primary-hover)"
+          >
+            <Plus className="size-4" />
+            New Announcement
+          </button>
+        </div>
       </header>
 
       <section

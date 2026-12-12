@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { ArrowLeft, CheckCircle2, Search, X } from "lucide-react"
+import { useMemo, useState } from "react"
+import { ArrowLeft, CheckCircle2, Download, Search, ShieldCheck, X } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 import {
   useAdminShopsPaginated,
@@ -10,8 +10,17 @@ import { ShopsTable } from "../../components/super-admin/ShopsTable"
 import { EditShopDrawer } from "@/admin/components/super-admin/EditShopDrawer"
 import { ConfirmToggleShopDialog } from "@/admin/components/super-admin/ConfirmToggleShopDialog"
 import { ShopCourierLocksDrawer } from "@/admin/components/super-admin/ShopCourierLocksDrawer"
+import {
+  OwnershipReviewDialogs,
+  type OwnershipReviewTarget,
+} from "@/admin/components/super-admin/OwnershipReviewDialogs"
 import type { SuperAdminShopListItem } from "@/admin/types/superAdmin"
 import { getErrorMessage } from "@/admin/lib/errors"
+import { downloadCsv } from "@/admin/lib/csvExport"
+import {
+  useOwnershipPreviewStore,
+  type OwnershipSubmission,
+} from "@/admin/lib/ownershipPreviewStore"
 
 export default function AllShopsPage() {
   const navigate = useNavigate()
@@ -24,6 +33,7 @@ export default function AllShopsPage() {
     status: status !== "all" ? status : undefined,
   })
   const updateMutation = useUpdateShopMutation()
+  const { submissions } = useOwnershipPreviewStore()
 
   const [editShop, setEditShop] = useState<SuperAdminShopListItem | null>(null)
   const [courierLocksShop, setCourierLocksShop] =
@@ -32,6 +42,21 @@ export default function AllShopsPage() {
     useState<SuperAdminShopListItem | null>(null)
   const [toggleError, setToggleError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [ownershipTarget, setOwnershipTarget] =
+    useState<OwnershipReviewTarget | null>(null)
+
+  const ownershipByShopId = useMemo(() => {
+    const map = new Map<number, OwnershipSubmission>()
+    for (const submission of submissions) {
+      if (!map.has(submission.shopId)) map.set(submission.shopId, submission)
+    }
+    return map
+  }, [submissions])
+
+  const pendingOwnershipCount = useMemo(
+    () => submissions.filter((item) => item.status === "pending").length,
+    [submissions]
+  )
 
   function handleToggleConfirm() {
     if (!toggleTarget) return
@@ -66,18 +91,60 @@ export default function AllShopsPage() {
       </Link>
 
       {/* Header */}
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold text-(--text-primary)">All Shops</h1>
-          {data && (
-            <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--text-muted)">
-              {data.total} total
-            </span>
-          )}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold text-(--text-primary)">All Shops</h1>
+            {data && (
+              <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--text-muted)">
+                {data.total} total
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm text-(--text-muted)">
+            Search, filter and manage every shop on the platform.
+          </p>
         </div>
-        <p className="mt-0.5 text-sm text-(--text-muted)">
-          Search, filter and manage every shop on the platform.
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/admin/ownership"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+          >
+            <ShieldCheck className="size-4" />
+            Ownership
+            {pendingOwnershipCount > 0 ? (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-(--status-pending-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--status-pending-text) tabular-nums">
+                {pendingOwnershipCount}
+              </span>
+            ) : null}
+          </Link>
+          <button
+            type="button"
+            disabled={(data?.items.length ?? 0) === 0}
+            onClick={() =>
+              downloadCsv(
+                "shops.csv",
+                ["ID", "Name", "Slug", "Division", "Owner", "Mobile", "Status", "Users", "Account Balance", "SMS Balance", "Orders 30d"],
+                (data?.items ?? []).map((shop) => [
+                  shop.id,
+                  shop.name,
+                  shop.slug,
+                  shop.division,
+                  shop.ownerName,
+                  shop.ownerMobile,
+                  shop.status,
+                  shop.userCount,
+                  shop.accountBalance,
+                  shop.smsBalance,
+                  shop.ordersLast30Days,
+                ]),
+              )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="size-4" /> Export CSV
+          </button>
+        </div>
       </div>
 
       {successMessage && (
@@ -135,6 +202,13 @@ export default function AllShopsPage() {
             setToggleTarget(s)
             setToggleError(null)
           }}
+          ownershipByShopId={ownershipByShopId}
+          onViewOwnership={(shop) =>
+            setOwnershipTarget({
+              shop: { id: shop.id, name: shop.name },
+              submission: ownershipByShopId.get(shop.id) ?? null,
+            })
+          }
         />
       </section>
 
@@ -162,6 +236,11 @@ export default function AllShopsPage() {
           setToggleError(null)
         }}
         onConfirm={handleToggleConfirm}
+      />
+      <OwnershipReviewDialogs
+        target={ownershipTarget}
+        onClose={() => setOwnershipTarget(null)}
+        onNotice={(message) => setSuccessMessage(message)}
       />
     </div>
   )

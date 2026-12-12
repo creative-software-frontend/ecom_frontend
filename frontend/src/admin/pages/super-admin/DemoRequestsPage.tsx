@@ -15,6 +15,7 @@ import {
   Search,
   Trash2,
   Users,
+  Download,
 } from "lucide-react"
 import SiWhatsapp from "@icons-pack/react-simple-icons/icons/SiWhatsapp"
 import {
@@ -41,6 +42,7 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { getErrorMessage } from "../../lib/errors"
 import { formatOrderDate } from "../../lib/orderStatus"
+import { downloadCsv } from "../../lib/csvExport"
 
 type Notice = { tone: "success" | "error"; message: string }
 
@@ -372,12 +374,36 @@ export default function DemoRequestsPage() {
             sales team.
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-full border border-(--primary)/20 bg-(--primary-soft) px-3 py-1.5">
-          <Inbox className="size-3.5 text-(--primary)" />
-          <span className="text-xs font-medium text-(--primary)">New</span>
-          <span className="text-sm font-bold text-(--primary) tabular-nums">
-            {summary.newCount}
-          </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "demo-requests.csv",
+                ["ID", "Name", "Email", "Phone", "Country", "Status", "Created"],
+                items.map((item) => [
+                  item.id,
+                  item.fullName,
+                  item.email,
+                  formatPhone(item),
+                  item.countryName || item.countryCode || "",
+                  item.status,
+                  item.createdAt,
+                ]),
+              )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="size-4" /> Export CSV
+          </button>
+          <div className="inline-flex items-center gap-2 rounded-full border border-(--primary)/20 bg-(--primary-soft) px-3 py-1.5">
+            <Inbox className="size-3.5 text-(--primary)" />
+            <span className="text-xs font-medium text-(--primary)">New</span>
+            <span className="text-sm font-bold text-(--primary) tabular-nums">
+              {summary.newCount}
+            </span>
+          </div>
         </div>
       </header>
 

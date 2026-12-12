@@ -417,8 +417,7 @@ function OwnershipWorkflow({
   const formRef = useRef(form)
   const extractTimerRef = useRef<number | null>(null)
 
-  const locked =
-    status === "verified" || (status === "pending" && !editing)
+  const locked = status === "verified" || (status === "pending" && !editing)
   const canExtract = Boolean(form.nidFrontUrl || form.nidBackUrl)
 
   useEffect(() => {
@@ -661,36 +660,16 @@ function OwnershipWorkflow({
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section
-          className="lg:col-span-5"
-          aria-label="Identity documents"
-        >
+        <section className="lg:col-span-5" aria-label="Identity documents">
           <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-(--text-primary)">
                 Identity Documents
               </h2>
-              <span className="text-xs text-(--text-muted)">
-                3 required
-              </span>
+              <span className="text-xs text-(--text-muted)">3 required</span>
             </div>
 
             <div className="mt-3 space-y-3">
-              <DocumentUploadCard
-                label="Owner Profile Photo"
-                imageUrl={form.profilePhotoUrl}
-                imageAlt="Owner profile photo"
-                hint="Square"
-                aspectClassName="aspect-square w-full"
-                objectFitClassName="object-cover"
-                uploadButtonId={FIELD_IDS.profilePhotoUrl}
-                disabled={locked}
-                error={fileErrors.profilePhotoUrl ?? errors.profilePhotoUrl}
-                onFile={(file) => handleDocumentFile("profilePhotoUrl", file)}
-                onRemove={() => handleRemoveDocument("profilePhotoUrl")}
-                onZoom={setZoomTarget}
-              />
-
               <DocumentUploadCard
                 label="NID Card (Front Side)"
                 imageUrl={form.nidFrontUrl}
@@ -718,6 +697,20 @@ function OwnershipWorkflow({
                 error={fileErrors.nidBackUrl ?? errors.nidBackUrl}
                 onFile={(file) => handleDocumentFile("nidBackUrl", file)}
                 onRemove={() => handleRemoveDocument("nidBackUrl")}
+                onZoom={setZoomTarget}
+              />
+              <DocumentUploadCard
+                label="Owner Profile Photo"
+                imageUrl={form.profilePhotoUrl}
+                imageAlt="Owner profile photo"
+                hint="Square"
+                aspectClassName="aspect-square w-full"
+                objectFitClassName="object-cover"
+                uploadButtonId={FIELD_IDS.profilePhotoUrl}
+                disabled={locked}
+                error={fileErrors.profilePhotoUrl ?? errors.profilePhotoUrl}
+                onFile={(file) => handleDocumentFile("profilePhotoUrl", file)}
+                onRemove={() => handleRemoveDocument("profilePhotoUrl")}
                 onZoom={setZoomTarget}
               />
             </div>

@@ -9,6 +9,7 @@ import { AuditMetricsCards } from "../../components/super-admin/AuditMetricsCard
 import { AuditToolbar } from "../../components/super-admin/AuditToolbar"
 import { AuditTable } from "../../components/super-admin/AuditTable"
 import type { AuditCategory, AuditDatePreset } from "../../types/superAdmin"
+import { downloadCsv } from "../../lib/csvExport"
 
 const TABS: { value: AuditCategory; label: string }[] = [
   { value: "shop", label: "Shop Activities" },
@@ -124,7 +125,27 @@ export default function AuditPage() {
           <button className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
             <Settings2 className="size-4" /> Log Settings
           </button>
-          <button className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-medium text-white hover:bg-(--primary-hover)">
+          <button
+            type="button"
+            disabled={(data?.items.length ?? 0) === 0}
+            onClick={() =>
+              downloadCsv(
+                "audit-logs.csv",
+                ["ID", "Action", "Entity Type", "Entity ID", "User", "User Email", "Shop", "Created"],
+                (data?.items ?? []).map((log) => [
+                  log.id,
+                  log.action,
+                  log.entityType ?? "",
+                  log.entityId ?? "",
+                  log.user.name,
+                  log.user.email,
+                  log.shop?.name ?? "",
+                  log.createdAt,
+                ]),
+              )
+            }
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-medium text-white hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
             <Download className="size-4" /> Export CSV
           </button>
         </div>

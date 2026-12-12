@@ -199,6 +199,9 @@ export async function updateShop(req: Request, res: Response) {
         ...(parsed.data.orderFee !== undefined && {
           orderFee: new Prisma.Decimal(parsed.data.orderFee),
         }),
+        ...(parsed.data.smsBalance !== undefined && {
+          smsBalance: new Prisma.Decimal(parsed.data.smsBalance),
+        }),
       },
     });
 
@@ -214,7 +217,14 @@ export async function updateShop(req: Request, res: Response) {
       action,
       entityType: "shop",
       entityId: updated.id,
-      metadata: { name: updated.name, status: updated.status },
+      metadata: {
+        name: updated.name,
+        status: updated.status,
+        ...(parsed.data.smsBalance !== undefined && {
+          previousSmsBalance: Number(existing.smsBalance),
+          smsBalance: Number(updated.smsBalance),
+        }),
+      },
       targetShopId: updated.id,
     });
 

@@ -242,6 +242,7 @@ export type UpdateShopInput = {
   division?: string
   ownerName?: string
   orderFee?: number
+  smsBalance?: number
 }
 
 export type ShopListParams = {

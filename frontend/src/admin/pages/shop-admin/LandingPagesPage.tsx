@@ -10,6 +10,7 @@ import {
   Search,
   Star,
   Trash2,
+  Download,
 } from "lucide-react"
 import { useAuth } from "../../auth/AuthProvider"
 import { can } from "../../lib/permissions"
@@ -31,6 +32,7 @@ import { LoadingState } from "../../components/common/LoadingState"
 import { ErrorState } from "../../components/common/ErrorState"
 import { EmptyState } from "../../components/common/EmptyState"
 import DataTable, { type TableColumn } from "react-data-table-component"
+import { downloadCsv } from "../../lib/csvExport"
 
 type StatusFilter = "all" | LandingStatus
 
@@ -423,15 +425,49 @@ export default function LandingPagesPage() {
             Build conversion-focused, product-bound landing pages for your shop.
           </p>
         </div>
-        {canCreate ? (
-          <Link
-            to="/shop/landing-pages/new"
-            className="inline-flex h-9 items-center gap-2 rounded-md bg-(--primary) px-3 text-xs font-medium text-white hover:bg-(--primary-hover)"
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "landing-pages.csv",
+                [
+                  "ID",
+                  "Title",
+                  "Product",
+                  "Template",
+                  "Status",
+                  "Primary",
+                  "Orders",
+                  "Created",
+                ],
+                filtered.map((item) => [
+                  item.id,
+                  item.title,
+                  item.product?.name ?? "",
+                  item.template,
+                  item.status,
+                  item.isPrimary ? "Yes" : "No",
+                  item.orderCount,
+                  item.createdAt,
+                ])
+              )
+            }
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Plus className="size-4" />
-            Create Landing Page
-          </Link>
-        ) : null}
+            <Download className="size-4" /> Export CSV
+          </button>
+          {canCreate ? (
+            <Link
+              to="/shop/landing-pages/new"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-(--primary) px-3 text-xs font-medium text-white hover:bg-(--primary-hover)"
+            >
+              <Plus className="size-4" />
+              Create Landing Page
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -471,7 +507,7 @@ export default function LandingPagesPage() {
 
       <div className="rounded-md border border-(--border-light) bg-(--bg-surface)">
         <div className="flex flex-wrap items-center gap-3 border-b border-(--border-light) px-4 py-3">
-          <div className="relative min-w-[220px] flex-1">
+          <div className="relative min-w-55 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-(--text-muted)" />
             <input
               value={search}

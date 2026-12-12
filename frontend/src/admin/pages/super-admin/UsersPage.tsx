@@ -18,6 +18,7 @@ import { useAuth } from "../../auth/AuthProvider"
 import { getErrorMessage } from "../../lib/errors"
 import type { SuperAdminUser } from "../../types/superAdmin"
 import { useNavigate } from "react-router"
+import { downloadCsv } from "../../lib/csvExport"
 
 const DEFAULT_LIMIT = 10
 
@@ -94,7 +95,28 @@ export default function UsersPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
+          <button
+            type="button"
+            disabled={(data?.items.length ?? 0) === 0}
+            onClick={() =>
+              downloadCsv(
+                "users.csv",
+                ["ID", "Name", "Email", "Mobile", "Role", "Shop", "Status", "Last Login", "Created"],
+                (data?.items ?? []).map((user) => [
+                  user.id,
+                  user.name,
+                  user.email,
+                  user.mobile,
+                  user.roleDisplayName,
+                  user.shop?.name ?? "",
+                  user.status,
+                  user.lastLoginAt ?? "",
+                  user.createdAt,
+                ]),
+              )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
             <Download className="size-4" /> Export CSV
           </button>
           <button

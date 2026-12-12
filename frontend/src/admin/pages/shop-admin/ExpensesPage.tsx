@@ -10,6 +10,7 @@ import {
   Search,
   Trash2,
   Wallet,
+  Download,
 } from "lucide-react"
 import DataTable, { type TableColumn } from "react-data-table-component"
 import { DashboardMetricCard } from "../../components/dashboard/DashboardMetricCard"
@@ -26,6 +27,7 @@ import {
 } from "../../lib/imageUpload"
 import { useAuth } from "../../auth/AuthProvider"
 import { can } from "../../lib/permissions"
+import { downloadCsv } from "../../lib/csvExport"
 
 type ExpenseHead = {
   id: number
@@ -692,16 +694,55 @@ export default function ExpensesPage() {
             Manage expense heads and record daily shop expense vouchers.
           </p>
         </div>
-        {canCreate ? (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={tab === "vouchers" ? openCreateVoucher : openCreateHead}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-white transition-colors hover:bg-(--primary-hover)"
+            disabled={
+              tab === "vouchers"
+                ? filteredVouchers.length === 0
+                : filteredHeads.length === 0
+            }
+            onClick={() =>
+              tab === "vouchers"
+                ? downloadCsv(
+                    "expense-vouchers.csv",
+                    ["ID", "Head", "Date", "Amount", "Details", "Attachment", "Created"],
+                    filteredVouchers.map((voucher) => [
+                      voucher.id,
+                      heads.find((head) => head.id === voucher.headId)?.title ?? "",
+                      voucher.date,
+                      voucher.amount,
+                      voucher.details,
+                      voucher.attachmentName ?? "",
+                      voucher.createdAt,
+                    ]),
+                  )
+                : downloadCsv(
+                    "expense-heads.csv",
+                    ["ID", "Title", "Description", "Created"],
+                    filteredHeads.map((head) => [
+                      head.id,
+                      head.title,
+                      head.description,
+                      head.createdAt,
+                    ]),
+                  )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Plus className="size-4" />
-            {tab === "vouchers" ? "Add Voucher" : "Add Expense Head"}
+            <Download className="size-4" /> Export CSV
           </button>
-        ) : null}
+          {canCreate ? (
+            <button
+              type="button"
+              onClick={tab === "vouchers" ? openCreateVoucher : openCreateHead}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-white transition-colors hover:bg-(--primary-hover)"
+            >
+              <Plus className="size-4" />
+              {tab === "vouchers" ? "Add Voucher" : "Add Expense Head"}
+            </button>
+          ) : null}
+        </div>
       </header>
 
       <div className="grid gap-3 md:grid-cols-3">

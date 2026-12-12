@@ -6,6 +6,11 @@ const orderFeeSchema = z.coerce
   .number({ error: "Order fee must be a number" })
   .min(0, "Order fee cannot be negative")
   .finite("Order fee must be a valid number");
+const smsBalanceSchema = z.coerce
+  .number({ error: "SMS balance must be a number" })
+  .min(0, "SMS balance cannot be negative")
+  .max(99_999_999.99, "SMS balance is too large")
+  .finite("SMS balance must be a valid number");
 
 export const createShopSchema = z.object({
   name: z.string().trim().min(1, "Shop name is required").max(150),
@@ -33,6 +38,7 @@ export const updateShopSchema = z.object({
   division: z.enum(BD_DIVISIONS).optional(),
   ownerName: z.string().trim().max(120).optional(),
   orderFee: orderFeeSchema.optional(),
+  smsBalance: smsBalanceSchema.optional(),
 });
 
 export type CreateShopInput = z.infer<typeof createShopSchema>;

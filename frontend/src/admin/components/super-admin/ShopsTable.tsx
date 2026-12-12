@@ -1,5 +1,6 @@
 import DataTable, { type TableColumn } from "react-data-table-component"
 import {
+  Eye,
   MoreVertical,
   ExternalLink,
   Lock,
@@ -11,6 +12,10 @@ import {
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { formatTaka } from "../../lib/orderStatus"
 import type { SuperAdminShopListItem } from "../../types/superAdmin"
+import type {
+  OwnershipStatus,
+  OwnershipSubmission,
+} from "../../lib/ownershipPreviewStore"
 import { PortalActionMenu } from "../common/PortalActionMenu"
 
 const statusConfig = {
@@ -28,6 +33,28 @@ const statusConfig = {
   },
 }
 
+const ownershipStatusConfig: Record<
+  OwnershipStatus,
+  { label: string; className: string }
+> = {
+  unverified: {
+    label: "Unverified",
+    className: "bg-(--bg-surface-hover) text-(--text-muted)",
+  },
+  pending: {
+    label: "Pending",
+    className: "bg-(--status-pending-bg) text-(--status-pending-text)",
+  },
+  verified: {
+    label: "Verified",
+    className: "bg-(--status-delivered-bg) text-(--status-delivered-text)",
+  },
+  rejected: {
+    label: "Rejected",
+    className: "bg-(--status-cancelled-bg) text-(--status-cancelled-text)",
+  },
+}
+
 type ShopsTableProps = {
   items: SuperAdminShopListItem[]
   isLoading: boolean
@@ -35,6 +62,8 @@ type ShopsTableProps = {
   onToggleStatus: (shop: SuperAdminShopListItem) => void
   onManageCourierLocks?: (shop: SuperAdminShopListItem) => void
   onMessage?: (shop: SuperAdminShopListItem) => void
+  ownershipByShopId?: ReadonlyMap<number, OwnershipSubmission>
+  onViewOwnership?: (shop: SuperAdminShopListItem) => void
 }
 
 export function ShopsTable({
@@ -44,6 +73,8 @@ export function ShopsTable({
   onToggleStatus,
   onManageCourierLocks,
   onMessage,
+  ownershipByShopId,
+  onViewOwnership,
 }: ShopsTableProps) {
   const columns: TableColumn<SuperAdminShopListItem>[] = [
     {
@@ -85,16 +116,40 @@ export function ShopsTable({
     },
     {
       name: "STATUS",
-      width: "140px",
+      minWidth: "185px",
       cell: (row) => {
         const cfg = statusConfig[row.status] || statusConfig.inactive
+        const ownershipStatus =
+          ownershipByShopId?.get(row.id)?.status ?? "unverified"
+        const ownershipCfg =
+          ownershipStatusConfig[ownershipStatus] ?? ownershipStatusConfig.unverified
         return (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${cfg.className}`}
-          >
-            <span className="size-1.5 rounded-full bg-current" />
-            {cfg.label}
-          </span>
+          <div className="flex flex-col items-start gap-1.5 py-1">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${cfg.className}`}
+            >
+              <span className="size-1.5 rounded-full bg-current" />
+              {cfg.label}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${ownershipCfg.className}`}
+              >
+                {ownershipCfg.label}
+              </span>
+              {onViewOwnership ? (
+                <button
+                  type="button"
+                  aria-label={`View ownership details for ${row.name}`}
+                  title="View ownership & NID details"
+                  onClick={() => onViewOwnership(row)}
+                  className="inline-flex size-6 items-center justify-center rounded border border-(--border-light) bg-(--bg-surface) text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+                >
+                  <Eye className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+          </div>
         )
       },
     },
