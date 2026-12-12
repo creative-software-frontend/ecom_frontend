@@ -1,5 +1,4 @@
 import {
-  Archive,
   Inbox,
   LayoutGridCircles,
   LifeBuoy,
@@ -7,11 +6,9 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
-  ShoppingCart,
   Store,
   User,
   UserRoundGroup,
-  UserShield,
   Wallet,
 } from "lucide-react"
 import type { MenuItem } from "./menu"
@@ -24,15 +21,8 @@ export const superAdminMenu: MenuItem[] = [
     icon: LayoutGridCircles,
   },
   { type: "link", label: "Users", href: "/admin/users", icon: UserRoundGroup },
-  {
-    type: "link",
-    label: "Roles",
-    href: "/admin/roles",
-    icon: UserShield,
-  },
+
   { type: "link", label: "Shops", href: "/admin/shops", icon: Store },
-  { type: "link", label: "Orders", href: "/admin/orders", icon: ShoppingCart },
-  { type: "link", label: "Products", href: "/admin/products", icon: Archive },
   {
     type: "link",
     label: "Demo Requests",

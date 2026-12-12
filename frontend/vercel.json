@@ -9,6 +9,10 @@
       "destination": "https://dzkom.demo-bd.com/uploads/:path*"
     },
     {
+      "source": "/s/:shopId/api/:path*",
+      "destination": "https://dzkom.demo-bd.com/s/:shopId/api/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

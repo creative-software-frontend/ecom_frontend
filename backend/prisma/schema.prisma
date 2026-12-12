@@ -182,6 +182,8 @@ model Order {
   paymentStatus   String            @default("unpaid") @map("payment_status")
   status          String            @default("pending")
   source          String?
+  externalOrderId String?           @map("external_order_id") @db.VarChar(100)
+  externalRemark  String?           @map("external_remark") @db.VarChar(255)
   courier         String?
   courierNote     String?           @map("courier_note") @db.Text
   assignedToId    Int?              @map("assigned_to_id")
@@ -196,6 +198,7 @@ model Order {
   createdAt       DateTime          @default(now()) @map("created_at")
 
   @@index([shopId, createdAt])
+  @@index([shopId, externalOrderId])
   @@index([assignedToId])
   @@index([shopId, landingPageId])
   @@map("orders")
@@ -738,6 +741,9 @@ model Shop {
   name        String
   slug        String    @unique
   status      String    @default("active")
+  apiKeyHash      String?   @unique @map("api_key_hash") @db.Char(64)
+  apiKeyPreview   String?   @map("api_key_preview") @db.VarChar(24)
+  apiKeyUpdatedAt DateTime? @map("api_key_updated_at")
   division    String    @default("Dhaka")
   ownerName   String?   @map("owner_name")
   trialEndsAt DateTime? @map("trial_ends_at")

@@ -82,6 +82,8 @@ const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
   "support.close": "shop",
   "support.status_update": "shop",
   "courier.settings_update": "shop",
+  "settings.api_key_generate": "shop",
+  "settings.api_key_revoke": "shop",
   "settings.store_update": "shop",
   "settings.storefront_update": "shop",
   "settings.orders_update": "shop",
@@ -185,6 +187,8 @@ export type AuditAction =
   | "support.close"
   | "support.status_update"
   | "courier.settings_update"
+  | "settings.api_key_generate"
+  | "settings.api_key_revoke"
   | "settings.store_update"
   | "settings.storefront_update"
   | "settings.orders_update"

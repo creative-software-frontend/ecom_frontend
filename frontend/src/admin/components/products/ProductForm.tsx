@@ -168,8 +168,11 @@ export function ProductForm({
     append: appendSpec,
     remove: removeSpec,
   } = useFieldArray({ control, name: "specifications" })
-  const { fields: variantFields, replace: replaceVariants, remove: removeVariant } =
-    useFieldArray({ control, name: "variants" })
+  const {
+    fields: variantFields,
+    replace: replaceVariants,
+    remove: removeVariant,
+  } = useFieldArray({ control, name: "variants" })
 
   // Watch fields
   const imageValues = useWatch({ control, name: "images" }) || []
@@ -276,14 +279,24 @@ export function ProductForm({
     variant === "shop"
       ? (shopVariantOptionsQuery.data?.items ?? [])
           .filter((option) => option.attribute === "size")
-          .map(({ id, name, slug, attribute }) => ({ id, name, slug, attribute }))
+          .map(({ id, name, slug, attribute }) => ({
+            id,
+            name,
+            slug,
+            attribute,
+          }))
       : (superCatalogQuery.data?.sizeOptions ?? [])
 
   const rawColorOptions: VariantOptionOption[] =
     variant === "shop"
       ? (shopVariantOptionsQuery.data?.items ?? [])
           .filter((option) => option.attribute === "color")
-          .map(({ id, name, slug, attribute }) => ({ id, name, slug, attribute }))
+          .map(({ id, name, slug, attribute }) => ({
+            id,
+            name,
+            slug,
+            attribute,
+          }))
       : (superCatalogQuery.data?.colorOptions ?? [])
 
   const initialBrandName = initialValues?.brand?.trim()
@@ -480,12 +493,13 @@ export function ProductForm({
       <div className="sticky top-0 z-10 border-b border-(--border-light) bg-(--bg-surface) px-6 py-3">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <button
-              onClick={onCancel}
-              className="mb-1 flex items-center gap-1 text-xs text-(--text-muted) hover:text-(--primary)"
+            <Link
+              to="/admin/shops"
+              className="inline-flex items-center gap-2 text-sm! font-medium text-(--text-muted) transition-colors hover:text-primary"
             >
-              <ArrowLeft className="size-3" /> Back to products
-            </button>
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Back to shops
+            </Link>
             <h1 className="text-xl font-bold text-(--text-primary)">
               {mode === "create" ? "Add Product" : "Edit Product"}
             </h1>
@@ -494,7 +508,7 @@ export function ProductForm({
               variants, and SEO.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onCancel}

@@ -1,6 +1,9 @@
 import { Router } from "express";
 import {
+  generateShopApiKey,
+  getShopApiKey,
   getStoreSettings,
+  revokeShopApiKey,
   updateStoreSettings,
 } from "../controllers/adminStoreSettings.controller.js";
 import {
@@ -54,6 +57,15 @@ router.use(requireAuth);
 // Store settings
 router.get("/store", requirePermission("settings", "read"), getStoreSettings);
 router.put("/store", requirePermission("settings", "update"), updateStoreSettings);
+
+// External Shop API key (hash-only storage; raw key returned once on generate)
+router.get("/api-key", requirePermission("settings", "read"), getShopApiKey);
+router.post("/api-key", requirePermission("settings", "update"), generateShopApiKey);
+router.delete(
+  "/api-key",
+  requirePermission("settings", "update"),
+  revokeShopApiKey
+);
 
 // Storefront settings
 router.get("/storefront", requirePermission("settings", "read"), getStorefrontSettings);

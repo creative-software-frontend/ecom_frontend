@@ -88,6 +88,8 @@ async function fetchOrderDetail(id: number) {
     dueAmount: Math.max(0, order.total - order.advance),
     total: order.total,
     source: order.source,
+    externalOrderId: order.externalOrderId,
+    externalRemark: order.externalRemark,
     courier: order.courier,
     courierNote: order.courierNote,
     assignedToId: order.assignedToId,
@@ -227,6 +229,8 @@ export async function superListOrders(req: Request, res: Response) {
       { orderNumber: { contains: trimmedQ } },
       { customerName: { contains: trimmedQ } },
       { customerPhone: { contains: trimmedQ } },
+      { externalOrderId: { contains: trimmedQ } },
+      { externalRemark: { contains: trimmedQ } },
     ];
   }
 
@@ -256,6 +260,9 @@ export async function superListOrders(req: Request, res: Response) {
             status: true,
             paymentStatus: true,
             paymentMethod: true,
+            source: true,
+            externalOrderId: true,
+            externalRemark: true,
             shopId: true,
             createdAt: true,
             shop: { select: { id: true, name: true, slug: true } },
@@ -316,6 +323,9 @@ export async function superListOrders(req: Request, res: Response) {
           status: o.status,
           paymentStatus: o.paymentStatus,
           paymentMethod: o.paymentMethod,
+          source: o.source,
+          externalOrderId: o.externalOrderId,
+          externalRemark: o.externalRemark,
           shopId: o.shopId,
           shop: o.shop,
           createdAt: o.createdAt,

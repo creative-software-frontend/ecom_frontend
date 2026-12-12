@@ -79,6 +79,9 @@ export type OrderListItem = {
   itemCount: number
   shopId: number
   shopName: string
+  source?: string | null
+  externalOrderId?: string | null
+  externalRemark?: string | null
   latestShipment?: CourierShipmentSummary | null
 }
 
@@ -130,6 +133,8 @@ export type OrderDetail = {
   dueAmount?: number
   total: number
   source?: string | null
+  externalOrderId?: string | null
+  externalRemark?: string | null
   courier?: string | null
   courierNote?: string | null
   assignedToId?: number | null

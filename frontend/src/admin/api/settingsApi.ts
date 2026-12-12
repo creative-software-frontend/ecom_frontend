@@ -2,8 +2,10 @@ import { apiRequest } from "./client"
 import type {
   Banner,
   ChangePasswordInput,
+  GeneratedShopApiKey,
   MarketingSettings,
   OrderSettings,
+  ShopApiKeyStatus,
   StorefrontSettings,
   StoreSettings,
 } from "../types/settings"
@@ -154,6 +156,22 @@ export const settingsApi = {
     return apiRequest<{ message: string }>("/auth/password", {
       method: "PUT",
       body: data,
+    })
+  },
+
+  getApiKey(signal?: AbortSignal): Promise<ShopApiKeyStatus> {
+    return apiRequest<ShopApiKeyStatus>("/shop/settings/api-key", { signal })
+  },
+
+  generateApiKey(): Promise<GeneratedShopApiKey> {
+    return apiRequest<GeneratedShopApiKey>("/shop/settings/api-key", {
+      method: "POST",
+    })
+  },
+
+  revokeApiKey(): Promise<ShopApiKeyStatus> {
+    return apiRequest<ShopApiKeyStatus>("/shop/settings/api-key", {
+      method: "DELETE",
     })
   },
 }

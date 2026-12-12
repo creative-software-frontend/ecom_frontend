@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus, Download, Ban, Trash2, Unlock } from "lucide-react"
-import { useNavigate } from "react-router"
+import { Plus, Download, Ban, Trash2, Unlock, ArrowLeft } from "lucide-react"
+import { Link, useNavigate } from "react-router"
 import { SuperAdminProductsMetrics } from "../../components/super-admin/SuperAdminProductsMetrics"
 import { SuperAdminProductsToolbar } from "../../components/super-admin/SuperAdminProductsToolbar"
 import { SuperAdminProductsTable } from "../../components/super-admin/SuperAdminProductsTable"
@@ -216,7 +216,14 @@ export default function SuperAdminProductsPage() {
   }
 
   return (
-    <div className="min-w-0 space-y-3 p-4 md:p-5">
+    <div className="min-w-0 space-y-4 p-4 sm:p-6">
+      <Link
+        to="/admin/shops"
+        className="inline-flex items-center gap-2 text-sm font-medium text-(--text-muted) transition-colors hover:text-primary"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to shops
+      </Link>
       {/* Header */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -224,11 +231,11 @@ export default function SuperAdminProductsPage() {
             <h1 className="text-xl font-bold text-(--text-primary)">
               Products
             </h1>
-            <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--primary)">
+            <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--text-muted)">
               {products.filter((p) => !p.isBlocked && p.isActive).length} Active
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-(--text-muted)">
+          <p className="mt-0.5 text-sm text-(--text-muted)">
             Manage every product across all shops — block, edit, or remove
           </p>
         </div>

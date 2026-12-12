@@ -1,12 +1,13 @@
 import { useState } from "react"
 import {
   Plus,
-  Download,
   CheckCircle2,
   X,
   // ChevronDown,
   // ChevronUp,
   List,
+  ShoppingCart,
+  Archive,
 } from "lucide-react"
 import { useNavigate } from "react-router"
 import {
@@ -52,8 +53,19 @@ export default function ShopsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
-            <Download className="size-4" /> Export CSV
+          <button
+            type="button"
+            onClick={() => navigate("/admin/orders")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+          >
+            <ShoppingCart className="size-4" /> Orders
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/products")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+          >
+            <Archive className="size-4" /> Products
           </button>
           <button
             type="button"

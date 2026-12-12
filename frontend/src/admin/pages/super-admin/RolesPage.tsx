@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { CheckCircle2, X, Download, Plus } from "lucide-react"
+import { CheckCircle2, X, Download, Plus, ArrowLeft } from "lucide-react"
 import { RolesToolbar } from "../../components/super-admin/RolesToolbar"
 import { RolesTable } from "../../components/super-admin/RolesTable"
 import { RolesMetricsCards } from "../../components/super-admin/RolesMetricsCards"
@@ -13,6 +13,7 @@ import {
 } from "../../hooks/useAdminUsers"
 import { getErrorMessage } from "../../lib/errors"
 import type { SuperAdminRole } from "../../types/superAdmin"
+import { Link } from "react-router"
 
 export default function RolesPage() {
   const [search, setSearch] = useState("")
@@ -51,6 +52,13 @@ export default function RolesPage() {
 
   return (
     <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
+      <Link
+        to="/admin/users"
+        className="inline-flex items-center gap-2 text-sm font-medium text-(--text-muted) transition-colors hover:text-primary"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to Users
+      </Link>
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

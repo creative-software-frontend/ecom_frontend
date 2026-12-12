@@ -962,6 +962,14 @@ export function OrderDetailView({
           <Card title="Order details">
             <dl className="divide-y divide-(--border-light)">
               <Row label="Source">{order.source || "—"}</Row>
+              <Row label="External Order ID">
+                {order.externalOrderId ? (
+                  <span className="font-mono tabular-nums">{order.externalOrderId}</span>
+                ) : (
+                  "—"
+                )}
+              </Row>
+              <Row label="External Remark">{order.externalRemark || "—"}</Row>
               <Row label="Courier">{order.courier || "—"}</Row>
               <Row label="Courier note">
                 {order.courierNote || (

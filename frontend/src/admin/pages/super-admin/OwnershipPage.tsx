@@ -318,18 +318,14 @@ export default function OwnershipPage() {
       cell: (row) => (
         <div className="flex flex-wrap items-center gap-1 py-1">
           <DocumentPill
-            label="Front"
-            available={Boolean(row.nidFrontUrl)}
-            onClick={() => openReview(row)}
-          />
-          <DocumentPill
-            label="Back"
-            available={Boolean(row.nidBackUrl)}
-            onClick={() => openReview(row)}
-          />
-          <DocumentPill
-            label="Photo"
-            available={Boolean(row.profilePhotoUrl)}
+            label={
+              row.nidFrontUrl || row.nidBackUrl || row.profilePhotoUrl
+                ? "View documents"
+                : "No documents"
+            }
+            available={Boolean(
+              row.nidFrontUrl || row.nidBackUrl || row.profilePhotoUrl
+            )}
             onClick={() => openReview(row)}
           />
         </div>

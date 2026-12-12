@@ -34,6 +34,7 @@ import {
   formatTaka,
 } from "../../lib/orderStatus"
 import {
+  ArrowLeft,
   CalendarDays,
   Check,
   Download,
@@ -426,15 +427,41 @@ export function OrdersView({
         name: "Order",
         selector: (row) => row.orderNumber,
         sortable: true,
-        cell: (row) => (
-          <Link
-            to={`${basePath}/${row.id}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {row.orderNumber}
-          </Link>
-        ),
-        width: "120px",
+        cell: (row) => {
+          const externalLabel = row.externalOrderId
+            ? `#${row.externalOrderId}`
+            : row.externalRemark
+              ? row.externalRemark
+              : null
+          const externalTitle = [
+            row.source ? `Source: ${row.source}` : null,
+            row.externalOrderId ? `External ID: ${row.externalOrderId}` : null,
+            row.externalRemark ? `Remark: ${row.externalRemark}` : null,
+          ]
+            .filter(Boolean)
+            .join(" • ")
+
+          return (
+            <div className="min-w-0 py-0.5">
+              <Link
+                to={`${basePath}/${row.id}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {row.orderNumber}
+              </Link>
+              {externalLabel && (
+                <div
+                  className="mt-0.5 truncate text-xs text-(--text-muted) tabular-nums"
+                  title={externalTitle || undefined}
+                >
+                  {row.source ? `${row.source.toUpperCase()} ` : ""}
+                  {externalLabel}
+                </div>
+              )}
+            </div>
+          )
+        },
+        width: "150px",
       },
       ...(showShopColumn
         ? [
@@ -714,7 +741,14 @@ export function OrdersView({
   })
 
   return (
-    <div className="admin-dashboard-content min-w-0 space-y-6 p-6">
+    <div className="min-w-0 space-y-4 p-4 sm:p-6">
+      <Link
+        to="/admin/shops"
+        className="inline-flex items-center gap-2 text-sm font-medium text-(--text-muted) transition-colors hover:text-primary"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to shops
+      </Link>
       {/* Header Section */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
@@ -724,7 +758,7 @@ export function OrdersView({
               {total} Total
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-(--text-muted)">
+          <p className="mt-0.5 text-sm text-(--text-muted)">
             Manage and confirm customer orders across Bangladesh
           </p>
         </div>
@@ -764,7 +798,7 @@ export function OrdersView({
             <input
               id="orders-search"
               type="search"
-              placeholder="Search by order number, name or phone"
+              placeholder="Search by order number, external ID, name or phone"
               value={inputValue}
               onChange={handleSearchChange}
               className="h-9 w-full rounded-md border border-(--border-light) bg-white pr-3 pl-9 text-xs text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-primary focus:ring-1 focus:ring-primary"

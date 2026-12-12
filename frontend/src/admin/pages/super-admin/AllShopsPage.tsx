@@ -70,7 +70,7 @@ export default function AllShopsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-bold text-(--text-primary)">All Shops</h1>
           {data && (
-            <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--primary)">
+            <span className="rounded-full bg-(--primary-soft) px-2 py-0.5 text-xs font-semibold text-(--text-muted)">
               {data.total} total
             </span>
           )}

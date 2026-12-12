@@ -141,3 +141,15 @@ export type MarketingSettings = {
   tiktok: MarketingIntegration
   gtm: GtmSettings
 }
+
+export type ShopApiKeyStatus = {
+  configured: boolean
+  preview: string | null
+  updatedAt: string | null
+}
+
+export type GeneratedShopApiKey = {
+  apiKey: string
+  preview: string
+  updatedAt: string
+}

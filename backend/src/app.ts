@@ -10,6 +10,7 @@ import productRoutes from "./routes/product.routes.js";
 import publicStorefrontRoutes from "./routes/publicStorefront.routes.js";
 import publicPlatformRoutes from "./routes/publicPlatform.routes.js";
 import orderRoutes from "./routes/order.routes.js";
+import externalShopApiRoutes from "./routes/externalShopApi.routes.js";
 import adminAuthRoutes from "./routes/adminAuth.routes.js";
 import adminProductRoutes from "./routes/adminProduct.routes.js";
 import adminSettingsRoutes from "./routes/adminSettings.routes.js";
@@ -119,6 +120,9 @@ app.use("/api/shop/recharge", rechargeRoutes);
 app.use("/api/shop/users", adminShopUserRoutes);
 app.use("/api/shop/news", adminNewsRoutes);
 app.use("/api/shop/support", adminSupportRoutes);
+
+// External shop API — authenticated per-shop API key (`/s/:shopId/api/*`)
+app.use("/s/:shopId/api", externalShopApiRoutes);
 
 // Local uploads — served before the SPA fallback
 app.use(

@@ -11,6 +11,7 @@ export default defineConfig({
     proxy: {
       "/api": "http://localhost:5000",
       "/uploads": "http://localhost:5000",
+      "^/s/\\d+/api": "http://localhost:5000",
     },
   },
   resolve: {
