@@ -428,12 +428,19 @@ export function OrdersView({
         selector: (row) => row.orderNumber,
         sortable: true,
         cell: (row) => (
-          <Link
-            to={`${basePath}/${row.id}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {row.orderNumber}
-          </Link>
+          <div className="flex flex-col gap-0.5 py-1.5">
+            <Link
+              to={`${basePath}/${row.id}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {row.orderNumber}
+            </Link>
+            {row.externalOrderId ? (
+              <span className="font-mono text-xs font-medium text-(--text-primary) tabular-nums">
+                Ref: #{row.externalOrderId}
+              </span>
+            ) : null}
+          </div>
         ),
         width: "150px",
       },
@@ -453,32 +460,23 @@ export function OrdersView({
           ]
         : []),
       {
-        name: "Source & Ref",
+        name: "Source & Remark",
         selector: (row) =>
-          [row.source, row.externalOrderId, row.externalRemark]
-            .filter(Boolean)
-            .join(" · "),
+          [row.source, row.externalRemark].filter(Boolean).join(" · "),
         minWidth: "170px",
         maxWidth: "230px",
         cell: (row) => {
-          const hasSourceRef = Boolean(
-            row.source || row.externalOrderId || row.externalRemark
-          )
+          const hasSourceRemark = Boolean(row.source || row.externalRemark)
 
-          if (!hasSourceRef) {
+          if (!hasSourceRemark) {
             return <span className="text-xs text-(--text-muted)">—</span>
           }
 
           return (
             <div className="flex flex-col gap-0.5 py-1.5">
               {row.source ? (
-                <span className="inline-flex w-fit items-center rounded border border-(--border-light) bg-(--bg-app) px-1.5 py-0.5 text-xs font-medium capitalize text-(--text-primary)">
+                <span className="inline-flex w-fit items-center rounded border border-(--border-light) bg-(--bg-app) px-1.5 py-0.5 text-xs font-medium text-(--text-primary) capitalize">
                   {row.source}
-                </span>
-              ) : null}
-              {row.externalOrderId ? (
-                <span className="font-mono text-xs font-medium text-(--text-primary) tabular-nums">
-                  Ref: #{row.externalOrderId}
                 </span>
               ) : null}
               {row.externalRemark ? (

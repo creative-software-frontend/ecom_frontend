@@ -24,7 +24,7 @@ const STATUS_META: Record<
 }
 
 const FLAT_DIALOG_PANEL =
-  "flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-md border border-(--dialog-border) bg-(--dialog-bg)"
+  "flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-md border border-(--border-light) bg-(--bg-surface)"
 
 function formatDateOnly(value: string): string {
   if (!value) return "—"
@@ -412,7 +412,7 @@ export function OwnershipReviewDialogs({
             <p className="mt-0.5 text-xs text-(--text-muted)">{shopName}</p>
           }
           icon={<ShieldCheck className="size-4" />}
-          panelClassName="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-md border border-(--dialog-border) bg-(--dialog-bg)"
+          panelClassName="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-md border border-(--border-light) bg-(--bg-surface)"
           onClose={() => setZoomImage(null)}
         >
           <div className="min-h-0 flex-1 overflow-auto bg-(--bg-app) p-4">
