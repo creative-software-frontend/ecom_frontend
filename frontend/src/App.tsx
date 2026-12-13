@@ -147,6 +147,9 @@ const LandingPageCreatePage = lazy(
 const LandingPageEditPage = lazy(
   () => import("./admin/pages/shop-admin/LandingPageEditPage")
 )
+const ExtensionsPage = lazy(
+  () => import("./admin/pages/shop-admin/ExtensionsPage")
+)
 
 const PRODUCTS_READ: readonly PermissionCheck[] = [["products", "read"]]
 const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
@@ -328,6 +331,14 @@ export function App() {
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="profile" element={<ProfilePage />} />
+              <Route
+                path="extensions"
+                element={
+                  <RequireShopPermission anyOf={SETTINGS_READ}>
+                    <ExtensionsPage />
+                  </RequireShopPermission>
+                }
+              />
               <Route path="recharge" element={<RechargePage />} />
               <Route
                 path="recharge/history"

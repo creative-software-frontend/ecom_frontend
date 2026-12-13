@@ -42,27 +42,53 @@ function applySelect(row: object, select: SelectMap): Record<string, unknown> {
   return output;
 }
 
+type ProductSeo = {
+  metaTitle?: string;
+  metaDescription?: string;
+  keywords?: string;
+};
+
 type ProductRow = {
   id: number;
   shopId: number;
   name: string;
   slug: string;
   sku: string | null;
+  badge: string | null;
   category: string;
   subcategory: string | null;
   brandName: string;
+  section: string | null;
+  shortDescription: string | null;
+  description: string | null;
   currentPrice: number;
   regularPrice: number;
   discountPercent: number;
   inStock: boolean;
   stockQuantity: number;
   productType: string;
+  sizeOptions: string[] | null;
+  colorOptions: string[] | null;
+  isFeatured: boolean;
+  isFreeShipping: boolean;
+  maxOrderQty: number | null;
+  rank: number | null;
   images: string[];
+  specifications: Array<{ key: string; value: string }> | null;
+  seo: ProductSeo | null;
+  createdAt: Date;
+  updatedAt: Date;
+  /**
+   * Owner-only cost/stock-alert columns — projected only by the shop API key
+   * authenticated listing, never by the public storefront.
+   */
   buyingPrice: number;
+  enableStockAlert: boolean;
+  stockAlertQty: number | null;
+  /** Internal / private columns — must never be projected externally. */
   isActive: boolean;
   isBlocked: boolean;
-  maxOrderQty: number | null;
-  isFreeShipping: boolean;
+  orderFormConfig: { fields: string[] } | null;
   variants: Array<{
     id: number;
     size: string | null;
@@ -80,23 +106,46 @@ const products: ProductRow[] = [
     name: "Product A",
     slug: "product-a",
     sku: "SKU-A",
+    badge: "Best Seller",
     category: "General",
-    subcategory: null,
+    subcategory: "T-Shirts",
     brandName: "Brand A",
+    section: "New Arrivals",
+    shortDescription: "Soft cotton premium t-shirt.",
+    description: "Long description for Product A with fabric and fit details.",
     currentPrice: 500,
     regularPrice: 600,
     discountPercent: 17,
     inStock: true,
     stockQuantity: 10,
-    productType: "single",
-    images: ["/a.jpg"],
+    productType: "variant",
+    sizeOptions: ["M", "L"],
+    colorOptions: ["Red", "Blue"],
+    isFeatured: true,
+    isFreeShipping: false,
+    maxOrderQty: null,
+    rank: 1,
+    images: ["/uploads/products/a-front.webp", "/uploads/products/a-back.webp"],
+    specifications: [
+      { key: "Material", value: "100% Cotton" },
+      { key: "Wash Care", value: "Machine wash cold" },
+    ],
+    seo: {
+      metaTitle: "Product A — Premium T-Shirt",
+      metaDescription: "Buy Product A premium cotton t-shirt online.",
+      keywords: "t-shirt, cotton, premium",
+    },
+    createdAt: new Date("2026-12-01T09:00:00.000Z"),
+    updatedAt: new Date("2026-12-10T12:30:00.000Z"),
     buyingPrice: 250,
+    enableStockAlert: true,
+    stockAlertQty: 3,
     isActive: true,
     isBlocked: false,
-    maxOrderQty: null,
-    isFreeShipping: false,
+    orderFormConfig: { fields: ["name", "phone", "address"] },
     variants: [
       { id: 1, size: "M", color: "Red", sku: "A-M-R", price: 0, stock: 4 },
+      { id: 2, size: "L", color: "Blue", sku: "A-L-B", price: 550, stock: 6 },
     ],
   },
   {
@@ -105,21 +154,36 @@ const products: ProductRow[] = [
     name: "Product B",
     slug: "product-b",
     sku: "SKU-B",
+    badge: null,
     category: "General",
     subcategory: null,
     brandName: "Brand B",
+    section: "Clearance",
+    shortDescription: "Everyday basic tee.",
+    description: "Long description for Product B.",
     currentPrice: 300,
     regularPrice: 300,
     discountPercent: 0,
     inStock: true,
     stockQuantity: 5,
     productType: "single",
-    images: ["/b.jpg"],
+    sizeOptions: null,
+    colorOptions: null,
+    isFeatured: false,
+    isFreeShipping: true,
+    maxOrderQty: 3,
+    rank: 2,
+    images: ["/uploads/products/b-front.webp"],
+    specifications: null,
+    seo: null,
+    createdAt: new Date("2026-12-02T09:00:00.000Z"),
+    updatedAt: new Date("2026-12-11T08:15:00.000Z"),
     buyingPrice: 150,
+    enableStockAlert: false,
+    stockAlertQty: null,
     isActive: true,
     isBlocked: false,
-    maxOrderQty: 3,
-    isFreeShipping: false,
+    orderFormConfig: null,
     variants: [],
   },
   {
@@ -128,21 +192,36 @@ const products: ProductRow[] = [
     name: "Other Shop Product",
     slug: "other-shop-product",
     sku: "SKU-X",
+    badge: null,
     category: "General",
     subcategory: null,
     brandName: "Brand X",
+    section: null,
+    shortDescription: null,
+    description: null,
     currentPrice: 100,
     regularPrice: 100,
     discountPercent: 0,
     inStock: true,
     stockQuantity: 5,
     productType: "single",
+    sizeOptions: null,
+    colorOptions: null,
+    isFeatured: false,
+    isFreeShipping: false,
+    maxOrderQty: null,
+    rank: null,
     images: [],
+    specifications: null,
+    seo: null,
+    createdAt: new Date("2026-12-03T09:00:00.000Z"),
+    updatedAt: new Date("2026-12-11T09:00:00.000Z"),
     buyingPrice: 50,
+    enableStockAlert: false,
+    stockAlertQty: null,
     isActive: true,
     isBlocked: false,
-    maxOrderQty: null,
-    isFreeShipping: false,
+    orderFormConfig: null,
     variants: [],
   },
 ];
@@ -528,7 +607,7 @@ describe("External shop product API", () => {
     expect(res.body.message).toBe("This shop is currently inactive.");
   });
 
-  it("supports /products and /product, scopes to the shop and never returns buyingPrice", async () => {
+  it("supports /products and /product, scopes to the shop and returns import fields", async () => {
     const plural = await request(app)
       .get(`/s/${SHOP_ID}/api/products`)
       .set("api-key", SHOP_KEY);
@@ -536,8 +615,97 @@ describe("External shop product API", () => {
     expect(plural.status).toBe(200);
     expect(plural.body.data).toMatchObject({ page: 1, limit: 50, total: 2 });
     expect(plural.body.data.items).toHaveLength(2);
-    for (const item of plural.body.data.items) {
-      expect(item).not.toHaveProperty("buyingPrice");
+
+    const [first, second] = plural.body.data.items as Array<
+      Record<string, unknown>
+    >;
+
+    expect(first).toMatchObject({
+      id: 101,
+      name: "Product A",
+      slug: "product-a",
+      sku: "SKU-A",
+      badge: "Best Seller",
+      category: "General",
+      subcategory: "T-Shirts",
+      brandName: "Brand A",
+      section: "New Arrivals",
+      shortDescription: "Soft cotton premium t-shirt.",
+      description:
+        "Long description for Product A with fabric and fit details.",
+      currentPrice: 500,
+      regularPrice: 600,
+      buyingPrice: 250,
+      discountPercent: 17,
+      inStock: true,
+      stockQuantity: 10,
+      enableStockAlert: true,
+      stockAlertQty: 3,
+      productType: "variant",
+      sizeOptions: ["M", "L"],
+      colorOptions: ["Red", "Blue"],
+      isFeatured: true,
+      isFreeShipping: false,
+      maxOrderQty: null,
+      rank: 1,
+      images: [
+        "/uploads/products/a-front.webp",
+        "/uploads/products/a-back.webp",
+      ],
+      specifications: [
+        { key: "Material", value: "100% Cotton" },
+        { key: "Wash Care", value: "Machine wash cold" },
+      ],
+      seo: {
+        metaTitle: "Product A — Premium T-Shirt",
+        metaDescription: "Buy Product A premium cotton t-shirt online.",
+        keywords: "t-shirt, cotton, premium",
+      },
+      createdAt: "2026-12-01T09:00:00.000Z",
+      updatedAt: "2026-12-10T12:30:00.000Z",
+      variants: [
+        { id: 1, size: "M", color: "Red", sku: "A-M-R", price: 0, stock: 4 },
+        { id: 2, size: "L", color: "Blue", sku: "A-L-B", price: 550, stock: 6 },
+      ],
+    });
+
+    expect(second).toMatchObject({
+      id: 102,
+      badge: null,
+      section: "Clearance",
+      shortDescription: "Everyday basic tee.",
+      currentPrice: 300,
+      regularPrice: 300,
+      buyingPrice: 150,
+      inStock: true,
+      stockQuantity: 5,
+      enableStockAlert: false,
+      stockAlertQty: null,
+      productType: "single",
+      sizeOptions: null,
+      colorOptions: null,
+      isFeatured: false,
+      isFreeShipping: true,
+      maxOrderQty: 3,
+      rank: 2,
+      specifications: null,
+      seo: null,
+      variants: [],
+    });
+
+    // The shop's own API key may see cost/stock-alert fields for its own import…
+    for (const item of [first, second]) {
+      expect(item).toHaveProperty("buyingPrice");
+      expect(item).toHaveProperty("enableStockAlert");
+      expect(item).toHaveProperty("stockAlertQty");
+    }
+
+    // …but internal flags must never leak.
+    for (const item of [first, second]) {
+      expect(item).not.toHaveProperty("isBlocked");
+      expect(item).not.toHaveProperty("orderFormConfig");
+      expect(item).not.toHaveProperty("isActive");
+      expect(item).not.toHaveProperty("shopId");
     }
 
     const selectArg = prismaMock.product.findMany.mock.calls[0]?.[0] as {
@@ -549,13 +717,70 @@ describe("External shop product API", () => {
       isActive: true,
       isBlocked: false,
     });
-    expect(selectArg.select).not.toHaveProperty("buyingPrice");
+    expect(selectArg.select).toMatchObject({
+      id: true,
+      name: true,
+      slug: true,
+      sku: true,
+      badge: true,
+      section: true,
+      shortDescription: true,
+      description: true,
+      currentPrice: true,
+      regularPrice: true,
+      buyingPrice: true,
+      stockQuantity: true,
+      enableStockAlert: true,
+      stockAlertQty: true,
+      sizeOptions: true,
+      colorOptions: true,
+      isFeatured: true,
+      isFreeShipping: true,
+      maxOrderQty: true,
+      rank: true,
+      specifications: true,
+      seo: true,
+      createdAt: true,
+      updatedAt: true,
+      variants: {
+        select: {
+          id: true,
+          size: true,
+          color: true,
+          sku: true,
+          price: true,
+          stock: true,
+        },
+      },
+    });
+    for (const omitted of [
+      "isBlocked",
+      "isActive",
+      "shopId",
+      "orderFormConfig",
+    ]) {
+      expect(selectArg.select).not.toHaveProperty(omitted);
+    }
 
     const singular = await request(app)
       .get(`/s/${SHOP_ID}/api/product`)
       .set("api-key", SHOP_KEY);
     expect(singular.status).toBe(200);
     expect(singular.body.data.items).toHaveLength(2);
+    expect(singular.body.data.items[0]).toMatchObject({
+      shortDescription: "Soft cotton premium t-shirt.",
+      buyingPrice: 250,
+      enableStockAlert: true,
+      stockAlertQty: 3,
+      specifications: [
+        { key: "Material", value: "100% Cotton" },
+        { key: "Wash Care", value: "Machine wash cold" },
+      ],
+    });
+    expect(singular.body.data.items[0]).not.toHaveProperty("isBlocked");
+    expect(singular.body.data.items[0]).not.toHaveProperty("orderFormConfig");
+    expect(singular.body.data.items[0]).not.toHaveProperty("isActive");
+    expect(singular.body.data.items[0]).not.toHaveProperty("shopId");
   });
 
   it("accepts a Bearer token and applies the search filter", async () => {

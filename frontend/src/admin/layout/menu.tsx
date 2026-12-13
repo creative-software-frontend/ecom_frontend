@@ -6,6 +6,7 @@ import {
   LifeBuoy,
   Newspaper,
   Package,
+  Puzzle,
   ReceiptText,
   Settings,
   ShieldCheck,
@@ -115,6 +116,13 @@ export const shopMenu: MenuItem[] = [
     icon: LifeBuoy,
   },
   // { type: "section", label: "Configuration" },
+  {
+    type: "link",
+    label: "Extensions",
+    href: "/shop/extensions",
+    icon: Puzzle,
+    anyPermission: [["settings", "read"]],
+  },
   {
     type: "link",
     label: "Settings",

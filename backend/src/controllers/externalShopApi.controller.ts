@@ -19,22 +19,48 @@ import {
   externalProductsQuerySchema,
 } from "../schemas/externalShopApi.schema.js";
 
-/** Explicit public projection — `buyingPrice` is intentionally absent. */
+/**
+ * Explicit projection for the external shop API.
+ *
+ * These routes are authenticated with the shop's own API key, so the caller is
+ * the shop owner (WordPress/WooCommerce plugin or ERP sync). `buyingPrice` and
+ * the stock-alert settings (`enableStockAlert`, `stockAlertQty`) are therefore
+ * included for the owner's own import; the owner must never render them in
+ * client-side browser JS.
+ *
+ * Internal flags remain excluded: `isBlocked`, `isActive`, `shopId` and
+ * `orderFormConfig`.
+ */
 const externalProductSelect = {
   id: true,
   name: true,
   slug: true,
   sku: true,
+  badge: true,
   category: true,
   subcategory: true,
   brandName: true,
+  section: true,
+  shortDescription: true,
+  description: true,
   currentPrice: true,
   regularPrice: true,
+  buyingPrice: true,
   discountPercent: true,
   inStock: true,
   stockQuantity: true,
+  enableStockAlert: true,
+  stockAlertQty: true,
   productType: true,
+  sizeOptions: true,
+  colorOptions: true,
+  isFeatured: true,
+  isFreeShipping: true,
+  maxOrderQty: true,
+  rank: true,
   images: true,
+  specifications: true,
+  seo: true,
   variants: {
     select: {
       id: true,
@@ -45,6 +71,8 @@ const externalProductSelect = {
       stock: true,
     },
   },
+  createdAt: true,
+  updatedAt: true,
 } satisfies Prisma.ProductSelect;
 
 const externalOrderProductSelect = {
