@@ -111,16 +111,12 @@ function serializeSuperRecharge(row: SuperRechargeRow) {
   };
 }
 
-async function generateInternalTrxId(
-  tx: Prisma.TransactionClient,
-  purpose: string,
-) {
-  const prefix = purpose === "sms" ? "PZS" : "PZG";
+async function generateInternalTrxId(tx: Prisma.TransactionClient) {
   for (let attempt = 0; attempt < 12; attempt++) {
-    const candidate = `${prefix}-${randomBytes(6)
+    const candidate = randomBytes(6)
       .toString("hex")
       .toUpperCase()
-      .slice(0, 8)}`;
+      .slice(0, 10);
     const taken = await tx.rechargeRequest.findFirst({
       where: { internalTrxId: candidate },
       select: { id: true },
@@ -355,7 +351,7 @@ export async function approveRecharge(req: Request, res: Response) {
         );
       }
 
-      const internalTrxId = await generateInternalTrxId(tx, existing.purpose);
+      const internalTrxId = await generateInternalTrxId(tx);
       const finalAmount = overrideAmount ?? Number(existing.amount);
       const reviewedAt = new Date();
 

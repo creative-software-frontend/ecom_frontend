@@ -117,7 +117,7 @@ function CopyableId({ value, label }: { value: string; label: string }) {
 }
 
 export default function RechargesPage() {
-  const [purpose, setPurpose] = useState<RechargePurpose>("sms")
+  const [purpose, setPurpose] = useState<RechargePurpose>("general")
   const [statusFilter, setStatusFilter] = useState<RechargeStatusFilter>("all")
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
@@ -276,7 +276,7 @@ export default function RechargesPage() {
             {row.shop.name}
           </p>
           <p className="mt-0.5 truncate text-xs text-(--text-muted)">
-            /s/{row.shop.id}
+            Shop Id: {row.shop.id}
           </p>
           <p className="mt-1 text-xs text-(--text-muted)">
             {PURPOSE_LABEL[row.purpose]} balance:{" "}
@@ -418,7 +418,7 @@ export default function RechargesPage() {
                     closeMenu()
                     openApprove(row)
                   }}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--status-delivered-text) hover:bg-(--status-delivered-bg)/50"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--primary) transition-colors hover:bg-(--bg-surface-hover)"
                 >
                   <CheckCircle2 className="size-3.5" /> Approve
                 </button>
@@ -428,7 +428,7 @@ export default function RechargesPage() {
                     closeMenu()
                     openReject(row)
                   }}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--status-cancelled-text) hover:bg-(--status-cancelled-bg)/50"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-red-600 transition-colors hover:bg-red-50"
                 >
                   <XCircle className="size-3.5" /> Reject
                 </button>
@@ -459,7 +459,16 @@ export default function RechargesPage() {
             onClick={() =>
               downloadCsv(
                 "recharges.csv",
-                ["ID", "Shop", "Purpose", "Amount", "Status", "User TrxID", "Server TrxID", "Created"],
+                [
+                  "ID",
+                  "Shop",
+                  "Purpose",
+                  "Amount",
+                  "Status",
+                  "User TrxID",
+                  "Server TrxID",
+                  "Created",
+                ],
                 items.map((item) => [
                   item.id,
                   item.shop.name,
@@ -469,7 +478,7 @@ export default function RechargesPage() {
                   item.userTrxId,
                   item.internalTrxId ?? "",
                   item.createdAt,
-                ]),
+                ])
               )
             }
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
@@ -493,7 +502,7 @@ export default function RechargesPage() {
         aria-label="Recharge purpose"
         className="inline-flex rounded-md border border-(--border-light) bg-(--bg-surface) p-1"
       >
-        {(["sms", "general"] as const).map((tabPurpose) => {
+        {(["general", "sms"] as const).map((tabPurpose) => {
           const isActive = purpose === tabPurpose
           const pendingCount =
             tabPurpose === "sms"

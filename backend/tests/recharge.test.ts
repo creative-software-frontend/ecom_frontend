@@ -384,7 +384,7 @@ describe("Shop balances & recharge requests", () => {
     },
   );
 
-  it("approves an sms recharge with PZS- id and credits only smsBalance", async () => {
+  it("approves an sms recharge with a prefix-free id and credits only smsBalance", async () => {
     prismaMock.user.findUnique.mockResolvedValue(superAdmin);
     prismaMock.rechargeRequest.findUnique.mockResolvedValue({
       id: 9,
@@ -407,7 +407,8 @@ describe("Shop balances & recharge requests", () => {
       .send({});
 
     expect(res.status).toBe(200);
-    expect(res.body.data.internalTrxId).toMatch(/^PZS-[0-9A-F]{8}$/);
+    expect(res.body.data.internalTrxId).toMatch(/^[0-9A-F]{10}$/);
+    expect(res.body.data.internalTrxId).not.toMatch(/^PZS-/);
     expect(res.body.data.status).toBe("approved");
     expect(res.body.data.balances).toEqual({
       accountBalance: 1250.5,
@@ -435,7 +436,7 @@ describe("Shop balances & recharge requests", () => {
     );
   });
 
-  it("approves a general recharge with PZG- id and credits only accountBalance", async () => {
+  it("approves a general recharge with a prefix-free id and credits only accountBalance", async () => {
     prismaMock.user.findUnique.mockResolvedValue(superAdmin);
     prismaMock.rechargeRequest.findUnique.mockResolvedValue({
       id: 11,
@@ -458,7 +459,8 @@ describe("Shop balances & recharge requests", () => {
       .send({});
 
     expect(res.status).toBe(200);
-    expect(res.body.data.internalTrxId).toMatch(/^PZG-[0-9A-F]{8}$/);
+    expect(res.body.data.internalTrxId).toMatch(/^[0-9A-F]{10}$/);
+    expect(res.body.data.internalTrxId).not.toMatch(/^PZG-/);
     expect(prismaMock.shop.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 42 },

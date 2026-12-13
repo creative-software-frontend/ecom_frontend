@@ -25,11 +25,16 @@ export const SHOP_API_KEY_QUERY_KEY = [
   "shop-api-key",
 ] as const
 
-export function useStoreSettingsQuery() {
+/**
+ * `enabled` lets shop-only screens opt out before mounting — e.g. the Super
+ * Admin invoice print page has no shop and must not call this endpoint.
+ */
+export function useStoreSettingsQuery(enabled = true) {
   return useQuery({
     queryKey: STORE_SETTINGS_QUERY_KEY,
     queryFn: ({ signal }) => settingsApi.get(signal),
     staleTime: 60 * 1000,
+    enabled,
   })
 }
 

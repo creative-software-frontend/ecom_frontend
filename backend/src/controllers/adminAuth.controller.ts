@@ -11,6 +11,7 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
+import { adminCookieOptions, issueAdminSessionCookie } from "../lib/adminSession.js";
 import { prisma } from "../lib/prisma.js";
 import { logAudit } from "../lib/auditLog.js";
 import { generateShopSlug, isShopSlugUniqueConflict } from "../lib/shopSlug.js";
@@ -20,7 +21,6 @@ import { seedDefaultShopCatalogInTx } from "../lib/defaultShopCatalog.js";
 const DUMMY_PASSWORD_HASH =
   "$2b$12$ovTjS60rfPUAij6cC069qeltkyg7GtK7Ety/1nzknk1bx8YRFuxdK";
 
-const SESSION_EXPIRY = 30 * 24 * 60 * 60 * 1000; // ৩০ দিন
 const MOBILE_VERIFICATION_EXPIRY_MS = 10 * 60 * 1000;
 const MOBILE_VERIFICATION_MAX_ATTEMPTS = 5;
 const REGISTRATION_MOBILE_OTP_REQUIRED: boolean = false;
@@ -84,13 +84,6 @@ function hashesMatch(expectedHash: string, actualHash: string): boolean {
 }
 
 class InvalidMobileVerificationError extends Error {}
-
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: "lax" as const,
-  secure: IS_PRODUCTION,
-  path: "/",
-};
 
 type UserWithRelations = NonNullable<
   Awaited<ReturnType<typeof prisma.user.findUnique>>
@@ -173,15 +166,7 @@ export async function login(req: Request, res: Response) {
         .json({ success: false, message: "This shop is inactive." });
     }
 
-    const token = jwt.sign({ id: user.id }, JWT_SECRET, {
-      algorithm: "HS256",
-      expiresIn: "8h",
-    });
-
-    res.cookie("admin_token", token, {
-      ...cookieOptions,
-      maxAge: SESSION_EXPIRY,
-    });
+    issueAdminSessionCookie(res, user.id);
 
     // Fire-and-forget lastLoginAt update
     prisma.user
@@ -519,14 +504,7 @@ export async function register(req: Request, res: Response) {
       throw new Error("Could not create shop with a unique URL");
     }
 
-    const token = jwt.sign({ id: user.id }, JWT_SECRET, {
-      algorithm: "HS256",
-      expiresIn: "8h",
-    });
-    res.cookie("admin_token", token, {
-      ...cookieOptions,
-      maxAge: SESSION_EXPIRY,
-    });
+    issueAdminSessionCookie(res, user.id);
 
     void logAudit({
       req,
@@ -613,7 +591,7 @@ export function logout(req: Request, res: Response) {
     }
   }
 
-  res.clearCookie("admin_token", cookieOptions);
+  res.clearCookie("admin_token", adminCookieOptions);
   return res.status(200).json({ success: true });
 }
 

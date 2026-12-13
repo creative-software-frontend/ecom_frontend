@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { Navigate } from "react-router"
@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { ApiError } from "../api/client"
 import { useAuth } from "../auth/AuthProvider"
+import { InlineNotice } from "../components/common/InlineNotice"
 import { APP_NAME } from "@/lib/appConfig"
 
 const loginSchema = z.object({
@@ -29,6 +30,18 @@ export function SuperAdminLoginPage() {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const [isRateLimited, setIsRateLimited] = useState(false)
+  const [showIdleNotice, setShowIdleNotice] = useState(false)
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("dzkom_admin_idle_logout") === "1") {
+        sessionStorage.removeItem("dzkom_admin_idle_logout")
+        setShowIdleNotice(true)
+      }
+    } catch {
+      // Storage may be unavailable — simply skip the notice.
+    }
+  }, [])
 
   const {
     register,
@@ -198,6 +211,17 @@ export function SuperAdminLoginPage() {
                 Platform access only. Shop staff should use the shop login page.
               </p>
             </div>
+
+            {showIdleNotice && (
+              <InlineNotice
+                message="Your session expired after 30 minutes of inactivity. Please sign in again."
+                variant="error"
+                onDismiss={() => setShowIdleNotice(false)}
+                dismissLabel="Dismiss idle session notice"
+                className="mb-5 flex items-start justify-between gap-3 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg) p-3 text-sm text-(--status-pending-text)"
+                dismissClassName="shrink-0 text-(--status-pending-text) hover:opacity-70"
+              />
+            )}
 
             {errorMessage && !isRateLimited && (
               <div

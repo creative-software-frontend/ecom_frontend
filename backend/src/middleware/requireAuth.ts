@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { JWT_SECRET } from "../config/env.js";
+import { issueAdminSessionCookie } from "../lib/adminSession.js";
 import { prisma } from "../lib/prisma.js";
 
 function isUserPayload(
@@ -69,6 +70,16 @@ export async function requireAuth(
 
     const permissions =
       (user.role.permissions as Record<string, string[]> | null) ?? {};
+
+    // Sliding 30-minute window: re-issue the cookie at most once a minute so
+    // active users are not logged out mid-task. Fresh tokens are left as-is to
+    // avoid a Set-Cookie on every request.
+    if (typeof payload.iat === "number") {
+      const tokenAgeSeconds = Math.floor(Date.now() / 1000) - payload.iat;
+      if (tokenAgeSeconds >= 60) {
+        issueAdminSessionCookie(res, user.id);
+      }
+    }
 
     req.user = user;
     req.permissions = permissions;

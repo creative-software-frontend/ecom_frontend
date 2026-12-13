@@ -24,13 +24,13 @@ export const superAdminMenu: MenuItem[] = [
   { type: "link", label: "Shops", href: "/admin/shops", icon: Store },
   {
     type: "link",
-    label: "Demo Requests",
+    label: "Demo Request",
     href: "/admin/demo-requests",
     icon: Inbox,
   },
   {
     type: "link",
-    label: "Recharges",
+    label: "Recharge",
     href: "/admin/recharges",
     icon: Wallet,
   },
