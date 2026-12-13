@@ -28,10 +28,10 @@ import { useAuth } from "../../auth/AuthProvider"
 import { can } from "../../lib/permissions"
 import { getErrorMessage } from "../../lib/errors"
 import { formatTimestamp } from "../../lib/formatTime"
-import { WORDPRESS_EXTENSION_URL } from "@/lib/appConfig"
+import { WORDPRESS_Plugin_URL } from "@/lib/appConfig"
 
 /* ================================================================
-   Extensions & API — shop-scoped WordPress/WooCommerce integration
+   Plugin & API — shop-scoped WordPress/WooCommerce integration
    and API documentation.
    ================================================================ */
 
@@ -40,7 +40,7 @@ type TabKey = "api" | "docs"
 type Notice = { variant: "success" | "error"; message: string } | null
 
 const TABS: { id: TabKey; label: string; icon: typeof Puzzle }[] = [
-  { id: "api", label: "API & Extension", icon: Puzzle },
+  { id: "api", label: "API & Plugin", icon: Puzzle },
   { id: "docs", label: "API Documentation", icon: Terminal },
 ]
 
@@ -51,13 +51,7 @@ const MUTED_TEXT_CLASS = "text-xs text-(--text-muted)"
    Reusable code primitives
    ================================================================ */
 
-function CopyCodeBlock({
-  label,
-  code,
-}: {
-  label: string
-  code: string
-}) {
+function CopyCodeBlock({ label, code }: { label: string; code: string }) {
   const [copied, setCopied] = useState(false)
 
   async function handleCopy() {
@@ -156,14 +150,14 @@ function ParamsTable({
 }
 
 /* ================================================================
-   API & Extension tab
+   API & Plugin tab
    ================================================================ */
 
-function ExtensionCard({ onOpenDocs }: { onOpenDocs: () => void }) {
+function PluginCard({ onOpenDocs }: { onOpenDocs: () => void }) {
   return (
     <SettingsCard
-      title="WordPress / WooCommerce Extension"
-      description="Sync your DZKOM catalog and orders with WordPress using the official extension."
+      title="WordPress / WooCommerce Plugin"
+      description="Sync your DZKOM catalog and orders with WordPress using the official plugin."
     >
       <div className="space-y-3">
         <p className="text-sm text-(--text-primary)">
@@ -181,21 +175,30 @@ function ExtensionCard({ onOpenDocs }: { onOpenDocs: () => void }) {
           intact.
         </p>
         <ul className="list-disc space-y-1 pl-5 text-xs text-(--text-muted)">
-          <li>Full catalog import: prices, buying price, variants, specs & descriptions.</li>
-          <li>Order push-back: WordPress checkouts land in DZKOM as pending orders.</li>
-          <li>Server-side only sync — your API key is never rendered in the browser.</li>
+          <li>
+            Full catalog import: prices, buying price, variants, specs &
+            descriptions.
+          </li>
+          <li>
+            Order push-back: WordPress checkouts land in DZKOM as pending
+            orders.
+          </li>
+          <li>
+            Server-side only sync — your API key is never rendered in the
+            browser.
+          </li>
         </ul>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <a
-          href={WORDPRESS_EXTENSION_URL}
+          href={WORDPRESS_Plugin_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-medium text-white transition-colors hover:bg-(--primary-hover)"
         >
           <ExternalLink className="size-3.5" />
-          Get WordPress Extension
+          Get WordPress Plugin
         </a>
         <button
           type="button"
@@ -230,8 +233,7 @@ function ShopCredentialsCard({
   >(null)
 
   const apiKeyConfigured = apiKeyQuery.data?.configured === true
-  const apiKeyBusy =
-    generateMutation.isPending || revokeMutation.isPending
+  const apiKeyBusy = generateMutation.isPending || revokeMutation.isPending
 
   async function handleGenerate() {
     if (!canUpdate) return
@@ -242,8 +244,7 @@ function ShopCredentialsCard({
       setRevealedApiKey(generated.apiKey)
       setNotice({
         variant: "success",
-        message:
-          "API key generated. Copy it now — it will not be shown again.",
+        message: "API key generated. Copy it now — it will not be shown again.",
       })
     } catch (error) {
       setNotice({
@@ -275,7 +276,7 @@ function ShopCredentialsCard({
   return (
     <SettingsCard
       title="Shop API Credentials"
-      description="Base URL and API key used by the WordPress extension or any external app."
+      description="Base URL and API key used by the WordPress plugin or any external app."
     >
       {notice && (
         <InlineNotice
@@ -295,7 +296,7 @@ function ShopCredentialsCard({
         label="Base URL"
         value={baseUrl}
         icon={<LinkIcon className="size-3.5" />}
-        hint="Paste this Base URL into your WordPress extension settings."
+        hint="Paste this Base URL into your WordPress plugin settings."
       />
 
       <div className="space-y-3">
@@ -439,7 +440,7 @@ function ShopCredentialsCard({
               GET
             </span>
             <div className="min-w-0">
-              <p className="font-mono text-(--text-primary) break-all">
+              <p className="font-mono break-all text-(--text-primary)">
                 /s/{shopId}/api/products
               </p>
               <p className="text-(--text-muted)">
@@ -453,11 +454,12 @@ function ShopCredentialsCard({
               POST
             </span>
             <div className="min-w-0">
-              <p className="font-mono text-(--text-primary) break-all">
+              <p className="font-mono break-all text-(--text-primary)">
                 /s/{shopId}/api/orders
               </p>
               <p className="text-(--text-muted)">
-                Create orders (alias <span className="font-mono">/api/order</span>,{" "}
+                Create orders (alias{" "}
+                <span className="font-mono">/api/order</span>,{" "}
                 <span className="font-mono">externalOrderId</span> and{" "}
                 <span className="font-mono">remark</span> supported)
               </p>
@@ -496,7 +498,7 @@ function ShopCredentialsCard({
   )
 }
 
-function ApiExtensionTab({
+function ApiPluginTab({
   shopId,
   baseUrl,
   canUpdate,
@@ -509,7 +511,7 @@ function ApiExtensionTab({
 }) {
   return (
     <div className="flex flex-col gap-5">
-      <ExtensionCard onOpenDocs={onOpenDocs} />
+      <PluginCard onOpenDocs={onOpenDocs} />
 
       {shopId !== null ? (
         <ShopCredentialsCard
@@ -520,7 +522,7 @@ function ApiExtensionTab({
       ) : (
         <SettingsCard
           title="Shop API Credentials"
-          description="Base URL and API key used by the WordPress extension or any external app."
+          description="Base URL and API key used by the WordPress plugin or any external app."
         >
           <p className="text-sm text-(--text-muted)">
             No shop is linked to this account, so API credentials are
@@ -907,8 +909,8 @@ function ApiDocumentationTab({
               ; only non-zero variant prices are overrides.
             </li>
             <li>
-              <span className="font-mono">images</span> are relative paths such as{" "}
-              <span className="font-mono">/uploads/products/abc.webp</span>.
+              <span className="font-mono">images</span> are relative paths such
+              as <span className="font-mono">/uploads/products/abc.webp</span>.
               Prepend the Base URL origin when importing; absolute{" "}
               <span className="font-mono">https://</span> URLs are returned
               as-is.
@@ -1016,9 +1018,9 @@ function ApiDocumentationTab({
         <div className="flex items-start gap-2 rounded-md border border-(--status-pending-text) bg-(--status-pending-bg) p-3 text-xs text-(--text-primary)">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-(--status-pending-text)" />
           <p>
-            Run these snippets in plugin or theme backend code only. Never expose
-            the API key in frontend JavaScript, browser storage, or public theme
-            templates.
+            Run these snippets in plugin or theme backend code only. Never
+            expose the API key in frontend JavaScript, browser storage, or
+            public theme templates.
           </p>
         </div>
       </SettingsCard>
@@ -1029,7 +1031,7 @@ function ApiDocumentationTab({
             Need to generate or rotate your key?
           </p>
           <p className={MUTED_TEXT_CLASS}>
-            Manage your shop API credentials in the API &amp; Extension tab.
+            Manage your shop API credentials in the API &amp; Plugin tab.
           </p>
         </div>
         <button
@@ -1038,7 +1040,7 @@ function ApiDocumentationTab({
           className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3.5 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
         >
           <ArrowLeft className="size-3.5" />
-          Back to API &amp; Extension
+          Back to API &amp; Plugin
         </button>
       </div>
     </div>
@@ -1049,7 +1051,7 @@ function ApiDocumentationTab({
    Page shell
    ================================================================ */
 
-export default function ExtensionsPage() {
+export default function PluginPage() {
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
   const shopId = user?.shop?.id ?? null
@@ -1074,10 +1076,10 @@ export default function ExtensionsPage() {
         <div className="flex items-center gap-2 text-xs text-(--text-muted)">
           <span>Configuration</span>
           <span>›</span>
-          <span>Extensions</span>
+          <span>Plugins</span>
         </div>
         <h1 className="mt-2 text-xl font-bold text-(--text-primary)">
-          Extensions &amp; API
+          Plugins &amp; API
         </h1>
         <p className="mt-0.5 text-sm text-(--text-muted)">
           Connect WordPress, WooCommerce, or external apps to your shop catalog
@@ -1086,7 +1088,7 @@ export default function ExtensionsPage() {
       </header>
 
       <nav
-        aria-label="Extension sections"
+        aria-label="Plugin sections"
         className="-mx-4 overflow-x-auto border-b border-(--border-light) px-4 sm:-mx-6 sm:px-6"
       >
         <div className="flex min-w-max gap-0">
@@ -1113,7 +1115,7 @@ export default function ExtensionsPage() {
       </nav>
 
       {activeTab === "api" ? (
-        <ApiExtensionTab
+        <ApiPluginTab
           shopId={shopId}
           baseUrl={baseUrl}
           canUpdate={canUpdate}

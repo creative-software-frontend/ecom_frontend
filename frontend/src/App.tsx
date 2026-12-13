@@ -23,9 +23,7 @@ const ShopStorefrontPage = lazy(
 )
 const ShopProductPage = lazy(() => import("./pages/storefront/ShopProductPage"))
 const ShopCmsPage = lazy(() => import("./pages/storefront/ShopCmsPage"))
-const ShopLandingPage = lazy(
-  () => import("./pages/storefront/ShopLandingPage")
-)
+const ShopLandingPage = lazy(() => import("./pages/storefront/ShopLandingPage"))
 
 // Admin shell (shared by super admin + shop)
 const AdminRoot = lazy(() => import("./admin/auth/AdminRoot"))
@@ -125,12 +123,8 @@ const BrandsPage = lazy(() => import("./admin/pages/shop-admin/BrandsPage"))
 const CategoriesPage = lazy(
   () => import("./admin/pages/shop-admin/CategoriesPage")
 )
-const SectionsPage = lazy(
-  () => import("./admin/pages/shop-admin/SectionsPage")
-)
-const VariantsPage = lazy(
-  () => import("./admin/pages/shop-admin/VariantsPage")
-)
+const SectionsPage = lazy(() => import("./admin/pages/shop-admin/SectionsPage"))
+const VariantsPage = lazy(() => import("./admin/pages/shop-admin/VariantsPage"))
 const CustomersPage = lazy(
   () => import("./admin/pages/shop-admin/CustomersPage")
 )
@@ -147,9 +141,7 @@ const LandingPageCreatePage = lazy(
 const LandingPageEditPage = lazy(
   () => import("./admin/pages/shop-admin/LandingPageEditPage")
 )
-const ExtensionsPage = lazy(
-  () => import("./admin/pages/shop-admin/ExtensionsPage")
-)
+const PluginPage = lazy(() => import("./admin/pages/shop-admin/PluginPage"))
 
 const PRODUCTS_READ: readonly PermissionCheck[] = [["products", "read"]]
 const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
@@ -332,10 +324,10 @@ export function App() {
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route
-                path="extensions"
+                path="plugin"
                 element={
                   <RequireShopPermission anyOf={SETTINGS_READ}>
-                    <ExtensionsPage />
+                    <PluginPage />
                   </RequireShopPermission>
                 }
               />

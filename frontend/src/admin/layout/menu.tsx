@@ -118,8 +118,8 @@ export const shopMenu: MenuItem[] = [
   // { type: "section", label: "Configuration" },
   {
     type: "link",
-    label: "Extensions",
-    href: "/shop/extensions",
+    label: "Wordpress Plugin",
+    href: "/shop/plugin",
     icon: Puzzle,
     anyPermission: [["settings", "read"]],
   },
