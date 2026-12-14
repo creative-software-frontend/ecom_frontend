@@ -32,6 +32,7 @@ function toApiShape(
   },
   userCount = 0,
   ordersLast30Days = 0,
+  ownershipStatus = "unverified",
 ) {
   return {
     id: s.id,
@@ -49,6 +50,7 @@ function toApiShape(
     smsBalance: Number(s.smsBalance),
     orderFee: Number(s.orderFee),
     ordersLast30Days,
+    ownershipStatus,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   };
@@ -59,7 +61,10 @@ export async function listShops(_req: Request, res: Response) {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const shops = await prisma.shop.findMany({
       orderBy: { createdAt: "desc" },
-      include: { _count: { select: { users: true } } },
+      include: {
+        _count: { select: { users: true } },
+        ownership: { select: { status: true } },
+      },
     });
 
     const shopIds = shops.map((s) => s.id);
@@ -82,7 +87,12 @@ export async function listShops(_req: Request, res: Response) {
     return res.json({
       success: true,
       data: shops.map((s) =>
-        toApiShape(s, s._count.users, countMap.get(s.id) ?? 0),
+        toApiShape(
+          s,
+          s._count.users,
+          countMap.get(s.id) ?? 0,
+          s.ownership?.status ?? "unverified",
+        ),
       ),
     });
   } catch (error) {

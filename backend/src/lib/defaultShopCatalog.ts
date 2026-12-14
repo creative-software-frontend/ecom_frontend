@@ -23,6 +23,12 @@ const DEFAULT_COLOR_OPTIONS = [
   { name: "Black", slug: "black" },
 ] as const;
 
+const DEFAULT_EXPENSE_HEADS = [
+  { title: "Rent", description: "Shop rent and related facility charges." },
+  { title: "Utilities", description: "Electricity, internet, and utility bills." },
+  { title: "Marketing", description: "Ad spend and promotional campaign costs." },
+] as const;
+
 export async function seedDefaultShopCatalogInTx(tx: DbClient, shopId: number) {
   await tx.productSection.createMany({
     data: DEFAULT_SECTIONS.map((section) => ({
@@ -51,6 +57,15 @@ export async function seedDefaultShopCatalogInTx(tx: DbClient, shopId: number) {
         isActive: true,
       })),
     ],
+    skipDuplicates: true,
+  });
+
+  await tx.expenseHead.createMany({
+    data: DEFAULT_EXPENSE_HEADS.map((head) => ({
+      shopId,
+      title: head.title,
+      description: head.description,
+    })),
     skipDuplicates: true,
   });
 }

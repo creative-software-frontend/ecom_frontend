@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   AlertCircle,
+  Download,
   Eye,
   FileText,
   MoreVertical,
@@ -10,7 +11,6 @@ import {
   Search,
   Trash2,
   Wallet,
-  Download,
 } from "lucide-react"
 import DataTable, { type TableColumn } from "react-data-table-component"
 import { DashboardMetricCard } from "../../components/dashboard/DashboardMetricCard"
@@ -19,95 +19,33 @@ import { PortalActionMenu } from "../../components/common/PortalActionMenu"
 import { DialogShell } from "../../components/common/DialogShell"
 import { InlineNotice } from "../../components/common/InlineNotice"
 import { EmptyState } from "../../components/common/EmptyState"
+import { ErrorState } from "../../components/common/ErrorState"
+import { LoadingState } from "../../components/common/LoadingState"
+import { ImageUploadField } from "../../components/common/ImageUploadField"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { formatTaka, formatOrderDate } from "../../lib/orderStatus"
-import {
-  IMAGE_ACCEPT_ATTRIBUTE,
-  validateImageFile,
-} from "../../lib/imageUpload"
 import { useAuth } from "../../auth/AuthProvider"
 import { can } from "../../lib/permissions"
 import { downloadCsv } from "../../lib/csvExport"
-
-type ExpenseHead = {
-  id: number
-  title: string
-  description: string
-  createdAt: string
-}
-
-type ExpenseVoucher = {
-  id: number
-  headId: number
-  date: string
-  amount: number
-  details: string
-  attachmentName: string | null
-  attachmentUrl: string | null
-  createdAt: string
-}
+import { getErrorMessage } from "../../lib/errors"
+import { ApiError } from "../../api/client"
+import { useDebouncedValue } from "../../hooks/useDebouncedValue"
+import {
+  useCreateExpenseHeadMutation,
+  useCreateExpenseVoucherMutation,
+  useDeleteExpenseHeadMutation,
+  useDeleteExpenseVoucherMutation,
+  useExpenseHeadsQuery,
+  useExpenseVouchersQuery,
+  useUpdateExpenseHeadMutation,
+  useUpdateExpenseVoucherMutation,
+} from "../../hooks/useExpensesQuery"
+import type { ExpenseHead, ExpenseVoucher } from "../../types/expenses"
 
 type Notice = { tone: "success" | "error"; message: string } | null
 type TabKey = "vouchers" | "heads"
 
 const todayIso = new Date().toISOString().slice(0, 10)
-
-const INITIAL_HEADS: ExpenseHead[] = [
-  {
-    id: 1,
-    title: "Rent",
-    description: "Shop rent and related facility charges.",
-    createdAt: "2026-12-01T09:00:00.000Z",
-  },
-  {
-    id: 2,
-    title: "Utilities",
-    description: "Electricity, internet, and utility bills.",
-    createdAt: "2026-12-01T09:10:00.000Z",
-  },
-  {
-    id: 3,
-    title: "Marketing",
-    description: "Ad spend and promotional campaign costs.",
-    createdAt: "2026-12-02T09:10:00.000Z",
-  },
-]
-
-const INITIAL_VOUCHERS: ExpenseVoucher[] = [
-  {
-    id: 101,
-    headId: 1,
-    date: todayIso,
-    amount: 25000,
-    details: "December shop rent payment.",
-    attachmentName: null,
-    attachmentUrl: null,
-    createdAt: "2026-12-03T10:00:00.000Z",
-  },
-  {
-    id: 102,
-    headId: 2,
-    date: "2026-12-05",
-    amount: 3200,
-    details: "Internet and electricity bill for December.",
-    attachmentName: "utility-bill.jpg",
-    attachmentUrl: null,
-    createdAt: "2026-12-05T10:30:00.000Z",
-  },
-  {
-    id: 103,
-    headId: 3,
-    date: "2026-12-07",
-    amount: 4500,
-    details: "Facebook campaign boost for winter sale.",
-    attachmentName: null,
-    attachmentUrl: null,
-    createdAt: "2026-12-07T11:30:00.000Z",
-  },
-]
-
-let nextHeadId = 4
-let nextVoucherId = 104
 
 function formatDateOnly(value: string): string {
   const date = new Date(`${value}T00:00:00`)
@@ -119,10 +57,9 @@ function formatDateOnly(value: string): string {
   }).format(date)
 }
 
-function isImageAttachment(name: string | null, url: string | null): boolean {
-  if (url && url.startsWith("blob:")) return true
-  if (!name) return false
-  return /\.(png|jpe?g|webp|gif)$/i.test(name)
+function isImageAttachment(url: string | null): boolean {
+  if (!url) return false
+  return /\.webp(?:$|[?#])/i.test(url)
 }
 
 type HeadFormValues = {
@@ -135,7 +72,6 @@ type VoucherFormValues = {
   date: string
   amount: string
   details: string
-  attachmentName: string | null
   attachmentUrl: string | null
 }
 
@@ -145,8 +81,14 @@ const EMPTY_VOUCHER_FORM: VoucherFormValues = {
   date: todayIso,
   amount: "",
   details: "",
-  attachmentName: null,
   attachmentUrl: null,
+}
+
+function toFieldError(error: unknown, field: string): string | null {
+  if (error instanceof ApiError && error.fieldErrors?.[field]) {
+    return error.fieldErrors[field]
+  }
+  return null
 }
 
 export default function ExpensesPage() {
@@ -157,18 +99,20 @@ export default function ExpensesPage() {
   const canDelete = can(user, "expenses", "delete")
 
   const [tab, setTab] = useState<TabKey>("vouchers")
-  const [heads, setHeads] = useState<ExpenseHead[]>(INITIAL_HEADS)
-  const [vouchers, setVouchers] = useState<ExpenseVoucher[]>(INITIAL_VOUCHERS)
   const [notice, setNotice] = useState<Notice>(null)
 
   // voucher filters
   const [voucherSearch, setVoucherSearch] = useState("")
+  const debouncedVoucherSearch = useDebouncedValue(voucherSearch, 300)
   const [headFilter, setHeadFilter] = useState("")
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   // head filters
   const [headSearch, setHeadSearch] = useState("")
+  const debouncedHeadSearch = useDebouncedValue(headSearch, 300)
 
   // head dialog
   const [headDialogOpen, setHeadDialogOpen] = useState(false)
@@ -178,79 +122,54 @@ export default function ExpensesPage() {
 
   // voucher dialog
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false)
-  const [editingVoucher, setEditingVoucher] = useState<ExpenseVoucher | null>(
-    null
-  )
-  const [voucherForm, setVoucherForm] =
-    useState<VoucherFormValues>(EMPTY_VOUCHER_FORM)
+  const [editingVoucher, setEditingVoucher] = useState<ExpenseVoucher | null>(null)
+  const [voucherForm, setVoucherForm] = useState<VoucherFormValues>(EMPTY_VOUCHER_FORM)
   const [voucherFormError, setVoucherFormError] = useState<string | null>(null)
-  const [voucherFileError, setVoucherFileError] = useState<string | null>(null)
 
   // delete/preview
   const [deletingHead, setDeletingHead] = useState<ExpenseHead | null>(null)
   const [deleteHeadError, setDeleteHeadError] = useState<string | null>(null)
-  const [deletingVoucher, setDeletingVoucher] = useState<ExpenseVoucher | null>(
-    null
-  )
-  const [previewVoucher, setPreviewVoucher] = useState<ExpenseVoucher | null>(
-    null
+  const [deletingVoucher, setDeletingVoucher] = useState<ExpenseVoucher | null>(null)
+  const [deleteVoucherError, setDeleteVoucherError] = useState<string | null>(null)
+  const [previewVoucher, setPreviewVoucher] = useState<ExpenseVoucher | null>(null)
+
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedVoucherSearch, headFilter, fromDate, toDate, pageSize])
+
+  const voucherParams = useMemo(
+    () => ({
+      q: debouncedVoucherSearch.trim() || undefined,
+      headId: headFilter ? Number(headFilter) : undefined,
+      dateFrom: fromDate || undefined,
+      dateTo: toDate || undefined,
+      page,
+      limit: pageSize,
+    }),
+    [debouncedVoucherSearch, headFilter, fromDate, toDate, page, pageSize],
   )
 
-  const vouchersRef = useRef(vouchers)
-  useEffect(() => {
-    vouchersRef.current = vouchers
-  }, [vouchers])
+  const headsOptionsQuery = useExpenseHeadsQuery()
+  const headsListQuery = useExpenseHeadsQuery({ q: debouncedHeadSearch })
+  const vouchersQuery = useExpenseVouchersQuery(voucherParams)
 
-  // revoke blob URLs on unmount
-  useEffect(() => {
-    return () => {
-      for (const v of vouchersRef.current) {
-        if (v.attachmentUrl?.startsWith("blob:"))
-          URL.revokeObjectURL(v.attachmentUrl)
-      }
-    }
-  }, [])
+  const createHead = useCreateExpenseHeadMutation()
+  const updateHead = useUpdateExpenseHeadMutation()
+  const deleteHead = useDeleteExpenseHeadMutation()
+  const createVoucher = useCreateExpenseVoucherMutation()
+  const updateVoucher = useUpdateExpenseVoucherMutation()
+  const deleteVoucher = useDeleteExpenseVoucherMutation()
+
+  const headOptions = headsOptionsQuery.data?.items ?? []
+  const headRows = headsListQuery.data?.items ?? []
+  const voucherRows = vouchersQuery.data?.items ?? []
+  const summary = vouchersQuery.data?.summary
 
   const headById = useMemo(() => {
     const map = new Map<number, ExpenseHead>()
-    for (const h of heads) map.set(h.id, h)
+    for (const h of headOptions) map.set(h.id, h)
     return map
-  }, [heads])
-
-  const voucherCountByHead = useMemo(() => {
-    const counts = new Map<number, number>()
-    for (const v of vouchers)
-      counts.set(v.headId, (counts.get(v.headId) ?? 0) + 1)
-    return counts
-  }, [vouchers])
-
-  const filteredVouchers = useMemo(() => {
-    const q = voucherSearch.trim().toLowerCase()
-    return vouchers.filter((v) => {
-      const headTitle = headById.get(v.headId)?.title ?? ""
-      if (headFilter && String(v.headId) !== headFilter) return false
-      if (fromDate && v.date < fromDate) return false
-      if (toDate && v.date > toDate) return false
-      if (q) {
-        const hay = `${v.details} ${headTitle}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-  }, [vouchers, voucherSearch, headFilter, fromDate, toDate, headById])
-
-  const filteredHeads = useMemo(() => {
-    const q = headSearch.trim().toLowerCase()
-    if (!q) return heads
-    return heads.filter((h) =>
-      `${h.title} ${h.description}`.toLowerCase().includes(q)
-    )
-  }, [heads, headSearch])
-
-  const totalAmount = useMemo(
-    () => filteredVouchers.reduce((sum, v) => sum + v.amount, 0),
-    [filteredVouchers]
-  )
+  }, [headOptions])
 
   function openCreateHead() {
     setEditingHead(null)
@@ -261,12 +180,12 @@ export default function ExpensesPage() {
 
   function openEditHead(head: ExpenseHead) {
     setEditingHead(head)
-    setHeadForm({ title: head.title, description: head.description })
+    setHeadForm({ title: head.title, description: head.description ?? "" })
     setHeadFormError(null)
     setHeadDialogOpen(true)
   }
 
-  function submitHead() {
+  async function submitHead() {
     const title = headForm.title.trim()
     const description = headForm.description.trim()
     if (!title) {
@@ -281,65 +200,44 @@ export default function ExpensesPage() {
       setHeadFormError("Description must be 500 characters or fewer.")
       return
     }
-    const duplicate = heads.some(
-      (h) =>
-        h.title.trim().toLowerCase() === title.toLowerCase() &&
-        h.id !== editingHead?.id
-    )
-    if (duplicate) {
-      setHeadFormError("An expense head with this title already exists.")
-      return
-    }
 
-    if (editingHead) {
-      setHeads((prev) =>
-        prev.map((h) =>
-          h.id === editingHead.id ? { ...h, title, description } : h
-        )
-      )
-      setNotice({ tone: "success", message: `"${title}" was updated.` })
-    } else {
-      setHeads((prev) => [
-        {
-          id: nextHeadId++,
-          title,
-          description,
-          createdAt: new Date().toISOString(),
-        },
-        ...prev,
-      ])
-      setNotice({ tone: "success", message: `"${title}" was added.` })
+    const payload = { title, description: description || null }
+    setHeadFormError(null)
+    try {
+      if (editingHead) {
+        await updateHead.mutateAsync({ id: editingHead.id, payload })
+        setNotice({ tone: "success", message: `"${title}" was updated.` })
+      } else {
+        await createHead.mutateAsync(payload)
+        setNotice({ tone: "success", message: `"${title}" was added.` })
+      }
+      setHeadDialogOpen(false)
+    } catch (error) {
+      const fieldMessage = toFieldError(error, "title") ?? toFieldError(error, "description")
+      setHeadFormError(fieldMessage ?? getErrorMessage(error, "Could not save expense head."))
     }
-    setHeadDialogOpen(false)
   }
 
-  function confirmDeleteHead() {
+  async function confirmDeleteHead() {
     if (!deletingHead) return
-    const linked = voucherCountByHead.get(deletingHead.id) ?? 0
-    if (linked > 0) {
-      setDeleteHeadError(
-        `This expense head has ${linked} voucher${linked === 1 ? "" : "s"} linked. Delete or reassign those vouchers first.`
-      )
-      return
-    }
-    setHeads((prev) => prev.filter((h) => h.id !== deletingHead.id))
-    setNotice({
-      tone: "success",
-      message: `"${deletingHead.title}" was deleted.`,
-    })
-    setDeletingHead(null)
     setDeleteHeadError(null)
+    try {
+      await deleteHead.mutateAsync(deletingHead.id)
+      setNotice({ tone: "success", message: `"${deletingHead.title}" was deleted.` })
+      setDeletingHead(null)
+    } catch (error) {
+      setDeleteHeadError(getErrorMessage(error, "Could not delete expense head."))
+    }
   }
 
   function openCreateVoucher() {
     setEditingVoucher(null)
     setVoucherForm({
       ...EMPTY_VOUCHER_FORM,
-      headId: heads[0] ? String(heads[0].id) : "",
+      headId: headOptions[0] ? String(headOptions[0].id) : "",
       date: todayIso,
     })
     setVoucherFormError(null)
-    setVoucherFileError(null)
     setVoucherDialogOpen(true)
   }
 
@@ -350,61 +248,24 @@ export default function ExpensesPage() {
       date: voucher.date,
       amount: String(voucher.amount),
       details: voucher.details,
-      attachmentName: voucher.attachmentName,
       attachmentUrl: voucher.attachmentUrl,
     })
     setVoucherFormError(null)
-    setVoucherFileError(null)
     setVoucherDialogOpen(true)
   }
 
-  function handleVoucherFile(file: File | null) {
-    setVoucherFileError(null)
-    if (!file) return
-    const validation = validateImageFile(file)
-    if (validation) {
-      setVoucherFileError(validation)
-      return
-    }
-    const nextUrl = URL.createObjectURL(file)
-    setVoucherForm((prev) => {
-      if (prev.attachmentUrl?.startsWith("blob:"))
-        URL.revokeObjectURL(prev.attachmentUrl)
-      return { ...prev, attachmentName: file.name, attachmentUrl: nextUrl }
-    })
-  }
-
-  function removeVoucherAttachment() {
-    setVoucherForm((prev) => {
-      if (prev.attachmentUrl?.startsWith("blob:"))
-        URL.revokeObjectURL(prev.attachmentUrl)
-      return { ...prev, attachmentName: null, attachmentUrl: null }
-    })
-    setVoucherFileError(null)
-  }
-
   function closeVoucherDialog() {
-    // if we created a blob for a new/edited form and cancel, revoke it when it isn't the saved one
+    if (createVoucher.isPending || updateVoucher.isPending) return
     setVoucherDialogOpen(false)
-    setVoucherForm((prev) => {
-      const savedUrl = editingVoucher?.attachmentUrl ?? null
-      if (
-        prev.attachmentUrl?.startsWith("blob:") &&
-        prev.attachmentUrl !== savedUrl
-      ) {
-        URL.revokeObjectURL(prev.attachmentUrl)
-      }
-      return prev
-    })
   }
 
-  function submitVoucher() {
+  async function submitVoucher() {
     const headId = Number(voucherForm.headId)
     const amount = Number(voucherForm.amount)
     const details = voucherForm.details.trim()
     const date = voucherForm.date
 
-    if (!Number.isInteger(headId) || !headById.has(headId)) {
+    if (!Number.isInteger(headId) || headId <= 0) {
       setVoucherFormError("Select an expense head.")
       return
     }
@@ -425,57 +286,44 @@ export default function ExpensesPage() {
       return
     }
 
-    if (editingVoucher) {
-      // revoke old blob if replaced
-      if (
-        editingVoucher.attachmentUrl?.startsWith("blob:") &&
-        editingVoucher.attachmentUrl !== voucherForm.attachmentUrl
-      ) {
-        URL.revokeObjectURL(editingVoucher.attachmentUrl)
-      }
-      setVouchers((prev) =>
-        prev.map((v) =>
-          v.id === editingVoucher.id
-            ? {
-                ...v,
-                headId,
-                date,
-                amount: Math.round(amount),
-                details,
-                attachmentName: voucherForm.attachmentName,
-                attachmentUrl: voucherForm.attachmentUrl,
-              }
-            : v
-        )
-      )
-      setNotice({ tone: "success", message: "Expense voucher was updated." })
-    } else {
-      setVouchers((prev) => [
-        {
-          id: nextVoucherId++,
-          headId,
-          date,
-          amount: Math.round(amount),
-          details,
-          attachmentName: voucherForm.attachmentName,
-          attachmentUrl: voucherForm.attachmentUrl,
-          createdAt: new Date().toISOString(),
-        },
-        ...prev,
-      ])
-      setNotice({ tone: "success", message: "Expense voucher was added." })
+    const payload = {
+      headId,
+      date,
+      amount,
+      details,
+      attachmentUrl: voucherForm.attachmentUrl ?? null,
     }
-    setVoucherDialogOpen(false)
+    setVoucherFormError(null)
+    try {
+      if (editingVoucher) {
+        await updateVoucher.mutateAsync({ id: editingVoucher.id, payload })
+        setNotice({ tone: "success", message: "Expense voucher was updated." })
+      } else {
+        await createVoucher.mutateAsync(payload)
+        setNotice({ tone: "success", message: "Expense voucher was added." })
+      }
+      setVoucherDialogOpen(false)
+    } catch (error) {
+      const fieldMessage =
+        toFieldError(error, "headId") ??
+        toFieldError(error, "date") ??
+        toFieldError(error, "amount") ??
+        toFieldError(error, "details") ??
+        toFieldError(error, "attachmentUrl")
+      setVoucherFormError(fieldMessage ?? getErrorMessage(error, "Could not save expense voucher."))
+    }
   }
 
-  function confirmDeleteVoucher() {
+  async function confirmDeleteVoucher() {
     if (!deletingVoucher) return
-    if (deletingVoucher.attachmentUrl?.startsWith("blob:")) {
-      URL.revokeObjectURL(deletingVoucher.attachmentUrl)
+    setDeleteVoucherError(null)
+    try {
+      await deleteVoucher.mutateAsync(deletingVoucher.id)
+      setNotice({ tone: "success", message: "Expense voucher was deleted." })
+      setDeletingVoucher(null)
+    } catch (error) {
+      setDeleteVoucherError(getErrorMessage(error, "Could not delete expense voucher."))
     }
-    setVouchers((prev) => prev.filter((v) => v.id !== deletingVoucher.id))
-    setNotice({ tone: "success", message: "Expense voucher was deleted." })
-    setDeletingVoucher(null)
   }
 
   const voucherColumns: TableColumn<ExpenseVoucher>[] = [
@@ -493,7 +341,7 @@ export default function ExpensesPage() {
       minWidth: "160px",
       cell: (row) => (
         <span className="inline-flex rounded-md border border-(--border-light) bg-(--bg-surface-hover) px-2 py-0.5 text-xs font-medium text-(--text-primary)">
-          {headById.get(row.headId)?.title ?? "Unknown"}
+          {row.headTitle || headById.get(row.headId)?.title || "Unknown"}
         </span>
       ),
     },
@@ -502,16 +350,14 @@ export default function ExpensesPage() {
       minWidth: "260px",
       grow: 2,
       cell: (row) => (
-        <p className="line-clamp-2 py-2 text-sm text-(--text-primary)">
-          {row.details}
-        </p>
+        <p className="line-clamp-2 py-2 text-sm text-(--text-primary)">{row.details}</p>
       ),
     },
     {
       name: "ATTACHMENT",
       width: "124px",
       cell: (row) =>
-        row.attachmentName || row.attachmentUrl ? (
+        row.attachmentUrl ? (
           <button
             type="button"
             onClick={() => setPreviewVoucher(row)}
@@ -548,7 +394,7 @@ export default function ExpensesPage() {
           >
             {(closeMenu) => (
               <>
-                {row.attachmentName || row.attachmentUrl ? (
+                {row.attachmentUrl ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -577,6 +423,7 @@ export default function ExpensesPage() {
                     type="button"
                     onClick={() => {
                       closeMenu()
+                      setDeleteVoucherError(null)
                       setDeletingVoucher(row)
                     }}
                     className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-red-600 transition-colors hover:bg-red-50"
@@ -598,12 +445,8 @@ export default function ExpensesPage() {
       minWidth: "200px",
       cell: (row) => (
         <div className="py-2">
-          <p className="text-sm font-semibold text-(--text-primary)">
-            {row.title}
-          </p>
-          <p className="text-xs text-(--text-muted)">
-            Created {formatOrderDate(row.createdAt)}
-          </p>
+          <p className="text-sm font-semibold text-(--text-primary)">{row.title}</p>
+          <p className="text-xs text-(--text-muted)">Created {formatOrderDate(row.createdAt)}</p>
         </div>
       ),
     },
@@ -612,9 +455,7 @@ export default function ExpensesPage() {
       minWidth: "280px",
       grow: 2,
       cell: (row) => (
-        <p className="line-clamp-2 py-2 text-xs text-(--text-muted)">
-          {row.description || "—"}
-        </p>
+        <p className="line-clamp-2 py-2 text-xs text-(--text-muted)">{row.description || "—"}</p>
       ),
     },
     {
@@ -622,7 +463,7 @@ export default function ExpensesPage() {
       width: "120px",
       cell: (row) => (
         <span className="text-sm font-medium text-(--text-primary) tabular-nums">
-          {voucherCountByHead.get(row.id) ?? 0}
+          {row.voucherCount}
         </span>
       ),
     },
@@ -674,22 +515,15 @@ export default function ExpensesPage() {
     },
   ]
 
-  const hasVoucherFilters = Boolean(
-    voucherSearch || headFilter || fromDate || toDate
-  )
+  const hasVoucherFilters = Boolean(voucherSearch || headFilter || fromDate || toDate)
+  const headSaving = createHead.isPending || updateHead.isPending
+  const voucherSaving = createVoucher.isPending || updateVoucher.isPending
 
   return (
     <div className="min-w-0 space-y-3 p-4 md:p-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold text-(--text-primary)">
-              Expenses
-            </h1>
-            <span className="inline-flex items-center rounded-full border border-(--border-light) bg-(--bg-surface-hover) px-2 py-0.5 text-xs font-semibold text-(--text-muted)">
-              Preview UI
-            </span>
-          </div>
+          <h1 className="text-xl font-bold text-(--text-primary)">Expenses</h1>
           <p className="mt-0.5 text-sm text-(--text-muted)">
             Manage expense heads and record daily shop expense vouchers.
           </p>
@@ -697,40 +531,37 @@ export default function ExpensesPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={
-              tab === "vouchers"
-                ? filteredVouchers.length === 0
-                : filteredHeads.length === 0
-            }
+            disabled={tab === "vouchers" ? voucherRows.length === 0 : headRows.length === 0}
             onClick={() =>
               tab === "vouchers"
                 ? downloadCsv(
                     "expense-vouchers.csv",
-                    ["ID", "Head", "Date", "Amount", "Details", "Attachment", "Created"],
-                    filteredVouchers.map((voucher) => [
+                    ["ID", "Head", "Date", "Amount", "Details", "Attachment URL", "Created"],
+                    voucherRows.map((voucher) => [
                       voucher.id,
-                      heads.find((head) => head.id === voucher.headId)?.title ?? "",
+                      voucher.headTitle,
                       voucher.date,
                       voucher.amount,
                       voucher.details,
-                      voucher.attachmentName ?? "",
+                      voucher.attachmentUrl ?? "",
                       voucher.createdAt,
                     ]),
                   )
                 : downloadCsv(
                     "expense-heads.csv",
-                    ["ID", "Title", "Description", "Created"],
-                    filteredHeads.map((head) => [
+                    ["ID", "Title", "Description", "Vouchers", "Created"],
+                    headRows.map((head) => [
                       head.id,
                       head.title,
-                      head.description,
+                      head.description ?? "",
+                      head.voucherCount,
                       head.createdAt,
                     ]),
                   )
             }
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="size-4" /> Export CSV
+            <Download className="size-4" /> Export
           </button>
           {canCreate ? (
             <button
@@ -748,27 +579,19 @@ export default function ExpensesPage() {
       <div className="grid gap-3 md:grid-cols-3">
         <DashboardMetricCard
           label="Total Expenses"
-          value={formatTaka(totalAmount)}
-          subText={
-            hasVoucherFilters
-              ? "Filtered voucher total"
-              : "All recorded vouchers"
-          }
+          value={formatTaka(summary?.totalAmount ?? 0)}
+          subText={hasVoucherFilters ? "Filtered voucher total" : "All recorded vouchers"}
           icon={<Wallet className="size-4" />}
         />
         <DashboardMetricCard
           label="Total Vouchers"
-          value={String(filteredVouchers.length)}
-          subText={
-            hasVoucherFilters
-              ? "Matching current filters"
-              : "All expense vouchers"
-          }
+          value={String(summary?.totalVouchers ?? 0)}
+          subText={hasVoucherFilters ? "Matching current filters" : "All expense vouchers"}
           icon={<ReceiptText className="size-4" />}
         />
         <DashboardMetricCard
           label="Expense Heads"
-          value={String(heads.length)}
+          value={String(summary?.headCount ?? headsOptionsQuery.data?.total ?? 0)}
           subText="Available categories"
           icon={<FileText className="size-4" />}
         />
@@ -829,7 +652,7 @@ export default function ExpensesPage() {
                 className="h-8 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs text-(--text-primary) outline-none focus:border-(--primary)"
               >
                 <option value="">All expense heads</option>
-                {heads.map((h) => (
+                {headOptions.map((h) => (
                   <option key={h.id} value={String(h.id)}>
                     {h.title}
                   </option>
@@ -838,6 +661,7 @@ export default function ExpensesPage() {
               <input
                 type="date"
                 value={fromDate}
+                max={toDate || undefined}
                 onChange={(e) => setFromDate(e.target.value)}
                 className="h-8 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs text-(--text-primary) outline-none focus:border-(--primary)"
                 aria-label="From date"
@@ -845,6 +669,7 @@ export default function ExpensesPage() {
               <input
                 type="date"
                 value={toDate}
+                min={fromDate || undefined}
                 onChange={(e) => setToDate(e.target.value)}
                 className="h-8 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs text-(--text-primary) outline-none focus:border-(--primary)"
                 aria-label="To date"
@@ -865,21 +690,46 @@ export default function ExpensesPage() {
               ) : null}
             </div>
 
-            <DataTable
-              columns={voucherColumns}
-              data={filteredVouchers}
-              customStyles={adminDataTableStyles}
-              pagination
-              noDataComponent={
-                <EmptyState
-                  className="py-10 text-center"
-                  title="No expense vouchers found."
-                  description="Add a voucher to start tracking daily shop expenses."
-                  titleClassName="text-sm font-semibold text-(--text-primary)"
-                  descriptionClassName="mt-1 text-xs text-(--text-muted)"
-                />
-              }
-            />
+            {vouchersQuery.isLoading ? (
+              <LoadingState className="px-4 py-10 text-center text-sm text-(--text-muted)">
+                Loading expense vouchers...
+              </LoadingState>
+            ) : vouchersQuery.isError ? (
+              <ErrorState
+                className="space-y-2 px-4 py-10 text-center"
+                messageClassName="text-sm text-red-600"
+                buttonClassName="inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+                message={getErrorMessage(vouchersQuery.error, "Could not load expense vouchers.")}
+                onRetry={() => void vouchersQuery.refetch()}
+              />
+            ) : (
+              <DataTable
+                columns={voucherColumns}
+                data={voucherRows}
+                customStyles={adminDataTableStyles}
+                pagination
+                paginationServer
+                paginationTotalRows={vouchersQuery.data?.total ?? 0}
+                paginationPerPage={pageSize}
+                paginationRowsPerPageOptions={[10, 20, 50, 100]}
+                paginationDefaultPage={page}
+                onChangePage={(nextPage) => setPage(nextPage)}
+                onChangeRowsPerPage={(nextRowsPerPage) => {
+                  setPageSize(nextRowsPerPage)
+                  setPage(1)
+                }}
+                progressPending={vouchersQuery.isFetching}
+                noDataComponent={
+                  <EmptyState
+                    className="py-10 text-center"
+                    title="No expense vouchers found."
+                    description="Add a voucher to start tracking daily shop expenses."
+                    titleClassName="text-sm font-semibold text-(--text-primary)"
+                    descriptionClassName="mt-1 text-xs text-(--text-muted)"
+                  />
+                }
+              />
+            )}
           </>
         ) : (
           <>
@@ -905,21 +755,36 @@ export default function ExpensesPage() {
               ) : null}
             </div>
 
-            <DataTable
-              columns={headColumns}
-              data={filteredHeads}
-              customStyles={adminDataTableStyles}
-              pagination
-              noDataComponent={
-                <EmptyState
-                  className="py-10 text-center"
-                  title="No expense heads found."
-                  description="Create an expense head to categorize vouchers."
-                  titleClassName="text-sm font-semibold text-(--text-primary)"
-                  descriptionClassName="mt-1 text-xs text-(--text-muted)"
-                />
-              }
-            />
+            {headsListQuery.isLoading ? (
+              <LoadingState className="px-4 py-10 text-center text-sm text-(--text-muted)">
+                Loading expense heads...
+              </LoadingState>
+            ) : headsListQuery.isError ? (
+              <ErrorState
+                className="space-y-2 px-4 py-10 text-center"
+                messageClassName="text-sm text-red-600"
+                buttonClassName="inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+                message={getErrorMessage(headsListQuery.error, "Could not load expense heads.")}
+                onRetry={() => void headsListQuery.refetch()}
+              />
+            ) : (
+              <DataTable
+                columns={headColumns}
+                data={headRows}
+                customStyles={adminDataTableStyles}
+                pagination
+                progressPending={headsListQuery.isFetching}
+                noDataComponent={
+                  <EmptyState
+                    className="py-10 text-center"
+                    title="No expense heads found."
+                    description="Create an expense head to categorize vouchers."
+                    titleClassName="text-sm font-semibold text-(--text-primary)"
+                    descriptionClassName="mt-1 text-xs text-(--text-muted)"
+                  />
+                }
+              />
+            )}
           </>
         )}
       </section>
@@ -929,7 +794,11 @@ export default function ExpensesPage() {
         <DialogShell
           title={editingHead ? "Edit Expense Head" : "Add Expense Head"}
           icon={<FileText className="size-4" />}
-          onClose={() => setHeadDialogOpen(false)}
+          onClose={() => {
+            if (headSaving) return
+            setHeadDialogOpen(false)
+          }}
+          closeDisabled={headSaving}
         >
           <div className="space-y-3 px-5 py-4">
             {headFormError ? (
@@ -945,12 +814,11 @@ export default function ExpensesPage() {
               <input
                 type="text"
                 value={headForm.title}
-                onChange={(e) =>
-                  setHeadForm((p) => ({ ...p, title: e.target.value }))
-                }
+                onChange={(e) => setHeadForm((p) => ({ ...p, title: e.target.value }))}
                 maxLength={120}
                 placeholder="e.g. Rent"
-                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
+                disabled={headSaving}
+                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary) disabled:opacity-60"
               />
             </div>
             <div>
@@ -960,12 +828,11 @@ export default function ExpensesPage() {
               <textarea
                 rows={3}
                 value={headForm.description}
-                onChange={(e) =>
-                  setHeadForm((p) => ({ ...p, description: e.target.value }))
-                }
+                onChange={(e) => setHeadForm((p) => ({ ...p, description: e.target.value }))}
                 maxLength={500}
                 placeholder="Short description (optional)"
-                className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-sm outline-none focus:border-(--primary)"
+                disabled={headSaving}
+                className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-sm outline-none focus:border-(--primary) disabled:opacity-60"
               />
             </div>
           </div>
@@ -973,16 +840,18 @@ export default function ExpensesPage() {
             <button
               type="button"
               onClick={() => setHeadDialogOpen(false)}
-              className="h-8 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+              disabled={headSaving}
+              className="h-8 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="button"
-              onClick={submitHead}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-4 text-sm font-medium text-white hover:bg-(--primary-hover)"
+              onClick={() => void submitHead()}
+              disabled={headSaving}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-4 text-sm font-medium text-white hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {editingHead ? "Save Changes" : "Create Head"}
+              {headSaving ? "Saving..." : editingHead ? "Save Changes" : "Create Head"}
             </button>
           </div>
         </DialogShell>
@@ -991,11 +860,10 @@ export default function ExpensesPage() {
       {/* Voucher dialog */}
       {voucherDialogOpen ? (
         <DialogShell
-          title={
-            editingVoucher ? "Edit Expense Voucher" : "Add Expense Voucher"
-          }
+          title={editingVoucher ? "Edit Expense Voucher" : "Add Expense Voucher"}
           icon={<ReceiptText className="size-4" />}
           onClose={closeVoucherDialog}
+          closeDisabled={voucherSaving}
         >
           <div className="space-y-3 px-5 py-4">
             {voucherFormError ? (
@@ -1010,13 +878,12 @@ export default function ExpensesPage() {
               </label>
               <select
                 value={voucherForm.headId}
-                onChange={(e) =>
-                  setVoucherForm((p) => ({ ...p, headId: e.target.value }))
-                }
-                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
+                onChange={(e) => setVoucherForm((p) => ({ ...p, headId: e.target.value }))}
+                disabled={voucherSaving}
+                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary) disabled:opacity-60"
               >
                 <option value="">Select an expense head</option>
-                {heads.map((h) => (
+                {headOptions.map((h) => (
                   <option key={h.id} value={String(h.id)}>
                     {h.title}
                   </option>
@@ -1031,10 +898,9 @@ export default function ExpensesPage() {
                 <input
                   type="date"
                   value={voucherForm.date}
-                  onChange={(e) =>
-                    setVoucherForm((p) => ({ ...p, date: e.target.value }))
-                  }
-                  className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
+                  onChange={(e) => setVoucherForm((p) => ({ ...p, date: e.target.value }))}
+                  disabled={voucherSaving}
+                  className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary) disabled:opacity-60"
                 />
               </div>
               <div>
@@ -1046,11 +912,10 @@ export default function ExpensesPage() {
                   min="0.01"
                   step="0.01"
                   value={voucherForm.amount}
-                  onChange={(e) =>
-                    setVoucherForm((p) => ({ ...p, amount: e.target.value }))
-                  }
+                  onChange={(e) => setVoucherForm((p) => ({ ...p, amount: e.target.value }))}
                   placeholder="0.00"
-                  className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
+                  disabled={voucherSaving}
+                  className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary) disabled:opacity-60"
                 />
               </div>
             </div>
@@ -1061,82 +926,38 @@ export default function ExpensesPage() {
               <textarea
                 rows={3}
                 value={voucherForm.details}
-                onChange={(e) =>
-                  setVoucherForm((p) => ({ ...p, details: e.target.value }))
-                }
+                onChange={(e) => setVoucherForm((p) => ({ ...p, details: e.target.value }))}
                 maxLength={500}
                 placeholder="What was this expense for?"
-                className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-sm outline-none focus:border-(--primary)"
+                disabled={voucherSaving}
+                className="w-full resize-none rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-sm outline-none focus:border-(--primary) disabled:opacity-60"
               />
             </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-(--text-primary)">
-                Attachment{" "}
-                <span className="text-xs font-normal text-(--text-muted)">
-                  (optional)
-                </span>
-              </label>
-              <input
-                type="file"
-                accept={IMAGE_ACCEPT_ATTRIBUTE}
-                onChange={(e) => {
-                  handleVoucherFile(e.target.files?.[0] ?? null)
-                  e.currentTarget.value = ""
-                }}
-                className="block w-full text-xs text-(--text-muted) file:mr-3 file:h-8 file:rounded-md file:border file:border-(--border-light) file:bg-(--bg-surface) file:px-3 file:text-xs file:font-medium file:text-(--text-primary) hover:file:bg-(--bg-surface-hover)"
-              />
-              {voucherFileError ? (
-                <p className="mt-1 text-xs text-red-600">{voucherFileError}</p>
-              ) : null}
-              {voucherForm.attachmentName || voucherForm.attachmentUrl ? (
-                <div className="mt-2 flex items-center gap-3 rounded-md border border-(--border-light) bg-(--bg-app) p-2">
-                  {isImageAttachment(
-                    voucherForm.attachmentName,
-                    voucherForm.attachmentUrl
-                  ) && voucherForm.attachmentUrl ? (
-                    <img
-                      src={voucherForm.attachmentUrl}
-                      alt={voucherForm.attachmentName ?? "Attachment preview"}
-                      className="size-12 rounded border border-(--border-light) object-cover"
-                    />
-                  ) : (
-                    <span className="flex size-12 items-center justify-center rounded border border-(--border-light) bg-(--bg-surface)">
-                      <FileText className="size-5 text-(--text-muted)" />
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-(--text-primary)">
-                      {voucherForm.attachmentName ?? "Attachment"}
-                    </p>
-                    <p className="text-xs text-(--text-muted)">
-                      Local preview (not uploaded)
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={removeVoucherAttachment}
-                    className="h-7 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ) : null}
-            </div>
+            <ImageUploadField
+              value={voucherForm.attachmentUrl}
+              onChange={(url) => setVoucherForm((p) => ({ ...p, attachmentUrl: url }))}
+              folder="expenses"
+              label="Attachment (optional)"
+              hint="PNG, JPG or WebP, maximum file size 5 MB."
+              disabled={voucherSaving}
+            />
           </div>
           <div className="flex justify-end gap-2 border-t border-(--border-light) bg-(--bg-app) px-5 py-3">
             <button
               type="button"
               onClick={closeVoucherDialog}
-              className="h-8 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+              disabled={voucherSaving}
+              className="h-8 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="button"
-              onClick={submitVoucher}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-4 text-sm font-medium text-white hover:bg-(--primary-hover)"
+              onClick={() => void submitVoucher()}
+              disabled={voucherSaving}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-4 text-sm font-medium text-white hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {editingVoucher ? "Save Changes" : "Create Voucher"}
+              {voucherSaving ? "Saving..." : editingVoucher ? "Save Changes" : "Create Voucher"}
             </button>
           </div>
         </DialogShell>
@@ -1151,40 +972,37 @@ export default function ExpensesPage() {
         >
           <div className="space-y-3 px-5 py-4">
             <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
-              <p className="text-xs font-semibold text-(--text-muted)">
-                DETAILS
-              </p>
-              <p className="mt-1 text-sm text-(--text-primary)">
-                {previewVoucher.details}
-              </p>
+              <p className="text-xs font-semibold text-(--text-muted)">DETAILS</p>
+              <p className="mt-1 text-sm text-(--text-primary)">{previewVoucher.details}</p>
               <p className="mt-2 text-xs text-(--text-muted) tabular-nums">
-                {formatDateOnly(previewVoucher.date)} ·{" "}
-                {formatTaka(previewVoucher.amount)}
+                {formatDateOnly(previewVoucher.date)} · {formatTaka(previewVoucher.amount)}
               </p>
             </div>
-            {previewVoucher.attachmentUrl &&
-            isImageAttachment(
-              previewVoucher.attachmentName,
-              previewVoucher.attachmentUrl
-            ) ? (
+            {previewVoucher.attachmentUrl && isImageAttachment(previewVoucher.attachmentUrl) ? (
               <img
                 src={previewVoucher.attachmentUrl}
-                alt={previewVoucher.attachmentName ?? "Voucher attachment"}
+                alt="Voucher attachment"
                 className="max-h-96 w-full rounded-md border border-(--border-light) object-contain"
               />
-            ) : (
+            ) : previewVoucher.attachmentUrl ? (
               <div className="flex items-center gap-3 rounded-md border border-(--border-light) bg-(--bg-app) p-4">
                 <FileText className="size-5 text-(--text-muted)" />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-(--text-primary)">
-                    {previewVoucher.attachmentName ?? "No attachment file"}
-                  </p>
-                  <p className="text-xs text-(--text-muted)">
-                    {previewVoucher.attachmentUrl
-                      ? "Preview not available for this file type."
-                      : "This voucher has no uploaded attachment."}
-                  </p>
+                  <p className="truncate text-sm font-medium text-(--text-primary)">Attachment</p>
+                  <a
+                    href={previewVoucher.attachmentUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-(--primary) underline"
+                  >
+                    Open attachment
+                  </a>
                 </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 rounded-md border border-(--border-light) bg-(--bg-app) p-4">
+                <FileText className="size-5 text-(--text-muted)" />
+                <p className="text-sm text-(--text-muted)">This voucher has no uploaded attachment.</p>
               </div>
             )}
           </div>
@@ -1207,33 +1025,30 @@ export default function ExpensesPage() {
         title="Delete Expense Head?"
         description={
           <>
-            Are you sure you want to delete{" "}
-            <strong>{deletingHead?.title}</strong>? This action cannot be
-            undone.
+            Are you sure you want to delete <strong>{deletingHead?.title}</strong>? This action cannot
+            be undone.
           </>
         }
         notice={
-          deletingHead && (voucherCountByHead.get(deletingHead.id) ?? 0) > 0 ? (
+          deletingHead && deletingHead.voucherCount > 0 ? (
             <div className="flex items-start gap-2 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/50 p-2.5 text-xs text-(--status-pending-text)">
               <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
               <span>
-                This head has {voucherCountByHead.get(deletingHead.id) ?? 0}{" "}
-                linked voucher
-                {(voucherCountByHead.get(deletingHead.id) ?? 0) === 1
-                  ? ""
-                  : "s"}
-                . Delete or reassign them first.
+                This head has {deletingHead.voucherCount} linked voucher
+                {deletingHead.voucherCount === 1 ? "" : "s"}. Delete or reassign them first.
               </span>
             </div>
           ) : null
         }
         confirmLabel="Delete Head"
+        isPending={deleteHead.isPending}
         errorMessage={deleteHeadError}
         onCancel={() => {
+          if (deleteHead.isPending) return
           setDeletingHead(null)
           setDeleteHeadError(null)
         }}
-        onConfirm={confirmDeleteHead}
+        onConfirm={() => void confirmDeleteHead()}
       />
 
       <ConfirmationDialog
@@ -1243,8 +1058,14 @@ export default function ExpensesPage() {
         title="Delete Expense Voucher?"
         description="Are you sure you want to delete this expense voucher? This action cannot be undone."
         confirmLabel="Delete Voucher"
-        onCancel={() => setDeletingVoucher(null)}
-        onConfirm={confirmDeleteVoucher}
+        isPending={deleteVoucher.isPending}
+        errorMessage={deleteVoucherError}
+        onCancel={() => {
+          if (deleteVoucher.isPending) return
+          setDeletingVoucher(null)
+          setDeleteVoucherError(null)
+        }}
+        onConfirm={() => void confirmDeleteVoucher()}
       />
     </div>
   )

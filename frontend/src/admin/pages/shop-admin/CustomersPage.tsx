@@ -200,7 +200,7 @@ export default function CustomersPage() {
           disabled={items.length === 0}
           className="inline-flex h-9 items-center gap-1.5 self-start rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Download className="size-4" /> Export CSV
+          <Download className="size-4" /> Export
         </button>
       </header>
 

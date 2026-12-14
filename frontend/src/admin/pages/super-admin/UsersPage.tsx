@@ -117,7 +117,7 @@ export default function UsersPage() {
             }
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="size-4" /> Export CSV
+            <Download className="size-4" /> Export
           </button>
           <button
             // to=

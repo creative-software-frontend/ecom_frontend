@@ -781,7 +781,7 @@ export function OrdersView({
             onClick={() => download(exportFileName)}
             className="admin-template-button admin-template-button--secondary h-8 px-3 text-xs"
           >
-            <Download className="icon-size" /> Export CSV
+            <Download className="icon-size" /> Export
           </button>
           {canCreateOrder ? (
             <Link

@@ -33,6 +33,8 @@ import uploadRoutes from "./routes/upload.routes.js";
 import adminShopUserRoutes from "./routes/adminShopUser.routes.js";
 import adminNewsRoutes from "./routes/adminNews.routes.js";
 import adminSupportRoutes from "./routes/adminSupport.routes.js";
+import adminExpenseRoutes from "./routes/adminExpense.routes.js";
+import adminOwnershipRoutes from "./routes/adminOwnership.routes.js";
 
 export const app = express();
 
@@ -120,6 +122,8 @@ app.use("/api/shop/recharge", rechargeRoutes);
 app.use("/api/shop/users", adminShopUserRoutes);
 app.use("/api/shop/news", adminNewsRoutes);
 app.use("/api/shop/support", adminSupportRoutes);
+app.use("/api/shop/expenses", adminExpenseRoutes);
+app.use("/api/shop/ownership", adminOwnershipRoutes);
 
 // External shop API — authenticated per-shop API key (`/s/:shopId/api/*`)
 app.use("/s/:shopId/api", externalShopApiRoutes);

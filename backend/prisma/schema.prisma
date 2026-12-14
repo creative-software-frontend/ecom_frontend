@@ -164,6 +164,43 @@ model VariantOption {
   @@map("variant_options")
 }
 
+model ExpenseHead {
+  id          Int              @id @default(autoincrement())
+  shopId      Int              @map("shop_id")
+  title       String           @db.VarChar(120)
+  description String?          @db.VarChar(500)
+  vouchers    ExpenseVoucher[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, title])
+  @@index([shopId, createdAt])
+  @@map("expense_heads")
+}
+
+model ExpenseVoucher {
+  id            Int      @id @default(autoincrement())
+  shopId        Int      @map("shop_id")
+  headId        Int      @map("head_id")
+  createdById   Int?     @map("created_by_id")
+  expenseDate   DateTime @map("expense_date") @db.Date
+  amount        Decimal  @db.Decimal(12, 2)
+  details       String   @db.VarChar(500)
+  attachmentUrl String?  @map("attachment_url") @db.VarChar(500)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  shop      Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  head      ExpenseHead @relation(fields: [headId], references: [id], onDelete: Restrict)
+  createdBy User?       @relation("ExpenseVoucherCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([shopId, expenseDate])
+  @@index([shopId, headId])
+  @@map("expense_vouchers")
+}
+
 model Order {
   id              Int               @id @default(autoincrement())
   orderNumber     String            @unique @map("order_number")
@@ -266,14 +303,17 @@ model User {
   lastLoginAt           DateTime?         @map("last_login_at")
   role                  Role              @relation(fields: [roleId], references: [id])
   shop                  Shop?             @relation(fields: [shopId], references: [id])
-  auditLogs             AuditLog[]
-  newsPosts             News[]
-  assignedOrders        Order[]           @relation("OrderAssignee")
-  createdSupportTickets SupportTicket[]   @relation("SupportTicketCreator")
-  supportMessages       SupportMessage[]  @relation("SupportMessageSender")
-  submittedRecharges    RechargeRequest[] @relation("RechargeSubmittedBy")
-  reviewedRecharges     RechargeRequest[] @relation("RechargeReviewedBy")
-  reviewedDemoRequests  DemoRequest[]     @relation("DemoRequestReviewedBy")
+  auditLogs              AuditLog[]
+  newsPosts              News[]
+  assignedOrders         Order[]           @relation("OrderAssignee")
+  createdSupportTickets  SupportTicket[]   @relation("SupportTicketCreator")
+  supportMessages        SupportMessage[]  @relation("SupportMessageSender")
+  submittedRecharges     RechargeRequest[] @relation("RechargeSubmittedBy")
+  reviewedRecharges      RechargeRequest[] @relation("RechargeReviewedBy")
+  reviewedDemoRequests   DemoRequest[]     @relation("DemoRequestReviewedBy")
+  createdExpenseVouchers ExpenseVoucher[] @relation("ExpenseVoucherCreator")
+  submittedOwnerships    ShopOwnership[]   @relation("OwnershipSubmittedBy")
+  reviewedOwnerships     ShopOwnership[]   @relation("OwnershipReviewedBy")
   createdAt             DateTime          @default(now()) @map("created_at")
   updatedAt             DateTime          @updatedAt @map("updated_at")
 
@@ -759,12 +799,15 @@ model Shop {
   users     User[]
   auditLogs AuditLog[]
   recharges RechargeRequest[]
+  ownership ShopOwnership?
 
   products           Product[]
   brands             Brand[]
   categories         Category[]
   sections           ProductSection[]
   variantOptions     VariantOption[]
+  expenseHeads       ExpenseHead[]
+  expenseVouchers    ExpenseVoucher[]
   smsTemplates       SmsTemplate[]
   orders             Order[]
   coupons            Coupon[]
@@ -785,6 +828,40 @@ model Shop {
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
   @@map("shops")
+}
+
+// ==================================================================
+// Shop ownership KYC — one submission per shop, privately stored
+// documents, reviewed by Super Admin. Documents never live in /uploads.
+// ==================================================================
+
+model ShopOwnership {
+  id                  Int       @id @default(autoincrement())
+  shopId              Int       @unique @map("shop_id")
+  status              String    @default("unverified") @db.VarChar(20) // "unverified" | "pending" | "verified" | "rejected"
+  profilePhotoKey     String?   @map("profile_photo_key") @db.VarChar(120)
+  nidFrontKey         String?   @map("nid_front_key") @db.VarChar(120)
+  nidBackKey          String?   @map("nid_back_key") @db.VarChar(120)
+  fullName            String?   @map("full_name") @db.VarChar(120)
+  nidNumber           String?   @map("nid_number") @db.VarChar(20)
+  dateOfBirth         String?   @map("date_of_birth") @db.VarChar(10)
+  fatherOrHusbandName String?   @map("father_or_husband_name") @db.VarChar(120)
+  motherName          String?   @map("mother_name") @db.VarChar(120)
+  address             String?   @db.VarChar(300)
+  adminNote           String?   @map("admin_note") @db.VarChar(500)
+  submittedById       Int?      @map("submitted_by_id")
+  submittedAt         DateTime? @map("submitted_at")
+  reviewedById        Int?      @map("reviewed_by_id")
+  reviewedAt          DateTime? @map("reviewed_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  shop        Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  submittedBy User? @relation("OwnershipSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedBy  User? @relation("OwnershipReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, submittedAt])
+  @@map("shop_ownerships")
 }
 
 model SmsTemplate {

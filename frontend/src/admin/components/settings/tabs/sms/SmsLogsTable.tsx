@@ -167,7 +167,7 @@ export function SmsLogsTable() {
             disabled={items.length === 0}
             className="flex items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-app) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="size-3.5" /> Export Logs
+            <Download className="size-3.5" /> Export
           </button>
         </div>
       </div>

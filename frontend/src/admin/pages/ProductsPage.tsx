@@ -252,8 +252,8 @@ export default function ProductsPage() {
             </span>
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Manage herbal supplement catalog, inventory counts, and pricing
-            across regional channels
+            Manage product details, inventory counts, pricing, and variants
+            across your shops
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -265,7 +265,7 @@ export default function ProductsPage() {
             className="h-8 gap-2 rounded-md bg-card px-3 text-xs hover:border-(--border-hover) disabled:pointer-events-auto disabled:cursor-not-allowed"
           >
             <Download className="size-4" />
-            Export Products
+            Export
           </Button>
           <Link
             to="/shop/brands"
@@ -331,7 +331,13 @@ export default function ProductsPage() {
           ) : null}
         </div>
       </header>
-
+      {lowestStockProduct && !noticeDismissed ? (
+        <ProductReplenishmentNotice
+          product={lowestStockProduct}
+          onDismiss={() => setNoticeDismissed(true)}
+          onViewLowStock={viewLowStock}
+        />
+      ) : null}
       <section
         className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4"
         aria-label="Product catalog summary"
@@ -436,14 +442,6 @@ export default function ProductsPage() {
           </div>
         )}
       </section>
-
-      {lowestStockProduct && !noticeDismissed ? (
-        <ProductReplenishmentNotice
-          product={lowestStockProduct}
-          onDismiss={() => setNoticeDismissed(true)}
-          onViewLowStock={viewLowStock}
-        />
-      ) : null}
     </div>
   )
 }

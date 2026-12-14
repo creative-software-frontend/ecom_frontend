@@ -146,7 +146,7 @@ export default function AuditPage() {
             }
             className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-medium text-white hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="size-4" /> Export CSV
+            <Download className="size-4" /> Export
           </button>
         </div>
       </div>

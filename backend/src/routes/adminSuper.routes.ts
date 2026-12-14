@@ -41,6 +41,7 @@ import adminSuperProductRoutes from "./adminSuperProduct.routes.js";
 import adminSuperOrderRoutes from "./adminSuperOrder.routes.js";
 import adminSuperNewsRoutes from "./adminSuperNews.routes.js";
 import adminSuperSupportRoutes from "./adminSuperSupport.routes.js";
+import adminSuperOwnershipRoutes from "./adminSuperOwnership.routes.js";
 import {
   approveRecharge,
   listSuperRecharges,
@@ -123,6 +124,9 @@ router.use("/news", adminSuperNewsRoutes);
 
 // Support inbox
 router.use("/support", adminSuperSupportRoutes);
+
+// Shop ownership KYC — private documents, approve / reject
+router.use("/ownership", adminSuperOwnershipRoutes);
 
 // Shop recharge requests — list, adjust, approve, reject
 router.use("/recharges", rechargeRouter);

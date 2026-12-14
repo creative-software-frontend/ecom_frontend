@@ -37,6 +37,7 @@ const txMock = {
   },
   productSection: { createMany: vi.fn().mockResolvedValue({ count: 4 }) },
   variantOption: { createMany: vi.fn().mockResolvedValue({ count: 8 }) },
+  expenseHead: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
 };
 
 const prismaMock = {

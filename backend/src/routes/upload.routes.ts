@@ -54,6 +54,21 @@ function requireUploadPermission(req: Request, res: Response, next: NextFunction
     });
   }
 
+  if (folder === "expenses") {
+    if (
+      hasAnyPermission(permissions, [
+        ["expenses", "create"],
+        ["expenses", "update"],
+      ])
+    ) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: "You do not have permission to perform this action.",
+    });
+  }
+
   const settingsFolder =
     folder === "banners" || folder === "logos" || folder === "recharges";
   const checks: readonly (readonly [string, string])[] = settingsFolder

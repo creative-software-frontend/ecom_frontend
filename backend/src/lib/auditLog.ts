@@ -74,6 +74,12 @@ const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
   "variant_option.create": "shop",
   "variant_option.update": "shop",
   "variant_option.delete": "shop",
+  "expense_head.create": "shop",
+  "expense_head.update": "shop",
+  "expense_head.delete": "shop",
+  "expense_voucher.create": "shop",
+  "expense_voucher.update": "shop",
+  "expense_voucher.delete": "shop",
   "news.create": "user",
   "news.update": "user",
   "news.delete": "user",
@@ -112,6 +118,10 @@ const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
   "demo_request.delete": "user",
   "platform.company_info.update": "user",
   "upload.image": "shop",
+  "ownership.document_upload": "shop",
+  "ownership.submit": "shop",
+  "ownership.approve": "shop",
+  "ownership.reject": "shop",
 };
 
 const ALL_AUDIT_ACTIONS = Object.keys(AUDIT_ACTION_CATEGORY) as AuditAction[];
@@ -179,6 +189,12 @@ export type AuditAction =
   | "variant_option.create"
   | "variant_option.update"
   | "variant_option.delete"
+  | "expense_head.create"
+  | "expense_head.update"
+  | "expense_head.delete"
+  | "expense_voucher.create"
+  | "expense_voucher.update"
+  | "expense_voucher.delete"
   | "news.create"
   | "news.update"
   | "news.delete"
@@ -216,7 +232,11 @@ export type AuditAction =
   | "demo_request.update"
   | "demo_request.delete"
   | "platform.company_info.update"
-  | "upload.image";
+  | "upload.image"
+  | "ownership.document_upload"
+  | "ownership.submit"
+  | "ownership.approve"
+  | "ownership.reject";
 
 export async function logAudit(params: {
   req: Request;

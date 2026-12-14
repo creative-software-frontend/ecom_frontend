@@ -8,6 +8,7 @@ const txMock = {
   landingPage: { create: vi.fn() },
   productSection: { createMany: vi.fn() },
   variantOption: { createMany: vi.fn() },
+  expenseHead: { createMany: vi.fn() },
   mobileVerification: { deleteMany: vi.fn(), updateMany: vi.fn(), create: vi.fn(), findFirst: vi.fn() },
 };
 
@@ -102,6 +103,7 @@ beforeEach(() => {
   });
   txMock.productSection.createMany.mockResolvedValue({ count: 4 });
   txMock.variantOption.createMany.mockResolvedValue({ count: 8 });
+  txMock.expenseHead.createMany.mockResolvedValue({ count: 3 });
   txMock.landingPage.create.mockResolvedValue({ id: 1 });
   txMock.shop.create.mockResolvedValue({ id: 77, name: "New Shop", slug: "new-shop" });
   txMock.user.create.mockResolvedValue({
@@ -395,6 +397,16 @@ describe("Default catalog seeding and super catalog options", () => {
         ]),
       }),
     );
+    expect(txMock.expenseHead.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skipDuplicates: true,
+        data: expect.arrayContaining([
+          expect.objectContaining({ shopId: 77, title: "Rent" }),
+          expect.objectContaining({ shopId: 77, title: "Utilities" }),
+          expect.objectContaining({ shopId: 77, title: "Marketing" }),
+        ]),
+      }),
+    );
   });
 
   it("seeds default sections/options during registration", async () => {
@@ -412,6 +424,7 @@ describe("Default catalog seeding and super catalog options", () => {
     expect(res.status).toBe(201);
     expect(txMock.productSection.createMany).toHaveBeenCalled();
     expect(txMock.variantOption.createMany).toHaveBeenCalled();
+    expect(txMock.expenseHead.createMany).toHaveBeenCalled();
   });
 
   it("returns sections and variant options in super catalog-options", async () => {

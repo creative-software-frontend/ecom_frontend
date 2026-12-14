@@ -456,7 +456,7 @@ export default function LandingPagesPage() {
             }
             className="inline-flex h-9 items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="size-4" /> Export CSV
+            <Download className="size-4" /> Export
           </button>
           {canCreate ? (
             <Link
