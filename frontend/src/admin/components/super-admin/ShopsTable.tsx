@@ -12,10 +12,7 @@ import {
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { formatTaka } from "../../lib/orderStatus"
 import type { SuperAdminShopListItem } from "../../types/superAdmin"
-import type {
-  OwnershipStatus,
-  OwnershipSubmission,
-} from "../../lib/ownershipPreviewStore"
+import type { OwnershipStatus } from "../../types/ownership"
 import { PortalActionMenu } from "../common/PortalActionMenu"
 
 const statusConfig = {
@@ -62,7 +59,6 @@ type ShopsTableProps = {
   onToggleStatus: (shop: SuperAdminShopListItem) => void
   onManageCourierLocks?: (shop: SuperAdminShopListItem) => void
   onMessage?: (shop: SuperAdminShopListItem) => void
-  ownershipByShopId?: ReadonlyMap<number, OwnershipSubmission>
   onViewOwnership?: (shop: SuperAdminShopListItem) => void
 }
 
@@ -73,7 +69,6 @@ export function ShopsTable({
   onToggleStatus,
   onManageCourierLocks,
   onMessage,
-  ownershipByShopId,
   onViewOwnership,
 }: ShopsTableProps) {
   const columns: TableColumn<SuperAdminShopListItem>[] = [
@@ -119,8 +114,7 @@ export function ShopsTable({
       minWidth: "185px",
       cell: (row) => {
         const cfg = statusConfig[row.status] || statusConfig.inactive
-        const ownershipStatus =
-          ownershipByShopId?.get(row.id)?.status ?? "unverified"
+        const ownershipStatus = row.ownershipStatus ?? "unverified"
         const ownershipCfg =
           ownershipStatusConfig[ownershipStatus] ?? ownershipStatusConfig.unverified
         return (

@@ -18,9 +18,9 @@ import type { SuperAdminShopListItem } from "@/admin/types/superAdmin"
 import { getErrorMessage } from "@/admin/lib/errors"
 import { downloadCsv } from "@/admin/lib/csvExport"
 import {
-  useOwnershipPreviewStore,
-  type OwnershipSubmission,
-} from "@/admin/lib/ownershipPreviewStore"
+  useSuperOwnershipDetailQuery,
+  useSuperOwnershipListQuery,
+} from "@/admin/hooks/useOwnershipQuery"
 
 export default function AllShopsPage() {
   const navigate = useNavigate()
@@ -33,7 +33,13 @@ export default function AllShopsPage() {
     status: status !== "all" ? status : undefined,
   })
   const updateMutation = useUpdateShopMutation()
-  const { submissions } = useOwnershipPreviewStore()
+
+  const pendingOwnershipQuery = useSuperOwnershipListQuery({ status: "pending" })
+  const [selectedOwnershipShop, setSelectedOwnershipShop] =
+    useState<Pick<SuperAdminShopListItem, "id" | "name"> | null>(null)
+  const ownershipDetailQuery = useSuperOwnershipDetailQuery(
+    selectedOwnershipShop?.id ?? null
+  )
 
   const [editShop, setEditShop] = useState<SuperAdminShopListItem | null>(null)
   const [courierLocksShop, setCourierLocksShop] =
@@ -42,21 +48,16 @@ export default function AllShopsPage() {
     useState<SuperAdminShopListItem | null>(null)
   const [toggleError, setToggleError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const [ownershipTarget, setOwnershipTarget] =
-    useState<OwnershipReviewTarget | null>(null)
 
-  const ownershipByShopId = useMemo(() => {
-    const map = new Map<number, OwnershipSubmission>()
-    for (const submission of submissions) {
-      if (!map.has(submission.shopId)) map.set(submission.shopId, submission)
+  const pendingOwnershipCount = pendingOwnershipQuery.data?.counts.pending ?? 0
+
+  const ownershipTarget: OwnershipReviewTarget | null = useMemo(() => {
+    if (!selectedOwnershipShop) return null
+    return {
+      shop: selectedOwnershipShop,
+      submission: ownershipDetailQuery.data ?? null,
     }
-    return map
-  }, [submissions])
-
-  const pendingOwnershipCount = useMemo(
-    () => submissions.filter((item) => item.status === "pending").length,
-    [submissions]
-  )
+  }, [selectedOwnershipShop, ownershipDetailQuery.data])
 
   function handleToggleConfirm() {
     if (!toggleTarget) return
@@ -202,12 +203,8 @@ export default function AllShopsPage() {
             setToggleTarget(s)
             setToggleError(null)
           }}
-          ownershipByShopId={ownershipByShopId}
           onViewOwnership={(shop) =>
-            setOwnershipTarget({
-              shop: { id: shop.id, name: shop.name },
-              submission: ownershipByShopId.get(shop.id) ?? null,
-            })
+            setSelectedOwnershipShop({ id: shop.id, name: shop.name })
           }
         />
       </section>
@@ -239,7 +236,14 @@ export default function AllShopsPage() {
       />
       <OwnershipReviewDialogs
         target={ownershipTarget}
-        onClose={() => setOwnershipTarget(null)}
+        isLoading={ownershipDetailQuery.isLoading}
+        loadError={
+          ownershipDetailQuery.isError
+            ? getErrorMessage(ownershipDetailQuery.error, "Could not load ownership details.")
+            : null
+        }
+        onRetry={() => void ownershipDetailQuery.refetch()}
+        onClose={() => setSelectedOwnershipShop(null)}
         onNotice={(message) => setSuccessMessage(message)}
       />
     </div>

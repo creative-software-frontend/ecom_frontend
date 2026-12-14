@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import {
   Eye,
   ImagePlus,
   Loader2,
   Lock,
-  Pencil,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
 } from "lucide-react"
 import { DialogShell } from "../../components/common/DialogShell"
+import { ErrorState } from "../../components/common/ErrorState"
 import { InlineNotice } from "../../components/common/InlineNotice"
+import { LoadingState } from "../../components/common/LoadingState"
 import {
   StatusBadge,
   type StatusBadgeVariant,
@@ -21,21 +21,20 @@ import {
   FormField,
   FormTextarea,
 } from "../../components/settings/SettingsField"
-import { useAuth } from "../../auth/AuthProvider"
+import { ApiError } from "../../api/client"
+import { getErrorMessage } from "../../lib/errors"
 import {
   IMAGE_ACCEPT_ATTRIBUTE,
   validateImageFile,
 } from "../../lib/imageUpload"
 import { formatOrderDate } from "../../lib/orderStatus"
 import {
-  isStoreOwnedUrl,
-  resetShopDemoStatus,
-  submitForShop,
-  useOwnershipPreviewStore,
-  type OwnershipShopIdentity,
-  type OwnershipStatus,
-  type OwnershipSubmission,
-} from "../../lib/ownershipPreviewStore"
+  useExtractOwnershipNidMutation,
+  useShopOwnershipQuery,
+  useSubmitOwnershipMutation,
+  useUploadOwnershipDocumentMutation,
+} from "../../hooks/useOwnershipQuery"
+import type { OwnershipStatus, ShopOwnershipRecord } from "../../types/ownership"
 
 type DetailField =
   | "fullName"
@@ -45,14 +44,19 @@ type DetailField =
   | "motherName"
   | "address"
 
-type DocumentField = "profilePhotoUrl" | "nidFrontUrl" | "nidBackUrl"
+type DocumentField = "profilePhoto" | "nidFront" | "nidBack"
 
 type FormErrorKey = DetailField | DocumentField | "confirmed"
 
+type DocumentValue = {
+  key: string | null
+  url: string | null
+}
+
 type OwnershipFormValues = {
-  profilePhotoUrl: string | null
-  nidFrontUrl: string | null
-  nidBackUrl: string | null
+  profilePhoto: DocumentValue
+  nidFront: DocumentValue
+  nidBack: DocumentValue
   fullName: string
   nidNumber: string
   dateOfBirth: string
@@ -62,34 +66,13 @@ type OwnershipFormValues = {
 }
 
 type FormErrors = Partial<Record<FormErrorKey, string>>
-
 type FileErrors = Partial<Record<DocumentField, string>>
-
 type Notice = { tone: "success" | "error"; message: string }
-
 type ZoomTarget = { url: string; label: string }
 
 const NID_PATTERN = /^(\d{10}|\d{13}|\d{17})$/
-
 const TODAY_ISO = new Date().toISOString().slice(0, 10)
 
-const DETAIL_FIELDS: readonly DetailField[] = [
-  "fullName",
-  "nidNumber",
-  "dateOfBirth",
-  "fatherOrHusbandName",
-  "motherName",
-  "address",
-]
-
-const SAMPLE_EXTRACTED_DETAILS: Record<DetailField, string> = {
-  fullName: "Md. Rashidul Islam",
-  nidNumber: "1990123456789",
-  dateOfBirth: "1990-05-14",
-  fatherOrHusbandName: "Md. Abdul Karim",
-  motherName: "Mst. Rahima Begum",
-  address: "House 12, Road 4, Mirpur-10, Dhaka 1216",
-}
 
 const STATUS_META: Record<
   OwnershipStatus,
@@ -102,9 +85,9 @@ const STATUS_META: Record<
 }
 
 const FIELD_IDS: Record<FormErrorKey, string> = {
-  profilePhotoUrl: "ownership-profile-photo-upload",
-  nidFrontUrl: "ownership-nid-front-upload",
-  nidBackUrl: "ownership-nid-back-upload",
+  profilePhoto: "ownership-profile-photo-upload",
+  nidFront: "ownership-nid-front-upload",
+  nidBack: "ownership-nid-back-upload",
   fullName: "ownership-full-name",
   nidNumber: "ownership-nid-number",
   dateOfBirth: "ownership-date-of-birth",
@@ -115,9 +98,9 @@ const FIELD_IDS: Record<FormErrorKey, string> = {
 }
 
 const ERROR_FIELD_ORDER: readonly FormErrorKey[] = [
-  "profilePhotoUrl",
-  "nidFrontUrl",
-  "nidBackUrl",
+  "profilePhoto",
+  "nidFront",
+  "nidBack",
   "fullName",
   "nidNumber",
   "dateOfBirth",
@@ -126,9 +109,9 @@ const ERROR_FIELD_ORDER: readonly FormErrorKey[] = [
 ]
 
 const EMPTY_FORM: OwnershipFormValues = {
-  profilePhotoUrl: null,
-  nidFrontUrl: null,
-  nidBackUrl: null,
+  profilePhoto: { key: null, url: null },
+  nidFront: { key: null, url: null },
+  nidBack: { key: null, url: null },
   fullName: "",
   nidNumber: "",
   dateOfBirth: "",
@@ -140,32 +123,27 @@ const EMPTY_FORM: OwnershipFormValues = {
 const FLAT_DIALOG_PANEL =
   "flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-md border border-(--border-light) bg-(--bg-surface)"
 
-function toFormValues(record: OwnershipSubmission | null): OwnershipFormValues {
+function toFormValues(record: ShopOwnershipRecord | null): OwnershipFormValues {
   if (!record) return EMPTY_FORM
   return {
-    profilePhotoUrl: record.profilePhotoUrl,
-    nidFrontUrl: record.nidFrontUrl,
-    nidBackUrl: record.nidBackUrl,
-    fullName: record.fullName,
-    nidNumber: record.nidNumber,
-    dateOfBirth: record.dateOfBirth,
-    fatherOrHusbandName: record.fatherOrHusbandName,
-    motherName: record.motherName,
-    address: record.address,
-  }
-}
-
-function releaseUnstoredBlobs(
-  values: Pick<OwnershipFormValues, DocumentField>
-): void {
-  for (const url of [
-    values.profilePhotoUrl,
-    values.nidFrontUrl,
-    values.nidBackUrl,
-  ]) {
-    if (url?.startsWith("blob:") && !isStoreOwnedUrl(url)) {
-      URL.revokeObjectURL(url)
-    }
+    profilePhoto: {
+      key: record.profilePhotoFileKey,
+      url: record.profilePhotoUrl,
+    },
+    nidFront: {
+      key: record.nidFrontFileKey,
+      url: record.nidFrontUrl,
+    },
+    nidBack: {
+      key: record.nidBackFileKey,
+      url: record.nidBackUrl,
+    },
+    fullName: record.fullName ?? "",
+    nidNumber: record.nidNumber ?? "",
+    dateOfBirth: record.dateOfBirth ?? "",
+    fatherOrHusbandName: record.fatherOrHusbandName ?? "",
+    motherName: record.motherName ?? "",
+    address: record.address ?? "",
   }
 }
 
@@ -175,14 +153,14 @@ function validateOwnershipForm(
 ): FormErrors {
   const errors: FormErrors = {}
 
-  if (!values.profilePhotoUrl) {
-    errors.profilePhotoUrl = "Owner profile photo is required."
+  if (!values.profilePhoto.key) {
+    errors.profilePhoto = "Owner profile photo is required."
   }
-  if (!values.nidFrontUrl) {
-    errors.nidFrontUrl = "NID front side image is required."
+  if (!values.nidFront.key) {
+    errors.nidFront = "NID front side image is required."
   }
-  if (!values.nidBackUrl) {
-    errors.nidBackUrl = "NID back side image is required."
+  if (!values.nidBack.key) {
+    errors.nidBack = "NID back side image is required."
   }
 
   const fullName = values.fullName.trim()
@@ -224,6 +202,30 @@ function validateOwnershipForm(
   return errors
 }
 
+function mapServerFieldErrors(
+  fieldErrors: Record<string, string> | undefined
+): FormErrors {
+  if (!fieldErrors) return {}
+  const mapped: FormErrors = {}
+  for (const [field, message] of Object.entries(fieldErrors)) {
+    if (field === "profilePhotoKey") mapped.profilePhoto = message
+    else if (field === "nidFrontKey") mapped.nidFront = message
+    else if (field === "nidBackKey") mapped.nidBack = message
+    else if (
+      field === "fullName" ||
+      field === "nidNumber" ||
+      field === "dateOfBirth" ||
+      field === "fatherOrHusbandName" ||
+      field === "motherName" ||
+      field === "address" ||
+      field === "confirmed"
+    ) {
+      mapped[field] = message
+    }
+  }
+  return mapped
+}
+
 function AutoFilledBadge() {
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-(--border-light) bg-(--primary-soft) px-1.5 py-0.5 text-xs font-medium text-(--primary)">
@@ -242,6 +244,7 @@ type DocumentUploadCardProps = {
   objectFitClassName: string
   uploadButtonId: string
   disabled: boolean
+  uploading: boolean
   error?: string
   onFile: (file: File | null) => void
   onRemove: () => void
@@ -257,12 +260,14 @@ function DocumentUploadCard({
   objectFitClassName,
   uploadButtonId,
   disabled,
+  uploading,
   error,
   onFile,
   onRemove,
   onZoom,
 }: DocumentUploadCardProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const isBusy = disabled || uploading
 
   return (
     <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
@@ -296,12 +301,18 @@ function DocumentUploadCard({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            disabled={disabled}
+            disabled={isBusy}
             className="flex size-full flex-col items-center justify-center gap-1 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-60"
             aria-label={`Upload ${imageAlt}`}
           >
-            <ImagePlus className="size-5" aria-hidden="true" />
-            <span className="text-xs font-medium">Click to upload</span>
+            {uploading ? (
+              <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+            ) : (
+              <ImagePlus className="size-5" aria-hidden="true" />
+            )}
+            <span className="text-xs font-medium">
+              {uploading ? "Uploading..." : "Click to upload"}
+            </span>
             <span className="text-xs">JPEG, PNG or WebP · max 5 MB</span>
           </button>
         )}
@@ -313,7 +324,7 @@ function DocumentUploadCard({
         accept={IMAGE_ACCEPT_ATTRIBUTE}
         className="sr-only"
         tabIndex={-1}
-        disabled={disabled}
+        disabled={isBusy}
         aria-label={`Choose ${imageAlt} file`}
         onChange={(event) => {
           onFile(event.target.files?.[0] ?? null)
@@ -326,17 +337,21 @@ function DocumentUploadCard({
           type="button"
           id={uploadButtonId}
           onClick={() => inputRef.current?.click()}
-          disabled={disabled}
+          disabled={isBusy}
           className="inline-flex h-7 items-center gap-1 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Upload className="size-3" aria-hidden="true" />
-          {imageUrl ? "Replace" : "Upload"}
+          {uploading ? (
+            <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+          ) : (
+            <Upload className="size-3" aria-hidden="true" />
+          )}
+          {uploading ? "Uploading..." : imageUrl ? "Replace" : "Upload"}
         </button>
         {imageUrl ? (
           <button
             type="button"
             onClick={onRemove}
-            disabled={disabled}
+            disabled={isBusy}
             className="inline-flex h-7 items-center gap-1 rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--status-cancelled-text) transition-colors hover:bg-(--status-cancelled-bg)/50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2 className="size-3" aria-hidden="true" /> Remove
@@ -354,90 +369,69 @@ function DocumentUploadCard({
 }
 
 export default function OwnershipPage() {
-  const { state } = useAuth()
-  const { submissions } = useOwnershipPreviewStore()
+  const ownershipQuery = useShopOwnershipQuery()
 
-  const user = state.status === "authenticated" ? state.user : null
-  const shop: OwnershipShopIdentity = {
-    id: user?.shop?.id ?? user?.shopId ?? 0,
-    name: user?.shop?.name ?? "Your Shop",
-    email: user?.email ?? "",
+  if (ownershipQuery.isLoading) {
+    return (
+      <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
+        <LoadingState className="py-16 text-sm text-(--text-muted)">
+          Loading ownership details...
+        </LoadingState>
+      </div>
+    )
   }
 
-  const record =
-    shop.id === 0
-      ? null
-      : (submissions.find((item) => item.shopId === shop.id) ?? null)
-  const recordKey = record
-    ? `${record.id}:${record.status}:${record.submittedAt ?? ""}:${record.reviewedAt ?? ""}:${record.adminNote ?? ""}`
-    : "new"
-  const [notice, setNotice] = useState<Notice | null>(null)
+  if (ownershipQuery.isError) {
+    return (
+      <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
+        <ErrorState
+          message={getErrorMessage(ownershipQuery.error, "Could not load ownership details.")}
+          onRetry={() => void ownershipQuery.refetch()}
+          retryLabel="Retry"
+          className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/40 px-4 py-3"
+          messageClassName="text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-2 inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+        />
+      </div>
+    )
+  }
 
-  return (
-    <OwnershipWorkflow
-      key={recordKey}
-      shop={shop}
-      record={record}
-      notice={notice}
-      onNotice={setNotice}
-    />
-  )
+  const record = ownershipQuery.data ?? null
+  const recordKey = record
+    ? `${record.id ?? "new"}:${record.status}:${record.updatedAt ?? ""}:${record.reviewedAt ?? ""}`
+    : "new"
+
+  return <OwnershipWorkflow key={recordKey} record={record} />
 }
 
 type OwnershipWorkflowProps = {
-  shop: OwnershipShopIdentity
-  record: OwnershipSubmission | null
-  notice: Notice | null
-  onNotice: (notice: Notice | null) => void
+  record: ShopOwnershipRecord | null
 }
 
-function OwnershipWorkflow({
-  shop,
-  record,
-  notice,
-  onNotice,
-}: OwnershipWorkflowProps) {
+function OwnershipWorkflow({ record }: OwnershipWorkflowProps) {
+  const submitMutation = useSubmitOwnershipMutation()
+  const extractMutation = useExtractOwnershipNidMutation()
+  const uploadMutation = useUploadOwnershipDocumentMutation()
+
   const status: OwnershipStatus = record?.status ?? "unverified"
   const statusMeta = STATUS_META[status]
+  const locked = status === "pending" || status === "verified"
 
-  const [form, setForm] = useState<OwnershipFormValues>(() =>
-    toFormValues(record)
-  )
+  const [form, setForm] = useState<OwnershipFormValues>(() => toFormValues(record))
   const [confirmed, setConfirmed] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [extracting, setExtracting] = useState(false)
   const [autoFilled, setAutoFilled] = useState<DetailField[]>([])
   const [errors, setErrors] = useState<FormErrors>({})
   const [fileErrors, setFileErrors] = useState<FileErrors>({})
-  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(
-    null
-  )
+  const [uploading, setUploading] = useState<Record<DocumentField, boolean>>({
+    profilePhoto: false,
+    nidFront: false,
+    nidBack: false,
+  })
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null)
   const [zoomTarget, setZoomTarget] = useState<ZoomTarget | null>(null)
 
-  const formRef = useRef(form)
-  const extractTimerRef = useRef<number | null>(null)
-
-  const locked = status === "verified" || (status === "pending" && !editing)
-  const canExtract = Boolean(form.nidFrontUrl || form.nidBackUrl)
-
-  useEffect(() => {
-    formRef.current = form
-  }, [form])
-
-  // Never leak unsubmitted preview blobs; store-owned URLs are kept alive.
-  useEffect(() => {
-    return () => {
-      releaseUnstoredBlobs(formRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      if (extractTimerRef.current !== null) {
-        window.clearTimeout(extractTimerRef.current)
-      }
-    }
-  }, [])
+  const canExtract = Boolean(form.nidFront.key || form.nidBack.key)
 
   function clearError(key: FormErrorKey) {
     setErrors((prev) => {
@@ -463,10 +457,10 @@ function OwnershipWorkflow({
     setAutoFilled((prev) => prev.filter((item) => item !== key))
   }
 
-  function handleDocumentFile(key: DocumentField, file: File | null) {
+  async function handleDocumentFile(key: DocumentField, file: File | null) {
     clearError(key)
     clearFileError(key)
-    if (!file) return
+    if (!file || locked) return
 
     const validation = validateImageFile(file)
     if (validation) {
@@ -474,59 +468,106 @@ function OwnershipWorkflow({
       return
     }
 
-    const previousUrl = form[key]
-    const nextUrl = URL.createObjectURL(file)
-    setForm((prev) => ({ ...prev, [key]: nextUrl }))
-
-    if (previousUrl?.startsWith("blob:") && !isStoreOwnedUrl(previousUrl)) {
-      URL.revokeObjectURL(previousUrl)
+    setUploading((prev) => ({ ...prev, [key]: true }))
+    try {
+      const result = await uploadMutation.mutateAsync(file)
+      setForm((prev) => ({
+        ...prev,
+        [key]: { key: result.key, url: result.url },
+      }))
+    } catch (error) {
+      setFileErrors((prev) => ({
+        ...prev,
+        [key]: getErrorMessage(error, "Could not upload document. Try again."),
+      }))
+    } finally {
+      setUploading((prev) => ({ ...prev, [key]: false }))
     }
   }
 
   function handleRemoveDocument(key: DocumentField) {
-    const previousUrl = form[key]
-    setForm((prev) => ({ ...prev, [key]: null }))
+    if (locked || uploading[key]) return
+    setForm((prev) => ({ ...prev, [key]: { key: null, url: null } }))
     clearError(key)
     clearFileError(key)
-
-    if (previousUrl?.startsWith("blob:") && !isStoreOwnedUrl(previousUrl)) {
-      URL.revokeObjectURL(previousUrl)
+    if (zoomTarget?.url && key === "profilePhoto" && form.profilePhoto.url === zoomTarget.url) {
+      setZoomTarget(null)
     }
-    if (zoomTarget?.url === previousUrl) setZoomTarget(null)
+    if (zoomTarget?.url && key === "nidFront" && form.nidFront.url === zoomTarget.url) {
+      setZoomTarget(null)
+    }
+    if (zoomTarget?.url && key === "nidBack" && form.nidBack.url === zoomTarget.url) {
+      setZoomTarget(null)
+    }
   }
 
-  function handleAutoExtract() {
-    if (locked || extracting || !canExtract) return
+  async function handleAutoExtract() {
+    if (locked || extractMutation.isPending || !canExtract) return
+    setNotice(null)
 
-    setExtracting(true)
-    extractTimerRef.current = window.setTimeout(() => {
-      setForm((prev) => ({ ...prev, ...SAMPLE_EXTRACTED_DETAILS }))
-      setAutoFilled([...DETAIL_FIELDS])
-      setErrors((prev) => {
+    try {
+      const details = await extractMutation.mutateAsync({
+        nidFrontKey: form.nidFront.key,
+        nidBackKey: form.nidBack.key,
+      })
+
+      const filled: DetailField[] = []
+      setForm((prev) => {
         const next = { ...prev }
-        for (const key of DETAIL_FIELDS) delete next[key]
+        if (details.fullName) {
+          next.fullName = details.fullName
+          filled.push("fullName")
+        }
+        if (details.nidNumber) {
+          next.nidNumber = details.nidNumber
+          filled.push("nidNumber")
+        }
+        if (details.dateOfBirth) {
+          next.dateOfBirth = details.dateOfBirth
+          filled.push("dateOfBirth")
+        }
         return next
       })
-      setExtracting(false)
-      onNotice({
-        tone: "success",
-        message:
-          "Simulated OCR completed. Verify or edit every auto-filled detail before submitting.",
+
+      setAutoFilled(filled)
+      setErrors((prev) => {
+        const next = { ...prev }
+        for (const key of filled) delete next[key]
+        return next
       })
-      extractTimerRef.current = null
-    }, 650)
+
+      if (filled.length > 0) {
+        setNotice({
+          tone: "success",
+          message:
+            "OCR completed. Verify or edit extracted details before submitting.",
+        })
+      } else {
+        setNotice({
+          tone: "error",
+          message:
+            "Could not read clear English text from the uploaded NID. Please enter details manually.",
+        })
+      }
+    } catch (error) {
+      setNotice({
+        tone: "error",
+        message: getErrorMessage(error, "Could not extract NID details. Please enter details manually."),
+      })
+    }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (locked || extracting) return
+    if (locked || submitMutation.isPending) return
+    setNotice(null)
 
     const nextErrors = validateOwnershipForm(form, confirmed)
     setErrors(nextErrors)
 
     const firstErrorKey = ERROR_FIELD_ORDER.find((key) => nextErrors[key])
     if (firstErrorKey) {
-      onNotice({
+      setNotice({
         tone: "error",
         message: "Please fix the highlighted fields before submitting.",
       })
@@ -534,36 +575,45 @@ function OwnershipWorkflow({
       return
     }
 
-    submitForShop(
-      shop,
-      {
-        fullName: form.fullName,
-        nidNumber: form.nidNumber,
-        dateOfBirth: form.dateOfBirth,
-        fatherOrHusbandName: form.fatherOrHusbandName,
-        motherName: form.motherName,
-        address: form.address,
-      },
-      {
-        profilePhotoUrl: form.profilePhotoUrl,
-        nidFrontUrl: form.nidFrontUrl,
-        nidBackUrl: form.nidBackUrl,
-      }
-    )
-    onNotice({
-      tone: "success",
-      message:
-        "Ownership documents submitted. Super Admin review is now pending.",
-    })
-  }
+    const profilePhotoKey = form.profilePhoto.key
+    const nidFrontKey = form.nidFront.key
+    const nidBackKey = form.nidBack.key
+    if (!profilePhotoKey || !nidFrontKey || !nidBackKey) return
 
-  function handleResetDemo() {
-    if (!record) return
-    resetShopDemoStatus(record.shopId)
-    onNotice({
-      tone: "success",
-      message: "Demo state reset to unverified. All preview data cleared.",
-    })
+    try {
+      await submitMutation.mutateAsync({
+        profilePhotoKey,
+        nidFrontKey,
+        nidBackKey,
+        fullName: form.fullName.trim(),
+        nidNumber: form.nidNumber.trim(),
+        dateOfBirth: form.dateOfBirth,
+        fatherOrHusbandName: form.fatherOrHusbandName.trim() || null,
+        motherName: form.motherName.trim() || null,
+        address: form.address.trim(),
+        confirmed: true,
+      })
+      setNotice({
+        tone: "success",
+        message:
+          "Ownership documents submitted. Super Admin review is now pending.",
+      })
+    } catch (error) {
+      if (error instanceof ApiError && error.fieldErrors) {
+        const mapped = mapServerFieldErrors(error.fieldErrors)
+        if (Object.keys(mapped).length > 0) {
+          setErrors((prev) => ({ ...prev, ...mapped }))
+          const firstMapped = ERROR_FIELD_ORDER.find((key) => mapped[key])
+          if (firstMapped) {
+            document.getElementById(FIELD_IDS[firstMapped])?.focus()
+          }
+        }
+      }
+      setNotice({
+        tone: "error",
+        message: getErrorMessage(error, "Could not submit ownership details."),
+      })
+    }
   }
 
   const bannerKey = `${status}:${record?.reviewedAt ?? ""}:${record?.adminNote ?? ""}`
@@ -582,23 +632,12 @@ function OwnershipWorkflow({
               label={statusMeta.label}
               ariaLive="polite"
             />
-            <span className="inline-flex items-center rounded-full border border-(--border-light) bg-(--bg-surface-hover) px-2 py-0.5 text-xs font-semibold text-(--text-muted)">
-              Preview UI
-            </span>
           </div>
           <p className="mt-0.5 text-sm text-(--text-muted)">
             Upload your owner photo and NID, extract the details, and submit
             them for Super Admin verification.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleResetDemo}
-          disabled={!record}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RefreshCw className="size-3.5" aria-hidden="true" /> Reset Demo
-        </button>
       </header>
 
       {showBanner ? (
@@ -624,23 +663,7 @@ function OwnershipWorkflow({
                 : "flex flex-wrap items-center justify-between gap-3 rounded-md border border-(--status-delivered-bg) bg-(--status-delivered-bg)/50 px-4 py-2.5 text-sm text-(--status-delivered-text)"
           }
           dismissClassName="rounded p-1 text-xs font-medium transition-colors hover:bg-black/5"
-        >
-          {status === "pending" ? (
-            editing ? (
-              <span className="text-xs font-medium">
-                Editing enabled for preview — resubmit to return to review.
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-(--status-pending-text)/30 bg-(--bg-surface) px-2 text-xs font-medium text-(--status-pending-text) transition-colors hover:bg-(--status-pending-bg)"
-              >
-                <Pencil className="size-3" aria-hidden="true" /> Edit / Resubmit
-              </button>
-            )
-          ) : null}
-        </InlineNotice>
+        />
       ) : null}
 
       {notice ? (
@@ -649,7 +672,7 @@ function OwnershipWorkflow({
           variant={notice.tone}
           ariaLive={notice.tone === "error" ? "assertive" : "polite"}
           dismissLabel="Dismiss notification"
-          onDismiss={() => onNotice(null)}
+          onDismiss={() => setNotice(null)}
           className={
             notice.tone === "error"
               ? "flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-4 py-2.5 text-sm text-(--status-cancelled-text)"
@@ -672,45 +695,48 @@ function OwnershipWorkflow({
             <div className="mt-3 space-y-3">
               <DocumentUploadCard
                 label="NID Card (Front Side)"
-                imageUrl={form.nidFrontUrl}
+                imageUrl={form.nidFront.url}
                 imageAlt="NID card front side"
                 hint="Landscape"
                 aspectClassName="aspect-[1.6/1] w-full"
                 objectFitClassName="object-contain"
-                uploadButtonId={FIELD_IDS.nidFrontUrl}
+                uploadButtonId={FIELD_IDS.nidFront}
                 disabled={locked}
-                error={fileErrors.nidFrontUrl ?? errors.nidFrontUrl}
-                onFile={(file) => handleDocumentFile("nidFrontUrl", file)}
-                onRemove={() => handleRemoveDocument("nidFrontUrl")}
+                uploading={uploading.nidFront}
+                error={fileErrors.nidFront ?? errors.nidFront}
+                onFile={(file) => void handleDocumentFile("nidFront", file)}
+                onRemove={() => handleRemoveDocument("nidFront")}
                 onZoom={setZoomTarget}
               />
 
               <DocumentUploadCard
                 label="NID Card (Back Side)"
-                imageUrl={form.nidBackUrl}
+                imageUrl={form.nidBack.url}
                 imageAlt="NID card back side"
                 hint="Landscape"
                 aspectClassName="aspect-[1.6/1] w-full"
                 objectFitClassName="object-contain"
-                uploadButtonId={FIELD_IDS.nidBackUrl}
+                uploadButtonId={FIELD_IDS.nidBack}
                 disabled={locked}
-                error={fileErrors.nidBackUrl ?? errors.nidBackUrl}
-                onFile={(file) => handleDocumentFile("nidBackUrl", file)}
-                onRemove={() => handleRemoveDocument("nidBackUrl")}
+                uploading={uploading.nidBack}
+                error={fileErrors.nidBack ?? errors.nidBack}
+                onFile={(file) => void handleDocumentFile("nidBack", file)}
+                onRemove={() => handleRemoveDocument("nidBack")}
                 onZoom={setZoomTarget}
               />
               <DocumentUploadCard
                 label="Owner Profile Photo"
-                imageUrl={form.profilePhotoUrl}
+                imageUrl={form.profilePhoto.url}
                 imageAlt="Owner profile photo"
                 hint="Square"
                 aspectClassName="aspect-square w-full"
                 objectFitClassName="object-cover"
-                uploadButtonId={FIELD_IDS.profilePhotoUrl}
+                uploadButtonId={FIELD_IDS.profilePhoto}
                 disabled={locked}
-                error={fileErrors.profilePhotoUrl ?? errors.profilePhotoUrl}
-                onFile={(file) => handleDocumentFile("profilePhotoUrl", file)}
-                onRemove={() => handleRemoveDocument("profilePhotoUrl")}
+                uploading={uploading.profilePhoto}
+                error={fileErrors.profilePhoto ?? errors.profilePhoto}
+                onFile={(file) => void handleDocumentFile("profilePhoto", file)}
+                onRemove={() => handleRemoveDocument("profilePhoto")}
                 onZoom={setZoomTarget}
               />
             </div>
@@ -718,11 +744,11 @@ function OwnershipWorkflow({
             <div className="mt-4 border-t border-(--border-light) pt-3">
               <button
                 type="button"
-                onClick={handleAutoExtract}
-                disabled={!canExtract || extracting || locked}
+                onClick={() => void handleAutoExtract()}
+                disabled={!canExtract || extractMutation.isPending || locked}
                 className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {extracting ? (
+                {extractMutation.isPending ? (
                   <Loader2
                     className="size-3.5 animate-spin"
                     aria-hidden="true"
@@ -733,13 +759,13 @@ function OwnershipWorkflow({
                     aria-hidden="true"
                   />
                 )}
-                {extracting
+                {extractMutation.isPending
                   ? "Extracting NID details…"
                   : "Auto-Extract from NID"}
               </button>
               <p className="mt-1.5 text-xs leading-relaxed text-(--text-muted)">
                 {canExtract
-                  ? "Simulated OCR reads the uploaded NID and fills the form. Review every field before submitting."
+                  ? "OCR reads the uploaded NID and fills English fields. Review every field before submitting."
                   : "Upload the NID front or back side to enable auto-extract."}
               </p>
             </div>
@@ -748,7 +774,9 @@ function OwnershipWorkflow({
 
         <section className="lg:col-span-7" aria-label="Owner details form">
           <form
-            onSubmit={handleSubmit}
+            onSubmit={(event) => {
+              void handleSubmit(event)
+            }}
             className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4"
             noValidate
           >
@@ -772,17 +800,13 @@ function OwnershipWorkflow({
                 label="Full Name (English)"
                 required
                 value={form.fullName}
-                onChange={(event) =>
-                  updateDetail("fullName", event.target.value)
-                }
+                onChange={(event) => updateDetail("fullName", event.target.value)}
                 placeholder="As printed on the NID card"
                 maxLength={120}
                 autoComplete="name"
                 error={errors.fullName}
                 rightSlot={
-                  autoFilled.includes("fullName") ? (
-                    <AutoFilledBadge />
-                  ) : undefined
+                  autoFilled.includes("fullName") ? <AutoFilledBadge /> : undefined
                 }
               />
 
@@ -804,9 +828,7 @@ function OwnershipWorkflow({
                 className="font-mono tabular-nums"
                 error={errors.nidNumber}
                 rightSlot={
-                  autoFilled.includes("nidNumber") ? (
-                    <AutoFilledBadge />
-                  ) : undefined
+                  autoFilled.includes("nidNumber") ? <AutoFilledBadge /> : undefined
                 }
               />
 
@@ -824,9 +846,7 @@ function OwnershipWorkflow({
                 className="tabular-nums"
                 error={errors.dateOfBirth}
                 rightSlot={
-                  autoFilled.includes("dateOfBirth") ? (
-                    <AutoFilledBadge />
-                  ) : undefined
+                  autoFilled.includes("dateOfBirth") ? <AutoFilledBadge /> : undefined
                 }
               />
 
@@ -841,11 +861,6 @@ function OwnershipWorkflow({
                 placeholder="Optional"
                 maxLength={120}
                 error={errors.fatherOrHusbandName}
-                rightSlot={
-                  autoFilled.includes("fatherOrHusbandName") ? (
-                    <AutoFilledBadge />
-                  ) : undefined
-                }
               />
 
               <FormField
@@ -853,17 +868,10 @@ function OwnershipWorkflow({
                 name="motherName"
                 label="Mother's Name"
                 value={form.motherName}
-                onChange={(event) =>
-                  updateDetail("motherName", event.target.value)
-                }
+                onChange={(event) => updateDetail("motherName", event.target.value)}
                 placeholder="Optional"
                 maxLength={120}
                 error={errors.motherName}
-                rightSlot={
-                  autoFilled.includes("motherName") ? (
-                    <AutoFilledBadge />
-                  ) : undefined
-                }
               />
 
               <FormTextarea
@@ -873,9 +881,7 @@ function OwnershipWorkflow({
                 required
                 rows={3}
                 value={form.address}
-                onChange={(event) =>
-                  updateDetail("address", event.target.value)
-                }
+                onChange={(event) => updateDetail("address", event.target.value)}
                 placeholder="House, road, area, district"
                 maxLength={250}
                 showCounter
@@ -924,11 +930,11 @@ function OwnershipWorkflow({
                   ? status === "verified"
                     ? "Ownership is verified. Details are locked."
                     : "Details are locked while under review."
-                  : "Preview only — nothing is sent to a server."}
+                  : "Review all details before submitting."}
               </p>
               <button
                 type="submit"
-                disabled={locked || extracting}
+                disabled={locked || submitMutation.isPending}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-white transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {locked ? (
@@ -936,11 +942,13 @@ function OwnershipWorkflow({
                 ) : (
                   <ShieldCheck className="size-3.5" aria-hidden="true" />
                 )}
-                {locked
-                  ? "Details locked"
-                  : status === "rejected"
-                    ? "Resubmit for Verification"
-                    : "Submit for Verification"}
+                {submitMutation.isPending
+                  ? "Submitting..."
+                  : locked
+                    ? "Details locked"
+                    : status === "rejected"
+                      ? "Resubmit for Verification"
+                      : "Submit for Verification"}
               </button>
             </div>
           </form>

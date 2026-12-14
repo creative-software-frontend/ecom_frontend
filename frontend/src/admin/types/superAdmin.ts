@@ -127,6 +127,8 @@ export type SuperAdminDashboardData = {
   shopSummary: ShopSummaryData
 }
 
+import type { OwnershipStatus } from "./ownership"
+
 export type SuperAdminShopListItem = {
   id: number
   name: string
@@ -135,6 +137,7 @@ export type SuperAdminShopListItem = {
   ownerName: string
   ownerMobile: string
   status: "active" | "trial" | "inactive"
+  ownershipStatus?: OwnershipStatus
   userCount: number
   accountBalance: number
   smsBalance: number

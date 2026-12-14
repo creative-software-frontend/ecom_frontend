@@ -175,20 +175,30 @@ export const superAdminApi = {
     ): Promise<ShopsListResponse> {
       return this.list(signal).then((shops) => {
         // ব্যাকএন্ড ডেটাকে ফ্রন্টএন্ডের UI মডেলে রূপান্তর
-        let items: SuperAdminShopListItem[] = shops.map((shop) => ({
-          id: shop.id,
-          name: shop.name,
-          slug: shop.slug,
-          division: shop.division,
-          ownerName: shop.ownerName || "N/A",
-          ownerMobile: shop.mobile || "N/A",
-          status: (shop.status as "active" | "trial" | "inactive") || "active",
-          userCount: shop.userCount || 0,
-          accountBalance: Number((shop as unknown as { accountBalance?: number }).accountBalance ?? 0),
-          smsBalance: Number((shop as unknown as { smsBalance?: number }).smsBalance ?? 0),
-          orderFee: Number((shop as unknown as { orderFee?: number }).orderFee ?? 2),
-          ordersLast30Days: Number((shop as unknown as { ordersLast30Days?: number }).ordersLast30Days ?? 0),
-        }))
+        let items: SuperAdminShopListItem[] = shops.map((shop) => {
+          const raw = shop as unknown as { ownershipStatus?: string; accountBalance?: number; smsBalance?: number; orderFee?: number; ordersLast30Days?: number }
+          const ownershipStatus =
+            raw.ownershipStatus === "pending" ||
+            raw.ownershipStatus === "verified" ||
+            raw.ownershipStatus === "rejected"
+              ? raw.ownershipStatus
+              : "unverified"
+          return {
+            id: shop.id,
+            name: shop.name,
+            slug: shop.slug,
+            division: shop.division,
+            ownerName: shop.ownerName || "N/A",
+            ownerMobile: shop.mobile || "N/A",
+            status: (shop.status as "active" | "trial" | "inactive") || "active",
+            ownershipStatus,
+            userCount: shop.userCount || 0,
+            accountBalance: Number(raw.accountBalance ?? 0),
+            smsBalance: Number(raw.smsBalance ?? 0),
+            orderFee: Number(raw.orderFee ?? 2),
+            ordersLast30Days: Number(raw.ordersLast30Days ?? 0),
+          }
+        })
 
         // সার্চ ফিল্টার (Name বা Slug দিয়ে)
         if (params.q) {

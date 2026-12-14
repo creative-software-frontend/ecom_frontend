@@ -13,7 +13,9 @@ import {
 import { Link } from "react-router"
 import { DashboardMetricCard } from "../../components/dashboard/DashboardMetricCard"
 import { EmptyState } from "../../components/common/EmptyState"
+import { ErrorState } from "../../components/common/ErrorState"
 import { InlineNotice } from "../../components/common/InlineNotice"
+import { LoadingState } from "../../components/common/LoadingState"
 import { PortalActionMenu } from "../../components/common/PortalActionMenu"
 import {
   StatusBadge,
@@ -27,11 +29,12 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
 import { getInitials } from "../../lib/initials"
 import { formatOrderDate } from "../../lib/orderStatus"
-import {
-  useOwnershipPreviewStore,
-  type OwnershipStatus,
-  type OwnershipSubmission,
-} from "../../lib/ownershipPreviewStore"
+import { getErrorMessage } from "../../lib/errors"
+import { useSuperOwnershipListQuery } from "../../hooks/useOwnershipQuery"
+import type {
+  OwnershipStatus,
+  SuperOwnershipSubmission,
+} from "../../types/ownership"
 import { downloadCsv } from "../../lib/csvExport"
 
 type OwnershipStatusFilter = "all" | "pending" | "verified" | "rejected"
@@ -54,7 +57,7 @@ const STATUS_OPTIONS: { value: OwnershipStatusFilter; label: string }[] = [
   { value: "rejected", label: "Rejected" },
 ]
 
-function formatDateOnly(value: string): string {
+function formatDateOnly(value: string | null): string {
   if (!value) return "—"
   const date = new Date(`${value}T00:00:00`)
   if (Number.isNaN(date.getTime())) return "—"
@@ -94,8 +97,6 @@ function DocumentPill({
 }
 
 export default function OwnershipPage() {
-  const { submissions } = useOwnershipPreviewStore()
-
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] =
     useState<OwnershipStatusFilter>("all")
@@ -106,172 +107,152 @@ export default function OwnershipPage() {
 
   const debouncedSearch = useDebouncedValue(search, 300)
 
-  const queue = useMemo(
-    () =>
-      submissions
-        .filter((item) => item.status !== "unverified")
-        .slice()
-        .sort(
-          (a, b) =>
-            new Date(b.submittedAt ?? 0).getTime() -
-            new Date(a.submittedAt ?? 0).getTime()
-        ),
-    [submissions]
-  )
+  const listQuery = useSuperOwnershipListQuery({
+    q: debouncedSearch.trim() || undefined,
+    status: statusFilter,
+  })
 
-  const metrics = useMemo(
-    () => ({
-      pending: queue.filter((item) => item.status === "pending").length,
-      verified: queue.filter((item) => item.status === "verified").length,
-      rejected: queue.filter((item) => item.status === "rejected").length,
-      total: queue.length,
-    }),
-    [queue]
-  )
+  const items = listQuery.data?.items ?? []
+  const counts = listQuery.data?.counts ?? {
+    total: 0,
+    pending: 0,
+    verified: 0,
+    rejected: 0,
+  }
 
-  const filtered = useMemo(() => {
-    const query = debouncedSearch.trim().toLowerCase()
-    return queue.filter((item) => {
-      if (statusFilter !== "all" && item.status !== statusFilter) return false
-      if (!query) return true
-      return `${item.shopName} ${item.fullName} ${item.nidNumber}`
-        .toLowerCase()
-        .includes(query)
-    })
-  }, [queue, statusFilter, debouncedSearch])
-
-  function openReview(row: OwnershipSubmission) {
+  function openReview(row: SuperOwnershipSubmission) {
     setReviewTarget({
-      shop: { id: row.shopId, name: row.shopName },
+      shop: { id: row.shop.id, name: row.shop.name },
       submission: row,
     })
   }
 
-  const columns: TableColumn<OwnershipSubmission>[] = [
-    {
-      name: "SHOP",
-      minWidth: "200px",
-      grow: 1.4,
-      cell: (row) => (
-        <div className="min-w-0 py-2">
-          <p className="truncate text-sm font-semibold text-(--text-primary)">
-            {row.shopName}
-          </p>
-          <p className="mt-0.5 truncate text-xs text-(--text-muted)">
-            Shop #{row.shopId}
-          </p>
-          <p className="mt-0.5 truncate text-xs text-(--text-muted)">
-            {row.shopEmail}
-          </p>
-        </div>
-      ),
-    },
-    {
-      name: "OWNER",
-      minWidth: "190px",
-      cell: (row) => (
-        <div className="flex items-center gap-2 py-2">
-          {row.profilePhotoUrl ? (
-            <img
-              src={row.profilePhotoUrl}
-              alt=""
-              className="size-8 shrink-0 rounded-full border border-(--border-light) object-cover"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-(--primary-soft) text-xs font-semibold text-(--primary)"
-            >
-              {getInitials(row.fullName || "Shop Owner")}
-            </span>
-          )}
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-(--text-primary)">
-              {row.fullName || "—"}
+  const columns: TableColumn<SuperOwnershipSubmission>[] = useMemo(
+    () => [
+      {
+        name: "SHOP",
+        minWidth: "200px",
+        grow: 1.4,
+        cell: (row) => (
+          <div className="min-w-0 py-2">
+            <p className="truncate text-sm font-semibold text-(--text-primary)">
+              {row.shop.name}
             </p>
-            <p className="mt-0.5 text-xs text-(--text-muted) tabular-nums">
-              DOB: {row.dateOfBirth ? formatDateOnly(row.dateOfBirth) : "—"}
+            <p className="mt-0.5 truncate text-xs text-(--text-muted)">
+              Shop #{row.shop.id}
+            </p>
+            <p className="mt-0.5 truncate text-xs text-(--text-muted)">
+              {row.shop.slug}
+              {row.shop.mobile ? ` · ${row.shop.mobile}` : ""}
             </p>
           </div>
-        </div>
-      ),
-    },
-    {
-      name: "NID NUMBER",
-      minWidth: "150px",
-      cell: (row) => (
-        <span className="font-mono text-xs text-(--text-primary) tabular-nums">
-          {row.nidNumber || "—"}
-        </span>
-      ),
-    },
-    {
-      name: "DOCUMENTS",
-      minWidth: "190px",
-      cell: (row) => (
-        <div className="flex flex-wrap items-center gap-1 py-1">
-          <DocumentPill
-            label={
-              row.nidFrontUrl || row.nidBackUrl || row.profilePhotoUrl
-                ? "View documents"
-                : "No documents"
-            }
-            available={Boolean(
-              row.nidFrontUrl || row.nidBackUrl || row.profilePhotoUrl
-            )}
-            onClick={() => openReview(row)}
-          />
-        </div>
-      ),
-    },
-    {
-      name: "STATUS",
-      width: "115px",
-      cell: (row) => {
-        const meta = STATUS_META[row.status]
-        return <StatusBadge variant={meta.variant} label={meta.label} />
+        ),
       },
-    },
-    {
-      name: "SUBMITTED",
-      minWidth: "150px",
-      cell: (row) => (
-        <span className="text-xs text-(--text-muted) tabular-nums">
-          {row.submittedAt ? formatOrderDate(row.submittedAt) : "—"}
-        </span>
-      ),
-    },
-    {
-      name: "ACTIONS",
-      width: "92px",
-      right: true,
-      cell: (row) => (
-        <PortalActionMenu
-          label={`Actions for ${row.shopName} ownership`}
-          trigger={<MoreVertical className="size-4" />}
-          triggerClassName="rounded p-1 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
-          menuClassName="w-48"
-        >
-          {(closeMenu) => (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  closeMenu()
-                  openReview(row)
-                }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) hover:bg-(--bg-surface-hover)"
+      {
+        name: "OWNER",
+        minWidth: "190px",
+        cell: (row) => (
+          <div className="flex items-center gap-2 py-2">
+            {row.profilePhotoUrl ? (
+              <img
+                src={row.profilePhotoUrl}
+                alt=""
+                className="size-8 shrink-0 rounded-full border border-(--border-light) object-cover"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-(--primary-soft) text-xs font-semibold text-(--primary)"
               >
-                <Eye className="size-3.5" /> Review Details
-              </button>
-              {row.status === "pending" ? (
-                <>
+                {getInitials(row.fullName || "Shop Owner")}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-(--text-primary)">
+                {row.fullName || "—"}
+              </p>
+              <p className="mt-0.5 text-xs text-(--text-muted) tabular-nums">
+                DOB: {formatDateOnly(row.dateOfBirth)}
+              </p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        name: "NID NUMBER",
+        minWidth: "150px",
+        cell: (row) => (
+          <span className="font-mono text-xs text-(--text-primary) tabular-nums">
+            {row.nidNumber || "—"}
+          </span>
+        ),
+      },
+      {
+        name: "DOCUMENTS",
+        minWidth: "190px",
+        cell: (row) => (
+          <div className="flex flex-wrap items-center gap-1 py-1">
+            <DocumentPill
+              label={
+                row.nidFrontUrl || row.nidBackUrl || row.profilePhotoUrl
+                  ? "View documents"
+                  : "No documents"
+              }
+              available={Boolean(
+                row.nidFrontUrl || row.nidBackUrl || row.profilePhotoUrl
+              )}
+              onClick={() => openReview(row)}
+            />
+          </div>
+        ),
+      },
+      {
+        name: "STATUS",
+        width: "115px",
+        cell: (row) => {
+          const meta = STATUS_META[row.status]
+          return <StatusBadge variant={meta.variant} label={meta.label} />
+        },
+      },
+      {
+        name: "SUBMITTED",
+        minWidth: "150px",
+        cell: (row) => (
+          <span className="text-xs text-(--text-muted) tabular-nums">
+            {row.submittedAt ? formatOrderDate(row.submittedAt) : "—"}
+          </span>
+        ),
+      },
+      {
+        name: "ACTIONS",
+        width: "92px",
+        right: true,
+        cell: (row) => (
+          <PortalActionMenu
+            label={`Actions for ${row.shop.name} ownership`}
+            trigger={<MoreVertical className="size-4" />}
+            triggerClassName="rounded p-1 text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+            menuClassName="w-48"
+          >
+            {(closeMenu) => (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenu()
+                    openReview(row)
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) hover:bg-(--bg-surface-hover)"
+                >
+                  <Eye className="size-3.5" /> Review Details
+                </button>
+                {row.status === "pending" ? (
                   <button
                     type="button"
                     onClick={() => {
                       closeMenu()
                       setReviewTarget({
-                        shop: { id: row.shopId, name: row.shopName },
+                        shop: { id: row.shop.id, name: row.shop.name },
                         submission: row,
                       })
                     }}
@@ -279,14 +260,15 @@ export default function OwnershipPage() {
                   >
                     <CheckCircle2 className="size-3.5" /> Approve / Reject
                   </button>
-                </>
-              ) : null}
-            </>
-          )}
-        </PortalActionMenu>
-      ),
-    },
-  ]
+                ) : null}
+              </>
+            )}
+          </PortalActionMenu>
+        ),
+      },
+    ],
+    []
+  )
 
   return (
     <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
@@ -305,7 +287,7 @@ export default function OwnershipPage() {
               Ownership Verifications
             </h1>
             <span className="inline-flex items-center gap-1 rounded-full bg-(--status-pending-bg) px-2 py-0.5 text-xs font-semibold text-(--status-pending-text) tabular-nums">
-              {metrics.pending} pending
+              {counts.pending} pending
             </span>
           </div>
           <p className="mt-0.5 text-sm text-(--text-muted)">
@@ -315,17 +297,18 @@ export default function OwnershipPage() {
         </div>
         <button
           type="button"
-          disabled={filtered.length === 0}
+          disabled={items.length === 0}
           onClick={() =>
             downloadCsv(
               "ownership-verifications.csv",
-              ["ID", "Shop", "Shop Email", "Owner", "NID", "Status", "Created"],
-              filtered.map((item) => [
-                item.id,
-                item.shopName,
-                item.shopEmail,
-                item.fullName,
-                item.nidNumber,
+              ["ID", "Shop", "Shop Slug", "Shop Mobile", "Owner", "NID", "Status", "Submitted"],
+              items.map((item) => [
+                item.id ?? "",
+                item.shop.name,
+                item.shop.slug,
+                item.shop.mobile ?? "",
+                item.fullName ?? "",
+                item.nidNumber ?? "",
                 item.status,
                 item.submittedAt ?? "",
               ])
@@ -343,28 +326,28 @@ export default function OwnershipPage() {
       >
         <DashboardMetricCard
           label="Pending Review"
-          value={metrics.pending}
+          value={counts.pending}
           subText="Awaiting your decision"
           variant="warning"
           icon={<ShieldCheck className="size-4" />}
         />
         <DashboardMetricCard
           label="Verified"
-          value={metrics.verified}
+          value={counts.verified}
           subText="Ownership confirmed"
           variant="success"
           icon={<CheckCircle2 className="size-4" />}
         />
         <DashboardMetricCard
           label="Rejected"
-          value={metrics.rejected}
+          value={counts.rejected}
           subText="Needs resubmission"
           variant="danger"
           icon={<XCircle className="size-4" />}
         />
         <DashboardMetricCard
           label="Total Submissions"
-          value={metrics.total}
+          value={counts.total}
           subText="All review requests"
           icon={<Eye className="size-4" />}
         />
@@ -414,27 +397,48 @@ export default function OwnershipPage() {
             ))}
           </select>
           <span className="text-xs text-(--text-muted) sm:ml-auto">
-            {filtered.length} submission{filtered.length === 1 ? "" : "s"}
+            {items.length} submission{items.length === 1 ? "" : "s"}
           </span>
         </div>
 
-        <DataTable
-          columns={columns}
-          data={filtered}
-          customStyles={adminDataTableStyles}
-          pagination
-          paginationPerPage={10}
-          paginationRowsPerPageOptions={[10, 20, 50]}
-          noDataComponent={
-            <EmptyState
-              title="No ownership submissions found"
-              description="Try a different status filter or search query."
-              className="flex flex-col items-center justify-center gap-1 py-12 text-center"
-              titleClassName="text-sm font-semibold text-(--text-primary)"
-              descriptionClassName="text-xs text-(--text-muted)"
+        {listQuery.isLoading ? (
+          <LoadingState className="py-10 text-sm text-(--text-muted)">
+            Loading ownership submissions...
+          </LoadingState>
+        ) : null}
+
+        {!listQuery.isLoading && listQuery.isError ? (
+          <div className="p-4">
+            <ErrorState
+              message={getErrorMessage(listQuery.error, "Could not load ownership submissions.")}
+              onRetry={() => void listQuery.refetch()}
+              retryLabel="Retry"
+              className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/40 px-4 py-3"
+              messageClassName="text-sm text-(--status-cancelled-text)"
+              buttonClassName="mt-2 inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
             />
-          }
-        />
+          </div>
+        ) : null}
+
+        {!listQuery.isLoading && !listQuery.isError ? (
+          <DataTable
+            columns={columns}
+            data={items}
+            customStyles={adminDataTableStyles}
+            pagination
+            paginationPerPage={10}
+            paginationRowsPerPageOptions={[10, 20, 50]}
+            noDataComponent={
+              <EmptyState
+                title="No ownership submissions found"
+                description="Try a different status filter or search query."
+                className="flex flex-col items-center justify-center gap-1 py-12 text-center"
+                titleClassName="text-sm font-semibold text-(--text-primary)"
+                descriptionClassName="text-xs text-(--text-muted)"
+              />
+            }
+          />
+        ) : null}
       </section>
 
       <OwnershipReviewDialogs

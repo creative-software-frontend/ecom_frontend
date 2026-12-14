@@ -142,6 +142,9 @@ const LandingPageEditPage = lazy(
   () => import("./admin/pages/shop-admin/LandingPageEditPage")
 )
 const PluginPage = lazy(() => import("./admin/pages/shop-admin/PluginPage"))
+const AutomationInboxPage = lazy(
+  () => import("./admin/pages/shop-admin/automation/AutomationInboxPage")
+)
 
 const PRODUCTS_READ: readonly PermissionCheck[] = [["products", "read"]]
 const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
@@ -167,7 +170,7 @@ function SettingsIndex() {
 function AdminLoading() {
   return (
     <div
-      className="admin-root flex min-h-screen items-center justify-center bg-[#f1f4f6] text-sm text-gray-600"
+      className="admin-root flex min-h-screen items-center justify-center bg-(--bg-app) text-sm text-(--text-muted)"
       role="status"
       aria-live="polite"
     >
@@ -330,6 +333,10 @@ export function App() {
                     <PluginPage />
                   </RequireShopPermission>
                 }
+              />
+              <Route
+                path="automation/inbox"
+                element={<AutomationInboxPage />}
               />
               <Route path="recharge" element={<RechargePage />} />
               <Route

@@ -1,9 +1,11 @@
 import {
   Archive,
   BarChart3,
+  Bot,
   LayoutGridCircles,
   LayoutTemplate,
   LifeBuoy,
+  MessageSquare,
   Newspaper,
   Package,
   Puzzle,
@@ -31,8 +33,11 @@ export type MenuItem =
   | {
       type: "group"
       label: string
+      icon: LucideIcon
       items: MenuItem[]
       disabled?: boolean
+      anyPermission?: readonly PermissionCheck[]
+      shopAdminOnly?: boolean
     }
 
 /** Shop-admin sidebar menu. Super admin uses `superAdminMenu` instead. */
@@ -87,6 +92,19 @@ export const shopMenu: MenuItem[] = [
     href: "/shop/reports",
     icon: BarChart3,
     anyPermission: [["orders", "read"]],
+  },
+  {
+    type: "group",
+    label: "Automation",
+    icon: Bot,
+    items: [
+      {
+        type: "link",
+        label: "Inbox",
+        href: "/shop/automation/inbox",
+        icon: MessageSquare,
+      },
+    ],
   },
   {
     type: "link",
