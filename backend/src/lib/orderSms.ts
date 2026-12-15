@@ -189,8 +189,10 @@ export async function dispatchOrderStatusSms(
         enabled: true,
         endpointUrl: true,
         apiKey: true,
+        secretKey: true,
         senderId: true,
         authHeader: true,
+        requestConfig: true,
       },
     });
 
@@ -213,8 +215,10 @@ export async function dispatchOrderStatusSms(
       {
         endpointUrl: gateway.endpointUrl,
         apiKey: gateway.apiKey,
+        secretKey: gateway.secretKey ?? null,
         senderId: gateway.senderId,
         authHeader: gateway.authHeader,
+        requestConfig: gateway.requestConfig ?? null,
       },
       input.customerPhone,
       message,

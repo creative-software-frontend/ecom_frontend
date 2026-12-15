@@ -249,8 +249,10 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
         {
           endpointUrl: gateway.endpointUrl,
           apiKey: gateway.apiKey,
+          secretKey: gateway.secretKey ?? null,
           senderId: gateway.senderId,
           authHeader: gateway.authHeader,
+          requestConfig: gateway.requestConfig ?? null,
         },
         recipient.customerPhone,
         message,

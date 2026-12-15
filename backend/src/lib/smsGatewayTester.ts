@@ -2,30 +2,40 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { decryptSecret } from "./crypto.js";
 import { sanitizeMessage } from "./courierTester.js";
+import {
+  DEFAULT_SMS_REQUEST_CONFIG,
+  normalizeSmsRequestConfig,
+  type SmsGatewayRequestConfig,
+} from "../schemas/smsGateway.schema.js";
 
 /* ================================================================
-   Live test dispatcher for the shop-scoped Custom HTTP REST SMS gateway.
+   Live dispatcher for the shop-scoped Custom HTTP REST SMS gateway.
 
    Security invariants:
-   - The endpoint must be a public HTTPS origin. IP literals, internal
-     hostnames and any hostname resolving to a private/reserved address
-     are rejected before a request is made (SSRF guard).
+   - The endpoint must resolve to a public host only. IP literals,
+     internal hostnames and any hostname resolving to a private,
+     loopback, link-local, CGNAT, multicast, or reserved address are
+     rejected before a request is made (SSRF guard).
    - Redirects are refused so an allowed host cannot bounce the request
      to an internal address.
-   - The decrypted API key only travels in request headers and is
+   - Decrypted secrets only travel in request headers/body and are
      redacted from every returned/upstream-derived message.
    ================================================================ */
 
 const TIMEOUT_MS = 10_000;
 const BODY_SCAN_LIMIT = 64_000;
-const UNSAFE_ENDPOINT_MESSAGE =
+const UNSAFE_HTTPS_ENDPOINT_MESSAGE =
   "Endpoint URL must point to a public HTTPS host.";
+const UNSAFE_HTTP_ENDPOINT_MESSAGE =
+  "Endpoint URL must point to a public HTTP or HTTPS host.";
 
 export type SmsGatewayTestAccount = {
   endpointUrl: string | null;
   apiKey: string | null;
+  secretKey?: string | null;
   senderId: string | null;
   authHeader: string;
+  requestConfig?: unknown;
 };
 
 export type SmsGatewayTestResult = {
@@ -128,60 +138,72 @@ function isForbiddenAddress(address: string): boolean {
 }
 
 /**
- * Validates that `rawUrl` is an HTTPS URL that resolves only to public
- * addresses. Throws a descriptive error for any SSRF-shaped target.
+ * Validates that `rawUrl` is a public HTTP(S) URL. HTTPS is always allowed;
+ * HTTP is allowed only when `allowHttp` is true. IP literals, internal
+ * hostnames and private/reserved DNS resolutions are rejected.
  */
-export async function assertSafePublicHttpsUrl(
+export async function assertSafePublicUrl(
   rawUrl: string,
+  allowHttp = false,
 ): Promise<string> {
+  const badMessage = allowHttp
+    ? UNSAFE_HTTP_ENDPOINT_MESSAGE
+    : UNSAFE_HTTPS_ENDPOINT_MESSAGE;
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
   } catch {
-    throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+    throw new Error(badMessage);
   }
 
-  if (
-    parsed.protocol !== "https:" ||
-    parsed.username !== "" ||
-    parsed.password !== ""
-  ) {
-    throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+  const protocolAllowed =
+    parsed.protocol === "https:" || (allowHttp && parsed.protocol === "http:");
+  if (!protocolAllowed || parsed.username !== "" || parsed.password !== "") {
+    throw new Error(badMessage);
   }
 
   const hostname = normalizeHostname(parsed.hostname);
-  if (!hostname) throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+  if (!hostname) throw new Error(badMessage);
 
   // Refuse IP literals outright — they are never valid public gateways here.
-  if (isIP(hostname) !== 0) throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+  if (isIP(hostname) !== 0) throw new Error(badMessage);
   if (
     hostname === "localhost" ||
     hostname.endsWith(".localhost") ||
     hostname.endsWith(".local") ||
     hostname.endsWith(".internal")
   ) {
-    throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+    throw new Error(badMessage);
   }
 
   let records: Array<{ address: string; family: number }>;
   try {
     records = await lookup(hostname, { all: true });
   } catch {
-    throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+    throw new Error(badMessage);
   }
 
-  if (records.length === 0) throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+  if (records.length === 0) throw new Error(badMessage);
   for (const record of records) {
     if (isForbiddenAddress(record.address)) {
-      throw new Error(UNSAFE_ENDPOINT_MESSAGE);
+      throw new Error(badMessage);
     }
   }
 
   return parsed.toString();
 }
 
+export async function assertSafePublicHttpsUrl(rawUrl: string): Promise<string> {
+  return assertSafePublicUrl(rawUrl, false);
+}
+
 /** Controller-facing alias so the save path and test path share one guard. */
-export const assertSafeSmsEndpointUrl = assertSafePublicHttpsUrl;
+export function assertSafeSmsEndpointUrl(
+  rawUrl: string,
+  allowHttp = false,
+): Promise<string> {
+  return assertSafePublicUrl(rawUrl, allowHttp);
+}
 
 function errorResult(
   message: string,
@@ -194,7 +216,122 @@ function errorResult(
   };
 }
 
-/** Sends one live test SMS. Never throws and never returns decrypted secrets. */
+export function formatSmsMobile(
+  mobile: string,
+  format: SmsGatewayRequestConfig["phoneFormat"],
+): string {
+  const trimmed = mobile.trim();
+  const digits = trimmed.replace(/[\s-]/g, "");
+  const match = digits.match(/^(?:\+?88)?(01[3-9]\d{8})$/);
+  const local = match?.[1];
+  if (!local) return trimmed;
+
+  if (format === "880") return `880${local.slice(1)}`;
+  if (format === "plus880") return `+880${local.slice(1)}`;
+  return local;
+}
+
+function isUnsafePathSegment(segment: string): boolean {
+  return (
+    segment === "__proto__" ||
+    segment === "prototype" ||
+    segment === "constructor"
+  );
+}
+
+function readJsonPath(root: unknown, dotPath: string): unknown {
+  const trimmed = dotPath.trim();
+  if (!trimmed) return undefined;
+
+  let current: unknown = root;
+  for (const segment of trimmed.split(".")) {
+    if (!segment || isUnsafePathSegment(segment)) return undefined;
+    if (!current || typeof current !== "object" || Array.isArray(current)) {
+      return undefined;
+    }
+    const record = current as Record<string, unknown>;
+    if (!Object.prototype.hasOwnProperty.call(record, segment)) return undefined;
+    current = record[segment];
+  }
+  return current;
+}
+
+function scalarString(value: unknown): string | null {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return value ? "true" : "false";
+  return null;
+}
+
+function responseDetail(
+  text: string,
+  json: unknown,
+  errorField: string,
+): string | null {
+  const trimmedText = text.trim();
+  if (errorField.trim()) {
+    const fromPath = scalarString(readJsonPath(json, errorField));
+    if (fromPath) return fromPath;
+  }
+
+  if (json && typeof json === "object" && !Array.isArray(json)) {
+    const record = json as Record<string, unknown>;
+    for (const key of ["message", "error", "msg", "detail", "status_text"]) {
+      const value = scalarString(record[key]);
+      if (value) return value;
+    }
+  }
+
+  return trimmedText || null;
+}
+
+function buildPayload(
+  account: SmsGatewayTestAccount,
+  config: SmsGatewayRequestConfig,
+  mobile: string,
+  message: string,
+  apiKey: string,
+  secretKey: string | null,
+): Record<string, string> {
+  const payload: Record<string, string> = {};
+  const { fieldMap } = config;
+
+  const toKey = fieldMap.to.trim();
+  if (toKey) payload[toKey] = formatSmsMobile(mobile, config.phoneFormat);
+
+  const messageKey = fieldMap.message.trim();
+  if (messageKey) payload[messageKey] = message;
+
+  const senderKey = fieldMap.senderId.trim();
+  const senderId = account.senderId?.trim();
+  if (senderKey && senderId) payload[senderKey] = senderId;
+
+  if (account.authHeader === "payload") {
+    const apiKeyField = fieldMap.apiKey.trim();
+    if (apiKeyField) payload[apiKeyField] = apiKey;
+
+    const secretKeyField = fieldMap.secretKey.trim();
+    if (secretKey && secretKeyField) payload[secretKeyField] = secretKey;
+  }
+
+  for (const param of config.extraParams) {
+    const key = param.key.trim();
+    if (!key || Object.prototype.hasOwnProperty.call(payload, key)) continue;
+    payload[key] = param.value;
+  }
+
+  return payload;
+}
+
+function appendPayloadToUrl(url: string, payload: Record<string, string>): string {
+  const parsed = new URL(url);
+  for (const [key, value] of Object.entries(payload)) {
+    parsed.searchParams.append(key, value);
+  }
+  return parsed.toString();
+}
+
+/** Sends one live SMS. Never throws and never returns decrypted secrets. */
 export async function sendTestSms(
   account: SmsGatewayTestAccount,
   mobile: string,
@@ -214,67 +351,129 @@ export async function sendTestSms(
     return errorResult("SMS gateway API key is unreadable. Save it again.");
   }
 
+  let secretKey: string | null = null;
+  if (account.secretKey) {
+    try {
+      secretKey = decryptSecret(account.secretKey);
+    } catch {
+      return errorResult(
+        "SMS gateway secret key is unreadable. Save it again.",
+        [apiKey],
+      );
+    }
+  }
+
+  const secrets = [apiKey, ...(secretKey ? [secretKey] : [])];
+  const config = normalizeSmsRequestConfig(
+    account.requestConfig ?? DEFAULT_SMS_REQUEST_CONFIG,
+  );
+
   let safeUrl: string;
   try {
-    safeUrl = await assertSafePublicHttpsUrl(account.endpointUrl);
+    safeUrl = await assertSafePublicUrl(account.endpointUrl, config.allowHttp);
   } catch (error) {
     return errorResult(
-      error instanceof Error ? error.message : UNSAFE_ENDPOINT_MESSAGE,
+      error instanceof Error
+        ? error.message
+        : config.allowHttp
+          ? UNSAFE_HTTP_ENDPOINT_MESSAGE
+          : UNSAFE_HTTPS_ENDPOINT_MESSAGE,
+      secrets,
     );
   }
 
+  const payload = buildPayload(account, config, mobile, message, apiKey, secretKey);
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "Content-Type": "application/json",
   };
+
   if (account.authHeader === "x-api-key") {
     headers["X-API-Key"] = apiKey;
-  } else {
+  } else if (account.authHeader === "bearer") {
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
+  let requestUrl = safeUrl;
+  const init: RequestInit = {
+    method: config.httpMethod,
+    redirect: "error",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers,
+  };
+
+  if (config.httpMethod === "GET") {
+    requestUrl = appendPayloadToUrl(safeUrl, payload);
+  } else if (config.contentType === "form") {
+    headers["Content-Type"] = "application/x-www-form-urlencoded";
+    init.body = new URLSearchParams(payload).toString();
+  } else {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(payload);
+  }
+
   try {
-    const response = await fetch(safeUrl, {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers,
-      body: JSON.stringify({
-        to: mobile,
-        message,
-        ...(account.senderId ? { sender_id: account.senderId } : {}),
-      }),
-    });
+    const response = await fetch(requestUrl, init);
+    let text = "";
+    try {
+      text = (await response.text()).slice(0, BODY_SCAN_LIMIT);
+    } catch {
+      // Some mocked/edge responses may have an unreadable body; keep going.
+      text = "";
+    }
+
+    let json: unknown = null;
+    if (text.trim()) {
+      try {
+        json = JSON.parse(text) as unknown;
+      } catch {
+        json = null;
+      }
+    }
 
     if (!response.ok) {
-      const text = (await response.text()).slice(0, BODY_SCAN_LIMIT);
-      const detail = sanitizeMessage(text, [apiKey]);
+      const detail = responseDetail(text, json, config.successCheck.errorField);
       return errorResult(
         detail || `SMS gateway responded with HTTP ${response.status}.`,
-        [apiKey],
+        secrets,
       );
+    }
+
+    const statusField = config.successCheck.statusField.trim();
+    const successValue = config.successCheck.successValue.trim();
+    if (statusField && successValue) {
+      if (json === null) {
+        return errorResult(
+          "SMS gateway response was not valid JSON, so the configured success check could not be evaluated.",
+          secrets,
+        );
+      }
+      const actual = scalarString(readJsonPath(json, statusField));
+      if (actual !== successValue) {
+        const detail =
+          responseDetail(text, json, config.successCheck.errorField) ||
+          `Provider reported ${statusField}=${actual ?? "missing"} (expected ${successValue}).`;
+        return errorResult(detail, secrets);
+      }
     }
 
     return {
       ok: true,
       status: "connected",
-      message: sanitizeMessage("Test SMS accepted by the SMS gateway.", [
-        apiKey,
-      ]),
+      message: sanitizeMessage("Test SMS accepted by the SMS gateway.", secrets),
     };
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
     if (name === "TimeoutError" || name === "AbortError") {
       return errorResult(
         "SMS gateway request timed out. Please try again.",
-        [apiKey],
+        secrets,
       );
     }
     return errorResult(
       error instanceof Error
         ? error.message
         : "Could not reach the SMS gateway. Please try again.",
-      [apiKey],
+      secrets,
     );
   }
 }

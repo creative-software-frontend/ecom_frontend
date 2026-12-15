@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { encryptSecret, maskSecret } from "../lib/crypto.js";
 import {
@@ -10,6 +10,7 @@ import {
 import { prisma } from "../lib/prisma.js";
 import { sendValidationError } from "../lib/validation.js";
 import {
+  normalizeSmsRequestConfig,
   testSmsGatewaySchema,
   toggleSmsGatewaySchema,
   upsertSmsGatewaySchema,
@@ -74,6 +75,7 @@ export async function ensureShopSmsGatewayAccount(
 
 /** Serializer whitelist: no ciphertext and no plaintext secret is exposed. */
 export function toSafeSmsGatewayAccount(row: SmsGatewayRow) {
+  const requestConfig = normalizeSmsRequestConfig(row.requestConfig);
   return {
     id: row.id,
     shopId: row.shopId,
@@ -87,6 +89,9 @@ export function toSafeSmsGatewayAccount(row: SmsGatewayRow) {
     testedAt: row.testedAt,
     hasApiKey: row.apiKey !== null,
     apiKeyPreview: maskSecret(row.apiKey).preview,
+    hasSecretKey: row.secretKey !== null,
+    secretKeyPreview: maskSecret(row.secretKey ?? null).preview,
+    requestConfig,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -176,27 +181,43 @@ export async function upsertSmsGateway(req: Request, res: Response) {
         .json({ success: false, message: SMS_GATEWAY_LOCKED_MESSAGE });
     }
 
+    const nextRequestConfig =
+      input.requestConfig !== undefined
+        ? normalizeSmsRequestConfig(input.requestConfig)
+        : normalizeSmsRequestConfig(existing.requestConfig);
+
+    const endpointCandidate =
+      input.endpointUrl !== undefined
+        ? (input.endpointUrl?.trim() ?? "")
+        : (existing.endpointUrl?.trim() ?? "");
+
     let nextEndpointUrl = existing.endpointUrl;
     if (input.endpointUrl !== undefined) {
-      const candidate = input.endpointUrl?.trim() ?? "";
-      if (candidate === "") {
-        nextEndpointUrl = null;
-      } else {
-        try {
-          nextEndpointUrl = await assertSafeSmsEndpointUrl(candidate);
-        } catch (error) {
-          return res.status(422).json({
-            success: false,
-            message: "Validation failed",
-            errors: {
-              endpointUrl:
-                error instanceof Error
-                  ? error.message
+      nextEndpointUrl = endpointCandidate === "" ? null : endpointCandidate;
+    }
+
+    if (endpointCandidate !== "") {
+      try {
+        nextEndpointUrl = await assertSafeSmsEndpointUrl(
+          endpointCandidate,
+          nextRequestConfig.allowHttp,
+        );
+      } catch (error) {
+        return res.status(422).json({
+          success: false,
+          message: "Validation failed",
+          errors: {
+            endpointUrl:
+              error instanceof Error
+                ? error.message
+                : nextRequestConfig.allowHttp
+                  ? "Endpoint URL must point to a public HTTP or HTTPS host."
                   : "Endpoint URL must point to a public HTTPS host.",
-            },
-          });
-        }
+          },
+        });
       }
+    } else {
+      nextEndpointUrl = null;
     }
 
     const nextSenderId =
@@ -207,6 +228,10 @@ export async function upsertSmsGateway(req: Request, res: Response) {
     const apiKeyEncrypted =
       input.apiKey !== undefined && input.apiKey.length > 0
         ? encryptSecret(input.apiKey)
+        : undefined;
+    const secretKeyEncrypted =
+      input.secretKey !== undefined && input.secretKey.length > 0
+        ? encryptSecret(input.secretKey)
         : undefined;
 
     const configured = isConfigured({
@@ -225,8 +250,10 @@ export async function upsertSmsGateway(req: Request, res: Response) {
     const credentialsChanged =
       input.endpointUrl !== undefined ||
       apiKeyEncrypted !== undefined ||
+      secretKeyEncrypted !== undefined ||
       input.senderId !== undefined ||
-      input.authHeader !== undefined;
+      input.authHeader !== undefined ||
+      input.requestConfig !== undefined;
 
     const status = !configured
       ? "not_connected"
@@ -242,6 +269,10 @@ export async function upsertSmsGateway(req: Request, res: Response) {
       status,
       statusMessage: credentialsChanged ? null : existing.statusMessage,
       ...(apiKeyEncrypted !== undefined && { apiKey: apiKeyEncrypted }),
+      ...(secretKeyEncrypted !== undefined && { secretKey: secretKeyEncrypted }),
+      ...(input.requestConfig !== undefined && {
+        requestConfig: nextRequestConfig as Prisma.InputJsonValue,
+      }),
     };
 
     const updated = await prisma.smsGatewayAccount.update({
@@ -261,6 +292,14 @@ export async function upsertSmsGateway(req: Request, res: Response) {
         configured,
         hasEndpointUrl: hasValue(updated.endpointUrl),
         hasApiKey: updated.apiKey !== null,
+        hasSecretKey: updated.secretKey !== null,
+        authHeader: updated.authHeader,
+        httpMethod: nextRequestConfig.httpMethod,
+        contentType: nextRequestConfig.contentType,
+        phoneFormat: nextRequestConfig.phoneFormat,
+        allowHttp: nextRequestConfig.allowHttp,
+        hasSuccessCheck:
+          nextRequestConfig.successCheck.statusField.trim().length > 0,
       },
     });
 
@@ -344,8 +383,10 @@ export async function testSmsGateway(req: Request, res: Response) {
       {
         endpointUrl: existing.endpointUrl,
         apiKey: existing.apiKey,
+        secretKey: existing.secretKey ?? null,
         senderId: existing.senderId,
         authHeader: existing.authHeader,
+        requestConfig: existing.requestConfig ?? null,
       },
       parsed.data.mobile,
       parsed.data.message,
@@ -420,6 +461,8 @@ export async function disconnectSmsGateway(req: Request, res: Response) {
       data: {
         endpointUrl: null,
         apiKey: null,
+        secretKey: null,
+        requestConfig: Prisma.DbNull,
         senderId: null,
         enabled: false,
         status: "not_connected",

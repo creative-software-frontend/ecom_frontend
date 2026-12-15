@@ -3,12 +3,15 @@ import { useNavigate } from "react-router"
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   Copy,
   Globe,
   Key,
   Lock,
+  Plus,
   Send,
   Smartphone,
+  Trash2,
 } from "lucide-react"
 import { useAuth } from "../auth/AuthProvider"
 import { ApiError } from "../api/client"
@@ -32,6 +35,7 @@ import { getErrorMessage } from "../lib/errors"
 import { can } from "../lib/permissions"
 import type {
   SmsGatewayAuthHeader,
+  SmsGatewayRequestConfig,
   SmsGatewayStatus,
 } from "../types/smsGateway"
 
@@ -63,14 +67,80 @@ const noticeClass = (variant: "success" | "error") =>
 const inputClass =
   "h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm text-(--text-primary) outline-none transition-colors placeholder:text-(--text-muted) focus:border-(--primary) disabled:cursor-not-allowed disabled:opacity-60"
 
-function formattingAuthHeader(value: SmsGatewayAuthHeader): string {
-  return value === "x-api-key" ? "X-API-Key" : "Bearer Token"
+const smallInputClass =
+  "h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs text-(--text-primary) outline-none transition-colors placeholder:text-(--text-muted) focus:border-(--primary) disabled:cursor-not-allowed disabled:opacity-60"
+
+const DEFAULT_REQUEST_CONFIG: SmsGatewayRequestConfig = {
+  allowHttp: false,
+  httpMethod: "POST",
+  contentType: "json",
+  phoneFormat: "local",
+  fieldMap: {
+    to: "to",
+    message: "message",
+    senderId: "sender_id",
+    apiKey: "api_key",
+    secretKey: "secret_key",
+  },
+  extraParams: [],
+  successCheck: {
+    statusField: "",
+    successValue: "",
+    errorField: "",
+  },
+}
+
+function cloneConfig(config: SmsGatewayRequestConfig): SmsGatewayRequestConfig {
+  return {
+    ...config,
+    fieldMap: { ...config.fieldMap },
+    extraParams: config.extraParams.map((param) => ({ ...param })),
+    successCheck: { ...config.successCheck },
+  }
+}
+
+function authHeaderLabel(value: SmsGatewayAuthHeader): string {
+  if (value === "x-api-key") return "X-API-Key"
+  if (value === "payload") return "Body / Query Params"
+  return "Bearer Token"
 }
 
 function formatTestedAt(value: string | null): string {
   if (!value) return "Never tested"
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? "Never tested" : date.toLocaleString()
+}
+
+function endpointLooksHttp(url: string): boolean {
+  return /^http:\/\//i.test(url.trim())
+}
+
+function endpointIsValid(url: string, allowHttp: boolean): boolean {
+  const trimmed = url.trim()
+  if (trimmed === "") return true
+  if (/^https:\/\/\S+$/i.test(trimmed)) return true
+  if (allowHttp && /^http:\/\/\S+$/i.test(trimmed)) return true
+  return false
+}
+
+type MethodFormatOption = "post-json" | "post-form" | "get-query"
+
+function methodFormatValue(config: SmsGatewayRequestConfig): MethodFormatOption {
+  if (config.httpMethod === "GET") return "get-query"
+  return config.contentType === "form" ? "post-form" : "post-json"
+}
+
+function applyMethodFormat(
+  config: SmsGatewayRequestConfig,
+  value: MethodFormatOption,
+): SmsGatewayRequestConfig {
+  if (value === "get-query") {
+    return { ...config, httpMethod: "GET", contentType: "json" }
+  }
+  if (value === "post-form") {
+    return { ...config, httpMethod: "POST", contentType: "form" }
+  }
+  return { ...config, httpMethod: "POST", contentType: "json" }
 }
 
 export default function SmsGatewayPage() {
@@ -90,21 +160,24 @@ export default function SmsGatewayPage() {
   const isLocked = account?.isLocked === true
   const isConfigured = Boolean(account?.endpointUrl && account?.hasApiKey)
   const hasSavedData = Boolean(
-    account?.endpointUrl || account?.hasApiKey || account?.senderId
+    account?.endpointUrl || account?.hasApiKey || account?.hasSecretKey || account?.senderId,
   )
   const statusMeta =
     STATUS_META[account?.status ?? "not_connected"] ?? STATUS_META.not_connected
 
   const [endpointUrl, setEndpointUrl] = useState("")
   const [apiKey, setApiKey] = useState("")
+  const [secretKey, setSecretKey] = useState("")
   const [senderId, setSenderId] = useState("")
   const [authHeader, setAuthHeader] = useState<SmsGatewayAuthHeader>("bearer")
+  const [requestConfig, setRequestConfig] = useState<SmsGatewayRequestConfig>(
+    cloneConfig(DEFAULT_REQUEST_CONFIG),
+  )
   const [endpointError, setEndpointError] = useState<string | null>(null)
+  const [mappingOpen, setMappingOpen] = useState(false)
 
   const [testMobile, setTestMobile] = useState("")
-  const [testMessage, setTestMessage] = useState(
-    "DZKOM SMS gateway test message."
-  )
+  const [testMessage, setTestMessage] = useState("DZKOM SMS gateway test message.")
 
   const [notice, setNotice] = useState<{
     variant: "success" | "error"
@@ -122,7 +195,9 @@ export default function SmsGatewayPage() {
     setEndpointUrl(account.endpointUrl ?? "")
     setSenderId(account.senderId ?? "")
     setAuthHeader(account.authHeader)
+    setRequestConfig(cloneConfig(account.requestConfig))
     setApiKey("")
+    setSecretKey("")
   }, [account])
 
   useEffect(() => {
@@ -131,6 +206,8 @@ export default function SmsGatewayPage() {
 
   const webhookUrl = `${window.location.origin}/api/sms/webhook`
   const formDisabled = !canUpdate || isLocked
+  const showHttpWarning =
+    requestConfig.allowHttp || endpointLooksHttp(endpointUrl)
 
   function handleCopyWebhook() {
     void navigator.clipboard.writeText(webhookUrl)
@@ -138,13 +215,67 @@ export default function SmsGatewayPage() {
     window.setTimeout(() => setCopiedWebhook(false), 1500)
   }
 
+  function updateConfig(patch: Partial<SmsGatewayRequestConfig>) {
+    setRequestConfig((prev) => ({ ...prev, ...patch }))
+  }
+
+  function updateFieldMap(
+    key: keyof SmsGatewayRequestConfig["fieldMap"],
+    value: string,
+  ) {
+    setRequestConfig((prev) => ({
+      ...prev,
+      fieldMap: { ...prev.fieldMap, [key]: value },
+    }))
+  }
+
+  function updateSuccessCheck(
+    key: keyof SmsGatewayRequestConfig["successCheck"],
+    value: string,
+  ) {
+    setRequestConfig((prev) => ({
+      ...prev,
+      successCheck: { ...prev.successCheck, [key]: value },
+    }))
+  }
+
+  function updateExtraParam(index: number, key: "key" | "value", value: string) {
+    setRequestConfig((prev) => {
+      const extraParams = prev.extraParams.map((param, i) =>
+        i === index ? { ...param, [key]: value } : param,
+      )
+      return { ...prev, extraParams }
+    })
+  }
+
+  function addExtraParam() {
+    setRequestConfig((prev) => {
+      if (prev.extraParams.length >= 5) return prev
+      return {
+        ...prev,
+        extraParams: [...prev.extraParams, { key: "", value: "" }],
+      }
+    })
+  }
+
+  function removeExtraParam(index: number) {
+    setRequestConfig((prev) => ({
+      ...prev,
+      extraParams: prev.extraParams.filter((_, i) => i !== index),
+    }))
+  }
+
   function handleSave(event: React.FormEvent) {
     event.preventDefault()
     if (!canUpdate) return
 
     const trimmedEndpoint = endpointUrl.trim()
-    if (trimmedEndpoint !== "" && !/^https:\/\/\S+$/i.test(trimmedEndpoint)) {
-      setEndpointError("Enter a valid HTTPS endpoint URL")
+    if (!endpointIsValid(trimmedEndpoint, requestConfig.allowHttp)) {
+      setEndpointError(
+        requestConfig.allowHttp
+          ? "Enter a valid HTTP or HTTPS endpoint URL"
+          : "Enter a valid HTTPS endpoint URL (or enable Allow HTTP for HTTP endpoints)",
+      )
       return
     }
     setEndpointError(null)
@@ -155,14 +286,18 @@ export default function SmsGatewayPage() {
         endpointUrl: trimmedEndpoint === "" ? null : trimmedEndpoint,
         senderId: senderId.trim() === "" ? null : senderId.trim(),
         authHeader,
+        requestConfig,
         ...(apiKey.length > 0 && { apiKey }),
+        ...(secretKey.length > 0 && { secretKey }),
       },
       {
         onSuccess: (saved) => {
           setEndpointUrl(saved.endpointUrl ?? "")
           setSenderId(saved.senderId ?? "")
           setAuthHeader(saved.authHeader)
+          setRequestConfig(cloneConfig(saved.requestConfig))
           setApiKey("")
+          setSecretKey("")
           setNotice({
             variant: "success",
             message: "SMS gateway credentials saved successfully.",
@@ -177,7 +312,7 @@ export default function SmsGatewayPage() {
             message: getErrorMessage(error, "Could not save SMS gateway."),
           })
         },
-      }
+      },
     )
   }
 
@@ -220,7 +355,7 @@ export default function SmsGatewayPage() {
             message: getErrorMessage(error, "Could not send the test SMS."),
           })
         },
-      }
+      },
     )
   }
 
@@ -231,6 +366,10 @@ export default function SmsGatewayPage() {
         setEndpointUrl("")
         setSenderId("")
         setApiKey("")
+        setSecretKey("")
+        setAuthHeader("bearer")
+        setRequestConfig(cloneConfig(DEFAULT_REQUEST_CONFIG))
+        setEndpointError(null)
         setNotice({
           variant: "success",
           message: "SMS gateway credentials disconnected.",
@@ -245,6 +384,8 @@ export default function SmsGatewayPage() {
       },
     })
   }
+
+  const methodFormat = methodFormatValue(requestConfig)
 
   return (
     <div className="flex flex-col gap-5 bg-(--bg-app) p-4 sm:p-6">
@@ -263,15 +404,12 @@ export default function SmsGatewayPage() {
               <h1 className="text-xl font-bold text-(--text-primary)">
                 SMS Gateway API Settings
               </h1>
-              <StatusBadge
-                variant={statusMeta.variant}
-                label={statusMeta.label}
-              />
+              <StatusBadge variant={statusMeta.variant} label={statusMeta.label} />
               {isLocked && <StatusBadge variant="warning" label="Locked" />}
             </div>
             <p className="mt-0.5 text-xs text-(--text-muted)">
-              Custom HTTP REST gateway — credentials are encrypted with
-              AES-256-GCM before storage
+              Universal HTTP SMS gateway — credentials are encrypted with AES-256-GCM
+              before storage
             </p>
           </div>
         </div>
@@ -284,9 +422,7 @@ export default function SmsGatewayPage() {
               </span>
               <FormToggle
                 checked={account.enabled}
-                disabled={
-                  !canUpdate || !isConfigured || toggleMutation.isPending
-                }
+                disabled={!canUpdate || !isConfigured || toggleMutation.isPending}
                 onChange={handleToggle}
                 aria-label="Toggle SMS gateway"
               />
@@ -320,7 +456,7 @@ export default function SmsGatewayPage() {
         <ErrorState
           message={`Failed to load SMS gateway: ${getErrorMessage(
             gatewayQuery.error,
-            "Unknown error"
+            "Unknown error",
           )}`}
           onRetry={() => void gatewayQuery.refetch()}
           className="rounded-md border border-(--border-light) bg-(--bg-surface) py-10 text-center text-sm text-(--status-cancelled-text)"
@@ -354,7 +490,7 @@ export default function SmsGatewayPage() {
                     Custom HTTP REST SMS Gateway
                   </h2>
                   <p className="text-xs text-(--text-muted)">
-                    POST JSON to your provider with an encrypted API key
+                    Configure any provider with flexible method, params, and response checks
                   </p>
                 </div>
               </div>
@@ -387,68 +523,181 @@ export default function SmsGatewayPage() {
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-(--text-muted)">
-                    Public HTTPS URLs only. Private, loopback and internal hosts
+                    Public endpoints only. Private, loopback, localhost and internal hosts
                     are rejected.
                   </p>
                 )}
               </div>
 
-              <div>
-                <span className="mb-1 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
-                  Auth Header
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["bearer", "x-api-key"] as const).map((option) => {
-                    const selected = authHeader === option
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        disabled={formDisabled}
-                        onClick={() => setAuthHeader(option)}
-                        aria-pressed={selected}
-                        className={`h-9 rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                          selected
-                            ? "border-(--primary) bg-(--primary-soft) text-(--primary)"
-                            : "border-(--border-light) bg-(--bg-app) text-(--text-muted) hover:bg-(--bg-surface-hover)"
-                        }`}
-                      >
-                        {formattingAuthHeader(option)}
-                      </button>
-                    )
-                  })}
+              <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-(--text-primary)">
+                      Allow HTTP (unencrypted)
+                    </p>
+                    <p className="mt-0.5 text-xs text-(--text-muted)">
+                      Use only for providers that do not support HTTPS.
+                    </p>
+                  </div>
+                  <FormToggle
+                    checked={requestConfig.allowHttp}
+                    disabled={formDisabled}
+                    onChange={(next) => {
+                      updateConfig({ allowHttp: next })
+                      setEndpointError(null)
+                    }}
+                    aria-label="Allow HTTP endpoint"
+                  />
+                </div>
+                {showHttpWarning && (
+                  <p className="mt-2 rounded border border-(--status-pending-text) bg-(--status-pending-bg) px-2.5 py-2 text-xs text-(--status-pending-text)">
+                    Prefer HTTPS if your provider supports it. HTTP sends credentials
+                    without TLS.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <span className="mb-1 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
+                    Auth Mode
+                  </span>
+                  <div className="grid grid-cols-1 gap-2">
+                    {(["bearer", "x-api-key", "payload"] as const).map((option) => {
+                      const selected = authHeader === option
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          disabled={formDisabled}
+                          onClick={() => setAuthHeader(option)}
+                          aria-pressed={selected}
+                          className={`h-9 rounded-md border px-3 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                            selected
+                              ? "border-(--primary) bg-(--primary-soft) text-(--primary)"
+                              : "border-(--border-light) bg-(--bg-app) text-(--text-muted) hover:bg-(--bg-surface-hover)"
+                          }`}
+                        >
+                          {authHeaderLabel(option)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="sms-method-format"
+                      className="mb-1 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
+                    >
+                      HTTP Method &amp; Format
+                    </label>
+                    <select
+                      id="sms-method-format"
+                      value={methodFormat}
+                      disabled={formDisabled}
+                      onChange={(event) =>
+                        setRequestConfig((prev) =>
+                          applyMethodFormat(prev, event.target.value as MethodFormatOption),
+                        )
+                      }
+                      className={inputClass}
+                    >
+                      <option value="post-json">POST (JSON)</option>
+                      <option value="post-form">POST (Form)</option>
+                      <option value="get-query">GET (Query)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sms-phone-format"
+                      className="mb-1 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
+                    >
+                      Mobile Number Format
+                    </label>
+                    <select
+                      id="sms-phone-format"
+                      value={requestConfig.phoneFormat}
+                      disabled={formDisabled}
+                      onChange={(event) =>
+                        updateConfig({
+                          phoneFormat: event.target.value as SmsGatewayRequestConfig["phoneFormat"],
+                        })
+                      }
+                      className={inputClass}
+                    >
+                      <option value="local">01XXXXXXXXX</option>
+                      <option value="880">8801XXXXXXXXX</option>
+                      <option value="plus880">+8801XXXXXXXXX</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="sms-api-key"
-                  className="mb-1 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
-                >
-                  API Key / Token
-                </label>
-                <div className="flex h-9 items-center rounded-md border border-(--border-light) bg-(--bg-app) px-3">
-                  <Key className="mr-2 size-3.5 shrink-0 text-(--text-muted)" />
-                  <input
-                    id="sms-api-key"
-                    type="password"
-                    value={apiKey}
-                    onChange={(event) => setApiKey(event.target.value)}
-                    placeholder={
-                      account.hasApiKey
-                        ? "Leave blank to keep the saved key"
-                        : "Enter API key or token"
-                    }
-                    disabled={formDisabled}
-                    autoComplete="new-password"
-                    className="h-full min-w-0 flex-1 bg-transparent font-mono text-sm text-(--text-primary) outline-none disabled:cursor-not-allowed"
-                  />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="sms-api-key"
+                    className="mb-1 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
+                  >
+                    API Key / Token
+                  </label>
+                  <div className="flex h-9 items-center rounded-md border border-(--border-light) bg-(--bg-app) px-3">
+                    <Key className="mr-2 size-3.5 shrink-0 text-(--text-muted)" />
+                    <input
+                      id="sms-api-key"
+                      type="password"
+                      value={apiKey}
+                      onChange={(event) => setApiKey(event.target.value)}
+                      placeholder={
+                        account.hasApiKey
+                          ? "Leave blank to keep the saved key"
+                          : "Enter API key or token"
+                      }
+                      disabled={formDisabled}
+                      autoComplete="new-password"
+                      className="h-full min-w-0 flex-1 bg-transparent font-mono text-sm text-(--text-primary) outline-none disabled:cursor-not-allowed"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-(--text-muted)">
+                    {account.hasApiKey && account.apiKeyPreview
+                      ? `Saved ${account.apiKeyPreview}`
+                      : "Write-only — the saved secret is never sent back to this page."}
+                  </p>
                 </div>
-                <p className="mt-1 text-xs text-(--text-muted)">
-                  {account.hasApiKey && account.apiKeyPreview
-                    ? `Saved ${account.apiKeyPreview}`
-                    : "Write-only — the saved secret is never sent back to this page."}
-                </p>
+
+                <div>
+                  <label
+                    htmlFor="sms-secret-key"
+                    className="mb-1 block text-xs font-semibold tracking-wider text-(--text-muted) uppercase"
+                  >
+                    Secret Key (optional)
+                  </label>
+                  <div className="flex h-9 items-center rounded-md border border-(--border-light) bg-(--bg-app) px-3">
+                    <Key className="mr-2 size-3.5 shrink-0 text-(--text-muted)" />
+                    <input
+                      id="sms-secret-key"
+                      type="password"
+                      value={secretKey}
+                      onChange={(event) => setSecretKey(event.target.value)}
+                      placeholder={
+                        account.hasSecretKey
+                          ? "Leave blank to keep the saved key"
+                          : "Enter secret key (if required)"
+                      }
+                      disabled={formDisabled}
+                      autoComplete="new-password"
+                      className="h-full min-w-0 flex-1 bg-transparent font-mono text-sm text-(--text-primary) outline-none disabled:cursor-not-allowed"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-(--text-muted)">
+                    {account.hasSecretKey && account.secretKeyPreview
+                      ? `Saved ${account.secretKeyPreview}`
+                      : "Optional. Used only when your provider requires it."}
+                  </p>
+                </div>
               </div>
 
               <div>
@@ -467,6 +716,218 @@ export default function SmsGatewayPage() {
                   disabled={formDisabled}
                   className={inputClass}
                 />
+              </div>
+
+              <div className="rounded-md border border-(--border-light)">
+                <button
+                  type="button"
+                  onClick={() => setMappingOpen((open) => !open)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                  aria-expanded={mappingOpen}
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-(--text-primary)">
+                      Payload &amp; Response Mapping
+                    </p>
+                    <p className="text-xs text-(--text-muted)">
+                      Match provider parameter names and success response fields
+                    </p>
+                  </div>
+                  <ChevronDown
+                    className={`size-4 shrink-0 text-(--text-muted) transition-transform ${
+                      mappingOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {mappingOpen && (
+                  <div className="space-y-4 border-t border-(--border-light) p-4">
+                    <div>
+                      <p className="text-xs font-semibold text-(--text-primary)">
+                        Parameter Keys
+                      </p>
+                      <p className="mt-0.5 text-xs text-(--text-muted)">
+                        Leave empty to omit a field from the request.
+                      </p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label className="block">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            To (mobile number)
+                          </span>
+                          <input
+                            value={requestConfig.fieldMap.to}
+                            onChange={(e) => updateFieldMap("to", e.target.value)}
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="to"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            Message
+                          </span>
+                          <input
+                            value={requestConfig.fieldMap.message}
+                            onChange={(e) => updateFieldMap("message", e.target.value)}
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="message"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            Sender ID
+                          </span>
+                          <input
+                            value={requestConfig.fieldMap.senderId}
+                            onChange={(e) => updateFieldMap("senderId", e.target.value)}
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="sender_id"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            API Key
+                          </span>
+                          <input
+                            value={requestConfig.fieldMap.apiKey}
+                            onChange={(e) => updateFieldMap("apiKey", e.target.value)}
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="api_key"
+                          />
+                        </label>
+                        <label className="block sm:col-span-2">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            Secret Key
+                          </span>
+                          <input
+                            value={requestConfig.fieldMap.secretKey}
+                            onChange={(e) => updateFieldMap("secretKey", e.target.value)}
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="secret_key"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-(--border-light) pt-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold text-(--text-primary)">
+                            Extra Static Params
+                          </p>
+                          <p className="mt-0.5 text-xs text-(--text-muted)">
+                            Add fixed key/value params (max 5).
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={addExtraParam}
+                          disabled={formDisabled || requestConfig.extraParams.length >= 5}
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-(--border-light) bg-(--bg-surface) px-2.5 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Plus className="size-3.5" />
+                          Add param
+                        </button>
+                      </div>
+
+                      {requestConfig.extraParams.length > 0 && (
+                        <div className="mt-3 space-y-2">
+                          {requestConfig.extraParams.map((param, index) => (
+                            <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                              <input
+                                value={param.key}
+                                onChange={(e) =>
+                                  updateExtraParam(index, "key", e.target.value)
+                                }
+                                disabled={formDisabled}
+                                className={smallInputClass}
+                                placeholder="Key"
+                                aria-label={`Extra param ${index + 1} key`}
+                              />
+                              <input
+                                value={param.value}
+                                onChange={(e) =>
+                                  updateExtraParam(index, "value", e.target.value)
+                                }
+                                disabled={formDisabled}
+                                className={smallInputClass}
+                                placeholder="Value"
+                                aria-label={`Extra param ${index + 1} value`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeExtraParam(index)}
+                                disabled={formDisabled}
+                                aria-label={`Remove extra param ${index + 1}`}
+                                className="inline-flex size-9 items-center justify-center rounded-md border border-(--border-light) bg-(--bg-surface) text-(--text-muted) hover:bg-(--bg-surface-hover) hover:text-(--status-cancelled-text) disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="border-t border-(--border-light) pt-4">
+                      <p className="text-xs font-semibold text-(--text-primary)">
+                        Optional Response Success Check
+                      </p>
+                      <p className="mt-0.5 text-xs text-(--text-muted)">
+                        If set, a 200 response is treated as success only when the JSON
+                        field matches the expected value.
+                      </p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                        <label className="block">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            Status Field Path
+                          </span>
+                          <input
+                            value={requestConfig.successCheck.statusField}
+                            onChange={(e) =>
+                              updateSuccessCheck("statusField", e.target.value)
+                            }
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="status"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            Success Value
+                          </span>
+                          <input
+                            value={requestConfig.successCheck.successValue}
+                            onChange={(e) =>
+                              updateSuccessCheck("successValue", e.target.value)
+                            }
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="0"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 block text-xs text-(--text-muted)">
+                            Error Field Path
+                          </span>
+                          <input
+                            value={requestConfig.successCheck.errorField}
+                            onChange={(e) =>
+                              updateSuccessCheck("errorField", e.target.value)
+                            }
+                            disabled={formDisabled}
+                            className={smallInputClass}
+                            placeholder="message"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -489,11 +950,7 @@ export default function SmsGatewayPage() {
                     onClick={handleCopyWebhook}
                     className="inline-flex items-center gap-1 text-xs font-medium text-(--primary) hover:underline"
                   >
-                    {copiedWebhook ? (
-                      <Check className="size-3" />
-                    ) : (
-                      <Copy className="size-3" />
-                    )}
+                    {copiedWebhook ? <Check className="size-3" /> : <Copy className="size-3" />}
                     {copiedWebhook ? "Copied" : "Copy"}
                   </button>
                 </div>
@@ -514,8 +971,8 @@ export default function SmsGatewayPage() {
               {isLocked && (
                 <p className="flex items-center gap-1.5 rounded-md border border-(--status-pending-text) bg-(--status-pending-bg) px-3 py-2 text-xs text-(--status-pending-text)">
                   <Lock className="size-3.5" />
-                  Credential changes are disabled while this gateway is locked
-                  by platform administration.
+                  Credential changes are disabled while this gateway is locked by platform
+                  administration.
                 </p>
               )}
             </form>
@@ -526,10 +983,7 @@ export default function SmsGatewayPage() {
                   <span className="text-xs font-semibold text-(--text-primary)">
                     Gateway Status &amp; Test SMS
                   </span>
-                  <StatusBadge
-                    variant={statusMeta.variant}
-                    label={statusMeta.label}
-                  />
+                  <StatusBadge variant={statusMeta.variant} label={statusMeta.label} />
                 </div>
 
                 <dl className="space-y-2 pt-3 text-xs">
@@ -540,9 +994,19 @@ export default function SmsGatewayPage() {
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-(--text-muted)">Auth header</dt>
+                    <dt className="text-(--text-muted)">Auth mode</dt>
                     <dd className="text-(--text-primary)">
-                      {formattingAuthHeader(account.authHeader)}
+                      {authHeaderLabel(account.authHeader)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-(--text-muted)">Method</dt>
+                    <dd className="text-(--text-primary)">
+                      {account.requestConfig.httpMethod === "GET"
+                        ? "GET (Query)"
+                        : account.requestConfig.contentType === "form"
+                          ? "POST (Form)"
+                          : "POST (JSON)"}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -615,9 +1079,7 @@ export default function SmsGatewayPage() {
                     className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-(--primary) text-xs font-medium text-white transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="size-3" />
-                    {testMutation.isPending
-                      ? "Sending Test SMS…"
-                      : "Send Test Message"}
+                    {testMutation.isPending ? "Sending Test SMS…" : "Send Test Message"}
                   </button>
 
                   {!canUpdate ? (
@@ -638,7 +1100,8 @@ export default function SmsGatewayPage() {
                     Disconnect Gateway
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-(--text-muted)">
-                    Permanently clears the endpoint URL, API key and sender ID.
+                    Permanently clears the endpoint URL, API key, secret key, sender ID, and
+                    request config.
                   </p>
                   <button
                     type="button"
@@ -652,8 +1115,8 @@ export default function SmsGatewayPage() {
 
               {isLocked && (
                 <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-3 text-xs leading-relaxed text-(--text-muted)">
-                  Locked gateways can still be enabled, disabled and tested.
-                  Only credential changes and disconnects are blocked.
+                  Locked gateways can still be enabled, disabled and tested. Only
+                  credential changes and disconnects are blocked.
                 </div>
               )}
             </aside>
@@ -664,7 +1127,7 @@ export default function SmsGatewayPage() {
       <ConfirmationDialog
         open={confirmDisconnect}
         title="Disconnect SMS gateway?"
-        description="This permanently clears the endpoint URL, API key and sender ID. You will need to re-enter them before sending SMS again."
+        description="This permanently clears the endpoint URL, API key, secret key, sender ID, and request config. You will need to re-enter them before sending SMS again."
         confirmLabel="Disconnect"
         variant="danger"
         icon={Lock}

@@ -4,7 +4,40 @@ export type SmsGatewayStatus =
   | "connected"
   | "error"
 
-export type SmsGatewayAuthHeader = "bearer" | "x-api-key"
+export type SmsGatewayAuthHeader = "bearer" | "x-api-key" | "payload"
+
+export type SmsGatewayHttpMethod = "POST" | "GET"
+export type SmsGatewayContentType = "json" | "form"
+export type SmsGatewayPhoneFormat = "local" | "880" | "plus880"
+
+export type SmsGatewayFieldMap = {
+  to: string
+  message: string
+  senderId: string
+  apiKey: string
+  secretKey: string
+}
+
+export type SmsGatewayExtraParam = {
+  key: string
+  value: string
+}
+
+export type SmsGatewaySuccessCheck = {
+  statusField: string
+  successValue: string
+  errorField: string
+}
+
+export type SmsGatewayRequestConfig = {
+  allowHttp: boolean
+  httpMethod: SmsGatewayHttpMethod
+  contentType: SmsGatewayContentType
+  phoneFormat: SmsGatewayPhoneFormat
+  fieldMap: SmsGatewayFieldMap
+  extraParams: SmsGatewayExtraParam[]
+  successCheck: SmsGatewaySuccessCheck
+}
 
 export type SmsGatewayAccount = {
   id: number
@@ -17,9 +50,12 @@ export type SmsGatewayAccount = {
   status: SmsGatewayStatus
   statusMessage: string | null
   testedAt: string | null
-  // The API key is write-only: the server only sends these two fields.
+  // Secrets are write-only: the server only sends presence + masked preview.
   hasApiKey: boolean
   apiKeyPreview: string | null
+  hasSecretKey: boolean
+  secretKeyPreview: string | null
+  requestConfig: SmsGatewayRequestConfig
   createdAt: string
   updatedAt: string
 }
@@ -29,8 +65,10 @@ export type UpdateSmsGatewayInput = {
   endpointUrl?: string | null
   // Omit or send an empty string to preserve the stored encrypted value.
   apiKey?: string
+  secretKey?: string
   senderId?: string | null
   authHeader?: SmsGatewayAuthHeader
+  requestConfig?: SmsGatewayRequestConfig
 }
 
 export type TestSmsGatewayInput = {

@@ -703,8 +703,10 @@ model SmsGatewayAccount {
   isLocked      Boolean   @default(false) @map("is_locked")
   endpointUrl   String?   @map("endpoint_url") @db.VarChar(500)
   apiKey        String?   @map("api_key") @db.Text
+  secretKey     String?   @map("secret_key") @db.Text
   senderId      String?   @map("sender_id") @db.VarChar(120)
   authHeader    String    @default("bearer") @map("auth_header") @db.VarChar(30)
+  requestConfig Json?     @map("request_config")
   status        String    @default("not_connected") @db.VarChar(20)
   statusMessage String?   @map("status_message") @db.VarChar(255)
   testedAt      DateTime? @map("tested_at")
