@@ -284,7 +284,7 @@ export function LoginPage() {
                   id="admin-email"
                   type="email"
                   autoComplete="username"
-                  placeholder="abdur.razzaq@dzkom.com"
+                  placeholder="example@dzkom.com"
                   aria-invalid={Boolean(
                     errors.email || (errorMessage && !isRateLimited)
                   )}
