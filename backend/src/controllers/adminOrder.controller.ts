@@ -7,6 +7,7 @@ import {
 } from "../constants/order.js";
 import { logAudit } from "../lib/auditLog.js";
 import { createAdminOrder } from "../lib/createAdminOrder.js";
+import { loadShopOrderOptions } from "../lib/orderOptions.js";
 import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
@@ -173,6 +174,22 @@ export async function createShopOrder(req: Request, res: Response) {
   });
 
   return res.status(201).json({ success: true, data: detail });
+}
+
+export async function getOrderOptions(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  try {
+    const data = await loadShopOrderOptions(shopId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    console.error("Error fetching order options:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
 }
 
 export async function listOrders(req: Request, res: Response) {

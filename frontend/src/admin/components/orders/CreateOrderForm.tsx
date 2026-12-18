@@ -22,15 +22,6 @@ import {
 } from "../../api/superAdminOrdersApi"
 import { productsApi, productQueryKeys } from "../../api/productsApi"
 import { superAdminProductsApi } from "../../api/superAdminProductsApi"
-import { courierApi } from "../../api/courierApi"
-import { shopUsersApi, shopUserQueryKeys } from "../../api/shopUsersApi"
-import { superAdminApi } from "../../api/superAdminApi"
-import {
-  COURIER_SERVICES,
-  DEFAULT_SHIPPING_ZONES,
-  ORDER_SOURCES,
-  buildShippingZones,
-} from "../../constants/orderCreate"
 import { ErrorState } from "../common/ErrorState"
 import { InlineNotice } from "../common/InlineNotice"
 import { LoadingState } from "../common/LoadingState"
@@ -91,7 +82,7 @@ export function CreateOrderForm({
   // Details — an empty assignee means "Unassigned" for platform orders.
   const [assignTo, setAssignTo] = useState("")
   const [courier, setCourier] = useState("")
-  const [source, setSource] = useState("whatsapp")
+  const [source, setSource] = useState("")
 
   // Notes
   const [adminNote, setAdminNote] = useState("")
@@ -110,18 +101,17 @@ export function CreateOrderForm({
     queryFn: ({ signal }) => productsApi.list(signal),
     enabled: isStandalone,
   })
-  const courierQuery = useQuery({
-    queryKey: ["admin", "settings", "courier"],
-    queryFn: ({ signal }) => courierApi.get(signal),
+  const superOptionsQuery = useQuery({
+    queryKey: ["admin", "super", "orders", "options", selectedShopId],
+    queryFn: ({ signal }) =>
+      superAdminOrdersApi.getOptions(selectedShopId, signal),
+    enabled: !isStandalone && hasShop,
+  })
+  const shopOptionsQuery = useQuery({
+    queryKey: ["admin", "orders", "options"],
+    queryFn: ({ signal }) => ordersApi.getOptions(signal),
     enabled: isStandalone,
   })
-  // Non-admin staff cannot access /shop/users — only shop admins need the roster.
-  const shopUsersQuery = useQuery({
-    queryKey: [...shopUserQueryKeys.list(), "assignable"],
-    queryFn: ({ signal }) => shopUsersApi.list(signal),
-    enabled: isStandalone && currentUser?.role === "shop_admin",
-  })
-
   const superProductsQuery = useQuery({
     queryKey: ["admin", "super", "products", "order-create", selectedShopId],
     queryFn: ({ signal }) =>
@@ -131,21 +121,11 @@ export function CreateOrderForm({
       ),
     enabled: !isStandalone && hasShop,
   })
-  const superUsersQuery = useQuery({
-    queryKey: ["admin", "super", "users", "order-create", selectedShopId],
-    queryFn: ({ signal }) =>
-      superAdminApi.users.list(
-        { shopId: selectedShopId, status: "active", limit: 100 },
-        signal
-      ),
-    enabled: !isStandalone && hasShop,
-  })
-
   const productsQuery = isStandalone ? shopProductsQuery : superProductsQuery
+  const optionsQuery = isStandalone ? shopOptionsQuery : superOptionsQuery
   const dataPending =
-    isStandalone && currentUser?.role === "shop_admin"
-      ? productsQuery.isPending || courierQuery.isPending || shopUsersQuery.isPending
-      : productsQuery.isPending || (!isStandalone && hasShop && superUsersQuery.isPending)
+    productsQuery.isPending ||
+    ((isStandalone || hasShop) && optionsQuery.isPending)
 
   const pickerProducts = useMemo<PickerProduct[]>(() => {
     return (productsQuery.data ?? [])
@@ -162,42 +142,34 @@ export function CreateOrderForm({
   }, [productsQuery.data])
 
   const shippingZones = useMemo(
-    () => (isStandalone ? buildShippingZones(courierQuery.data) : DEFAULT_SHIPPING_ZONES),
-    [isStandalone, courierQuery.data]
+    () => optionsQuery.data?.shippingZones ?? [],
+    [optionsQuery.data]
+  )
+
+  const courierServices = useMemo(
+    () => optionsQuery.data?.couriers ?? [],
+    [optionsQuery.data]
+  )
+
+  const orderSources = useMemo(
+    () => optionsQuery.data?.sources ?? [],
+    [optionsQuery.data]
   )
 
   const teamMembers = useMemo<TeamMember[]>(() => {
-    if (!isStandalone) {
-      return (superUsersQuery.data?.items ?? []).map((user) => ({
-        id: user.id,
-        name: user.name,
-        role: user.roleDisplayName || user.role,
-      }))
+    const fromOptions = optionsQuery.data?.teamMembers ?? []
+    if (fromOptions.length > 0 || !isStandalone || !currentUser) {
+      return fromOptions
     }
-    if (currentUser?.role === "shop_admin" && shopUsersQuery.data) {
-      return shopUsersQuery.data.items
-        .filter((user) => user.status === "active")
-        .map((user) => ({
-          id: user.id,
-          name: user.name,
-          role: user.roleDisplayName || user.role,
-        }))
-    }
-    return currentUser
-      ? [
-          {
-            id: currentUser.id,
-            name: currentUser.name,
-            role: currentUser.roleDisplayName || currentUser.role,
-          },
-        ]
-      : []
-  }, [
-    isStandalone,
-    currentUser,
-    shopUsersQuery.data,
-    superUsersQuery.data,
-  ])
+    // Keeps the form usable while options are still loading.
+    return [
+      {
+        id: currentUser.id,
+        name: currentUser.name,
+        role: currentUser.roleDisplayName || currentUser.role,
+      },
+    ]
+  }, [optionsQuery.data, isStandalone, currentUser])
 
   useEffect(() => {
     if (!isStandalone) {
@@ -206,6 +178,12 @@ export function CreateOrderForm({
       setShippingZoneId("")
     }
   }, [isStandalone, shopId])
+
+  useEffect(() => {
+    if (source !== "") return
+    const firstSource = orderSources[0]?.id
+    if (firstSource) setSource(firstSource)
+  }, [orderSources, source])
 
   useEffect(() => {
     if (isStandalone && currentUser) {
@@ -577,10 +555,10 @@ export function CreateOrderForm({
               clearError("assignedToId")
             }}
             allowUnassigned={!isStandalone}
-            couriers={COURIER_SERVICES}
+            couriers={courierServices}
             courier={courier}
             onCourierChange={setCourier}
-            sources={ORDER_SOURCES}
+            sources={orderSources}
             source={source}
             onSourceChange={setSource}
           />

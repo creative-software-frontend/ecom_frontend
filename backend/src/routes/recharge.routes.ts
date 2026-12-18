@@ -36,6 +36,7 @@ router.get("/", requirePermission("settings", "read"), listShopRecharges);
 router.post("/", requirePermission("settings", "update"), submitRecharge);
 router.post(
   "/extract",
+  requirePermission("settings", "update"),
   ocrRateLimit,
   uploadScreenshot,
   extractRechargeDetails,

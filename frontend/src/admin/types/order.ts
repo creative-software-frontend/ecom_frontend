@@ -179,7 +179,7 @@ export type CreateOrderPayload = {
   discount: number
   assignedToId?: number | null
   courier?: string | null
-  source: string
+  source?: string | null
   adminNote?: string | null
   courierNote?: string | null
   shopId?: number

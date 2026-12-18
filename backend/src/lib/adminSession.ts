@@ -1,5 +1,5 @@
-import type { Response } from "express";
-import jwt from "jsonwebtoken";
+import type { Request, Response } from "express";
+import jwt, { type JwtPayload } from "jsonwebtoken";
 import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
 
 /**
@@ -11,12 +11,51 @@ import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
 export const ADMIN_IDLE_TIMEOUT_SECONDS = 30 * 60;
 export const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
+/** Mobile clients keep a long-lived Bearer token instead of a browser cookie. */
+export const MOBILE_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+
 export const adminCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
   secure: IS_PRODUCTION,
   path: "/",
 };
+
+export type AdminSessionPayload = JwtPayload & { id: number };
+
+export function signAdminSessionToken(userId: number): string {
+  return jwt.sign({ id: userId }, JWT_SECRET, {
+    algorithm: "HS256",
+    expiresIn: MOBILE_SESSION_TTL_SECONDS,
+  });
+}
+
+export function verifyAdminSessionToken(
+  token: string,
+): AdminSessionPayload | null {
+  try {
+    const payload = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+    if (
+      typeof payload === "object" &&
+      payload !== null &&
+      typeof payload.id === "number" &&
+      Number.isSafeInteger(payload.id) &&
+      payload.id > 0
+    ) {
+      return payload as AdminSessionPayload;
+    }
+  } catch {
+    // Invalid, expired, or foreign token — treated as unauthenticated.
+  }
+  return null;
+}
+
+export function getBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (typeof header !== "string") return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+  return match?.[1] ?? null;
+}
 
 export function issueAdminSessionCookie(res: Response, userId: number): string {
   const token = jwt.sign({ id: userId }, JWT_SECRET, {

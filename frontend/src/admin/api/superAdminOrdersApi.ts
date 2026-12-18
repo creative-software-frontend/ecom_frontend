@@ -8,6 +8,7 @@ import type {
   CreateOrderPayload,
   UpdateStatusBody,
 } from "../types/order"
+import type { OrderOptionsResponse } from "./ordersApi"
 
 type ApiShopSummary = {
   id: number
@@ -46,6 +47,12 @@ function normalizeOrderDetail(detail: RawOrderDetail): OrderDetail {
 }
 
 export const superAdminOrdersApi = {
+  getOptions(shopId: number, signal?: AbortSignal): Promise<OrderOptionsResponse> {
+    return apiRequest<OrderOptionsResponse>(
+      `/admin/super/orders/options?shopId=${encodeURIComponent(String(shopId))}`,
+      { signal }
+    )
+  },
   async create(body: CreateOrderPayload): Promise<OrderDetail> {
     const res = await apiRequest<RawOrderDetail>("/admin/super/orders", {
       method: "POST",

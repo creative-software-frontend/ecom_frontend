@@ -11,7 +11,11 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
-import { adminCookieOptions, issueAdminSessionCookie } from "../lib/adminSession.js";
+import {
+  adminCookieOptions,
+  issueAdminSessionCookie,
+  signAdminSessionToken,
+} from "../lib/adminSession.js";
 import { prisma } from "../lib/prisma.js";
 import { logAudit } from "../lib/auditLog.js";
 import { generateShopSlug, isShopSlugUniqueConflict } from "../lib/shopSlug.js";
@@ -48,6 +52,12 @@ const verifyMobileSchema = registrationMobileSchema.extend({
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
   password: z.string().min(1),
+  clientType: z
+    .preprocess(
+      (value) =>
+        typeof value === "string" ? value.trim().toLowerCase() : value,
+      z.enum(["web", "mobile"]).optional(),
+    ),
 });
 
 const registrationSchema = z.object({
@@ -126,6 +136,19 @@ function toAuthResponse(user: UserWithRelations) {
   };
 }
 
+function isMobileLogin(
+  req: Request,
+  clientType: "web" | "mobile" | undefined,
+): boolean {
+  const header = req.headers["x-client-type"];
+  const headerValues = Array.isArray(header) ? header : [header];
+  const headerRequestsMobile = headerValues.some(
+    (value) =>
+      typeof value === "string" && value.trim().toLowerCase() === "mobile",
+  );
+  return clientType === "mobile" || headerRequestsMobile;
+}
+
 export async function login(req: Request, res: Response) {
   const parsed = loginSchema.safeParse(req.body);
 
@@ -135,7 +158,7 @@ export async function login(req: Request, res: Response) {
       .json({ success: false, message: "Invalid email or password" });
   }
 
-  const { email, password } = parsed.data;
+  const { email, password, clientType } = parsed.data;
 
   try {
     const user = await prisma.user.findUnique({
@@ -166,7 +189,13 @@ export async function login(req: Request, res: Response) {
         .json({ success: false, message: "This shop is inactive." });
     }
 
-    issueAdminSessionCookie(res, user.id);
+    const mobileLogin = isMobileLogin(req, clientType);
+    const token = mobileLogin
+      ? signAdminSessionToken(user.id)
+      : null;
+    if (!mobileLogin) {
+      issueAdminSessionCookie(res, user.id);
+    }
 
     // Fire-and-forget lastLoginAt update
     prisma.user
@@ -191,6 +220,7 @@ export async function login(req: Request, res: Response) {
     return res.status(200).json({
       success: true,
       data: toAuthResponse(user as UserWithRelations),
+      ...(token !== null ? { token } : {}),
     });
   } catch (error) {
     console.error("Error during login:", error);

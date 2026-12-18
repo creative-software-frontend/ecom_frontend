@@ -7,6 +7,7 @@ import {
 } from "../constants/order.js";
 import { logAudit } from "../lib/auditLog.js";
 import { dispatchOrderStatusSms } from "../lib/orderSms.js";
+import { loadShopOrderOptions } from "../lib/orderOptions.js";
 import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
 import { createAdminOrder } from "../lib/createAdminOrder.js";
@@ -187,6 +188,37 @@ export async function superCreateOrder(req: Request, res: Response) {
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function superGetOrderOptions(req: Request, res: Response) {
+  const shopId = parseId(
+    typeof req.query.shopId === "string" ? req.query.shopId : "",
+  );
+  if (shopId === null) {
+    return res.status(400).json({ success: false, message: "Invalid shop id" });
+  }
+
+  try {
+    const shop = await prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true },
+    });
+    if (!shop) {
+      return res.status(404).json({
+        success: false,
+        message: "Shop not found",
+      });
+    }
+
+    const data = await loadShopOrderOptions(shopId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    console.error("Error fetching super admin order options:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
   }
 }
 

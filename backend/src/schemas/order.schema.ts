@@ -79,6 +79,15 @@ function optionalNullableId(value: unknown): unknown {
   return value === "" || value === null ? null : value;
 }
 
+/** Blank/missing sources fall back to the canonical default during creation. */
+function normalizeOrderSource(value: unknown): unknown {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed === "" ? undefined : trimmed;
+  }
+  return value ?? undefined;
+}
+
 const publicOrderItemsSchema = z
   .array(
     z.object({
@@ -177,7 +186,10 @@ export const createAdminOrderSchema = z.object({
     blankToNull,
     z.enum(ORDER_COURIERS).nullable().optional(),
   ),
-  source: z.enum(ORDER_SOURCES).default("whatsapp"),
+  source: z.preprocess(
+    normalizeOrderSource,
+    z.enum(ORDER_SOURCES).default("whatsapp"),
+  ),
   adminNote: z.preprocess(
     blankToNull,
     z.string().trim().max(1000).nullable().optional(),

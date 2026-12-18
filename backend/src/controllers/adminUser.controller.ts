@@ -166,6 +166,20 @@ export async function createUser(req: Request, res: Response) {
       });
     }
 
+    if (data.shopId) {
+      const shop = await prisma.shop.findUnique({
+        where: { id: data.shopId },
+        select: { id: true },
+      });
+      if (!shop) {
+        return res.status(422).json({
+          success: false,
+          message: "Validation failed",
+          errors: { shopId: "Shop not found" },
+        });
+      }
+    }
+
     const passwordHash = await bcrypt.hash(data.password, 12);
     const user = await prisma.user.create({
       data: {
@@ -268,7 +282,9 @@ export async function updateUser(req: Request, res: Response) {
       }
     }
 
-    // Validate new role's scope vs shop.
+    // Validate effective role scope against effective shopId even when only
+    // `shopId` or only `roleId` is updated.
+    let effectiveRole = existing.role;
     if (data.roleId) {
       const newRole = await prisma.role.findUnique({
         where: { id: data.roleId },
@@ -280,20 +296,35 @@ export async function updateUser(req: Request, res: Response) {
           errors: { roleId: "Role not found" },
         });
       }
-      const finalShopId =
-        data.shopId !== undefined ? data.shopId : existing.shopId;
-      if (newRole.scope === "shop" && !finalShopId) {
+      effectiveRole = newRole;
+    }
+
+    const finalShopId =
+      data.shopId !== undefined ? data.shopId : existing.shopId;
+    if (effectiveRole.scope === "shop" && !finalShopId) {
+      return res.status(422).json({
+        success: false,
+        message: "Validation failed",
+        errors: { shopId: "Shop is required for shop-scoped roles" },
+      });
+    }
+    if (effectiveRole.scope === "platform" && finalShopId) {
+      return res.status(422).json({
+        success: false,
+        message: "Validation failed",
+        errors: { shopId: "Platform roles cannot be assigned to a shop" },
+      });
+    }
+    if (data.shopId) {
+      const shop = await prisma.shop.findUnique({
+        where: { id: data.shopId },
+        select: { id: true },
+      });
+      if (!shop) {
         return res.status(422).json({
           success: false,
           message: "Validation failed",
-          errors: { shopId: "Shop is required for shop-scoped roles" },
-        });
-      }
-      if (newRole.scope === "platform" && finalShopId) {
-        return res.status(422).json({
-          success: false,
-          message: "Validation failed",
-          errors: { shopId: "Platform roles cannot be assigned to a shop" },
+          errors: { shopId: "Shop not found" },
         });
       }
     }

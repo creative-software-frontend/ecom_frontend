@@ -74,10 +74,10 @@ export function csrfOriginGuard(
 
   if (IS_PRODUCTION) {
     const cookies = req.cookies as Record<string, unknown> | undefined;
-    if (
+    const hasSessionCookie =
       typeof cookies?.["admin_token"] === "string" &&
-      cookies["admin_token"].length > 0
-    ) {
+      cookies["admin_token"].length > 0;
+    if (hasSessionCookie) {
       return forbid();
     }
   }

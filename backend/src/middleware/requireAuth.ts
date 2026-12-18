@@ -1,20 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
-import jwt, { type JwtPayload } from "jsonwebtoken";
-import { JWT_SECRET } from "../config/env.js";
-import { issueAdminSessionCookie } from "../lib/adminSession.js";
+import {
+  getBearerToken,
+  issueAdminSessionCookie,
+  verifyAdminSessionToken,
+} from "../lib/adminSession.js";
 import { prisma } from "../lib/prisma.js";
-
-function isUserPayload(
-  payload: string | JwtPayload,
-): payload is JwtPayload & { id: number } {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    typeof payload.id === "number" &&
-    Number.isSafeInteger(payload.id) &&
-    payload.id > 0
-  );
-}
 
 function unauthorized(res: Response, message = "Unauthorized") {
   return res.status(401).json({ success: false, message });
@@ -29,17 +19,24 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ) {
+  // Bearer tokens are for explicit mobile/API clients. A bearer token wins
+  // over a stale browser cookie and never triggers a sliding cookie refresh.
+  const bearerToken = getBearerToken(req);
   const cookies = req.cookies as Record<string, unknown> | undefined;
-  const token = cookies?.["admin_token"];
-  if (typeof token !== "string" || token.length === 0) {
+  const cookieToken = cookies?.["admin_token"];
+  const token =
+    bearerToken ??
+    (typeof cookieToken === "string" && cookieToken.length > 0
+      ? cookieToken
+      : null);
+
+  if (token === null) {
     return unauthorized(res);
   }
 
   try {
-    const payload = jwt.verify(token, JWT_SECRET, {
-      algorithms: ["HS256"],
-    });
-    if (!isUserPayload(payload)) {
+    const payload = verifyAdminSessionToken(token);
+    if (payload === null) {
       return unauthorized(res);
     }
 
@@ -74,7 +71,7 @@ export async function requireAuth(
     // Sliding 30-minute window: re-issue the cookie at most once a minute so
     // active users are not logged out mid-task. Fresh tokens are left as-is to
     // avoid a Set-Cookie on every request.
-    if (typeof payload.iat === "number") {
+    if (bearerToken === null && typeof payload.iat === "number") {
       const tokenAgeSeconds = Math.floor(Date.now() / 1000) - payload.iat;
       if (tokenAgeSeconds >= 60) {
         issueAdminSessionCookie(res, user.id);

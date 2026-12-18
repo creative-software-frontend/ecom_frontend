@@ -20,8 +20,33 @@ type ErrorBody = {
 };
 
 export type CreateAdminOrderResult =
-  | { ok: true; order: { id: number; orderNumber: string; total: number; source: string | null; shopId: number } }
+  | {
+      ok: true;
+      order: {
+        id: number;
+        orderNumber: string;
+        total: number;
+        source: string | null;
+        shopId: number;
+      };
+    }
   | { ok: false; status: number; body: ErrorBody };
+
+class AdminOrderError extends Error {
+  readonly status: number;
+  readonly errors?: Record<string, string>;
+
+  constructor(
+    status: number,
+    message: string,
+    errors?: Record<string, string>,
+  ) {
+    super(message);
+    this.name = "AdminOrderError";
+    this.status = status;
+    this.errors = errors;
+  }
+}
 
 function failure(
   status: number,
@@ -146,15 +171,22 @@ export async function createAdminOrder(
           isActive: true,
           isBlocked: false,
         },
-        select: { id: true, name: true, currentPrice: true, stockQuantity: true },
+        select: {
+          id: true,
+          name: true,
+          currentPrice: true,
+          stockQuantity: true,
+        },
       });
 
       if (products.length !== productIds.length) {
-        return failure(422, "Validation failed", {
+        throw new AdminOrderError(422, "Validation failed", {
           items: "One or more selected products are unavailable for this shop.",
         });
       }
-      const productById = new Map(products.map((product) => [product.id, product]));
+      const productById = new Map(
+        products.map((product) => [product.id, product]),
+      );
 
       const pricedItems = items.map((item) => {
         const product = productById.get(item.productId)!;
@@ -172,19 +204,21 @@ export async function createAdminOrder(
         0,
       );
       if (data.discount > subtotal + deliveryCharge) {
-        return failure(422, "Validation failed", {
+        throw new AdminOrderError(422, "Validation failed", {
           discount: "Discount cannot exceed subtotal plus shipping fee.",
         });
       }
       const total = subtotal + deliveryCharge - data.discount;
       if (data.advance > total) {
-        return failure(422, "Validation failed", {
+        throw new AdminOrderError(422, "Validation failed", {
           advance: "Advance payment cannot exceed order total.",
         });
       }
-      const paymentStatus = total === 0 || data.advance >= total ? "paid" : "unpaid";
+      const paymentStatus =
+        total === 0 || data.advance >= total ? "paid" : "unpaid";
 
-      // Atomic conditional decrement — nothing is reserved without stock.
+      // Atomic conditional decrement — throwing ensures Prisma rolls back earlier
+      // items if any subsequent item lacks stock.
       for (const item of pricedItems) {
         const decremented = await tx.product.updateMany({
           where: {
@@ -199,7 +233,7 @@ export async function createAdminOrder(
         if (decremented.count === 0) {
           const product = productById.get(item.productId)!;
           const message = `Insufficient stock for ${product.name}. Only ${product.stockQuantity} available.`;
-          return failure(422, message, { items: message });
+          throw new AdminOrderError(422, message, { items: message });
         }
       }
 
@@ -264,9 +298,15 @@ export async function createAdminOrder(
 
     return result;
   } catch (error) {
+    if (error instanceof AdminOrderError) {
+      return failure(error.status, error.message, error.errors);
+    }
     if (error instanceof InsufficientShopBalanceError) {
       await autoSuspendShopForInsufficientBalance(targetShopId, req);
-      return failure(422, "Insufficient shop balance. Please recharge to continue.");
+      return failure(
+        422,
+        "Insufficient shop balance. Please recharge to continue.",
+      );
     }
     console.error("createAdminOrder failed:", error);
     return failure(500, "Internal server error");
