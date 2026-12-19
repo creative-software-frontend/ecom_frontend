@@ -159,6 +159,7 @@ export async function superCreateOrder(req: Request, res: Response) {
       });
     }
 
+    // Intentional: Super Admin manual/support orders do not deduct the shop order fee.
     const result = await createAdminOrder(req, shopId, { deductFee: false });
     if (!result.ok) {
       return res.status(result.status).json(result.body);
@@ -464,7 +465,11 @@ export async function superUpdateOrderStatus(req: Request, res: Response) {
 
     const updateResult = await prisma.$transaction(async (tx) => {
       const updated = await tx.order.updateMany({
-        where: { id, status: currentOrder.status },
+        where: {
+          id,
+          status: currentOrder.status,
+          paymentStatus: currentOrder.paymentStatus,
+        },
         data: updateData,
       });
 
@@ -475,7 +480,7 @@ export async function superUpdateOrderStatus(req: Request, res: Response) {
         });
         for (const line of lines) {
           await tx.product.updateMany({
-            where: { id: line.productId },
+            where: { id: line.productId, shopId: currentOrder.shopId },
             data: {
               stockQuantity: { increment: line.quantity },
               inStock: true,

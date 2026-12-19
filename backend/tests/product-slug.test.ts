@@ -164,16 +164,34 @@ describe("Product slug uniqueness is per shop", () => {
     const fallback = await request(app).get("/api/products/ultrahot");
     expect(fallback.status).toBe(200);
     expect(prismaMock.product.findFirst).toHaveBeenNthCalledWith(1, {
-      where: { slug: "ultrahot", isActive: true, isBlocked: false },
+      where: {
+        isPublic: true,
+        isActive: true,
+        isBlocked: false,
+        shop: { status: "active" },
+        slug: "ultrahot",
+      },
       orderBy: { id: "asc" },
-      include: { reviews: true },
+      select: expect.objectContaining({
+        reviews: expect.objectContaining({ where: { status: "approved" } }),
+      }),
     });
 
     const scoped = await request(app).get("/api/products/ultrahot?shopId=2");
     expect(scoped.status).toBe(200);
     expect(prismaMock.product.findFirst).toHaveBeenNthCalledWith(2, {
-      where: { slug: "ultrahot", shopId: 2, isActive: true, isBlocked: false },
-      include: { reviews: true },
+      where: {
+        isPublic: true,
+        isActive: true,
+        isBlocked: false,
+        shop: { status: "active" },
+        slug: "ultrahot",
+        shopId: 2,
+      },
+      orderBy: { id: "asc" },
+      select: expect.objectContaining({
+        reviews: expect.objectContaining({ where: { status: "approved" } }),
+      }),
     });
 
     const invalid = await request(app).get("/api/products/ultrahot?shopId=abc");
@@ -195,12 +213,16 @@ describe("Product slug uniqueness is per shop", () => {
     expect(res.status).toBe(200);
     expect(prismaMock.product.findFirst).toHaveBeenCalledWith({
       where: {
-        slug: "ultrahot",
-        shop: { slug: "shop-2", status: "active" },
+        isPublic: true,
         isActive: true,
         isBlocked: false,
+        shop: { status: "active", slug: "shop-2" },
+        slug: "ultrahot",
       },
-      include: { reviews: true },
+      orderBy: { id: "asc" },
+      select: expect.objectContaining({
+        reviews: expect.objectContaining({ where: { status: "approved" } }),
+      }),
     });
   });
 });

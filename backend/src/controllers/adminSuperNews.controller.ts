@@ -88,6 +88,10 @@ export async function superCreateNews(req: Request, res: Response) {
   const parsed = createNewsSchema.safeParse(req.body);
   if (!parsed.success) return invalid(res, parsed.error);
 
+  if (!req.user) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  }
+
   const input = parsed.data;
   try {
     const created = await prisma.news.create({
@@ -98,7 +102,7 @@ export async function superCreateNews(req: Request, res: Response) {
         isPinned: input.isPinned,
         status: input.status,
         publishedAt: input.publishedAt ?? new Date(),
-        createdById: req.user!.id,
+        createdById: req.user.id,
       },
       include: authorSelect,
     });

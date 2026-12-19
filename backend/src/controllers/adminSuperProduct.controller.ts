@@ -109,10 +109,20 @@ const shopInclude = {
 
 export async function superListProducts(req: Request, res: Response) {
   const shopIdRaw = req.query.shopId;
-  const shopId =
-    typeof shopIdRaw === "string" && /^\d+$/.test(shopIdRaw)
-      ? Number(shopIdRaw)
-      : undefined;
+  const parsedShopId =
+    shopIdRaw === undefined || shopIdRaw === ""
+      ? undefined
+      : typeof shopIdRaw === "string" && /^\d+$/.test(shopIdRaw)
+        ? Number(shopIdRaw)
+        : null;
+  if (parsedShopId === null || (parsedShopId !== undefined && parsedShopId <= 0)) {
+    return res.status(422).json({
+      success: false,
+      message: "Validation failed",
+      errors: { shopId: "shopId must be a positive integer" },
+    });
+  }
+  const shopId = parsedShopId;
 
   const search =
     typeof req.query.q === "string" ? req.query.q.trim() : undefined;
@@ -402,7 +412,7 @@ export async function blockProduct(req: Request, res: Response) {
     }
     if (existing.isBlocked) {
       return res
-        .status(400)
+        .status(409)
         .json({ success: false, message: "Product is already blocked." });
     }
 
@@ -447,7 +457,7 @@ export async function unblockProduct(req: Request, res: Response) {
     }
     if (!existing.isBlocked) {
       return res
-        .status(400)
+        .status(409)
         .json({ success: false, message: "Product is not blocked." });
     }
 
