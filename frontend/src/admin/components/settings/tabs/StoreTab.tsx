@@ -62,6 +62,7 @@ const FORM_FIELD_PATHS: readonly FieldPath<FormValues>[] = [
 export default function StoreTab() {
   const { state, updateUser } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
+  const shopSlug = user?.shop?.slug?.trim() ?? ""
   const canUpdate = can(user, "settings", "update")
   const { data, isLoading, error, refetch } = useStoreSettingsQuery()
   const updateMutation = useUpdateStoreSettingsMutation()
@@ -224,19 +225,19 @@ export default function StoreTab() {
               disabled={!canUpdate || updateMutation.isPending}
             />
 
-            {user?.shop?.id && (
+            {shopSlug !== "" && (
               <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                   <div className="min-w-0 flex-1">
                     <CopyableField
                       label="Public Storefront URL"
-                      value={`${window.location.origin}/s/${user.shop.id}`}
+                      value={`${window.location.origin}/s/${encodeURIComponent(shopSlug)}`}
                       icon={<Lock className="size-3.5" />}
-                      hint={`Shop ID: ${user.shop.id}`}
+                      hint={`Shop slug: ${shopSlug}`}
                     />
                   </div>
                   <Link
-                    to={`/s/${user.shop.id}`}
+                    to={`/s/${encodeURIComponent(shopSlug)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) hover:text-primary"
@@ -246,7 +247,7 @@ export default function StoreTab() {
                   </Link>
                 </div>
                 <p className="mt-1.5 text-xs text-(--text-muted)">
-                  Your storefront URL uses a permanent shop ID, so customer
+                  Your storefront URL uses a permanent shop slug, so customer
                   links never break when you rename your store.
                 </p>
               </div>

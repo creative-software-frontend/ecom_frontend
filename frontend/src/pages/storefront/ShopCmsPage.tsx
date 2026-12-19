@@ -115,22 +115,21 @@ function SafeCmsHtml({ html }: { html: string | null }) {
 }
 
 const ShopCmsPage = () => {
-  const { shopId, pageSlug } = useParams<{
-    shopId: string
+  const { shopSlug, pageSlug } = useParams<{
+    shopSlug: string
     pageSlug: string
   }>()
-  const numericShopId =
-    shopId && /^[1-9]\d*$/.test(shopId) ? Number(shopId) : null
+  const slug = shopSlug?.trim() ?? ""
   const load = useCallback(
     (signal: AbortSignal) =>
-      numericShopId === null
+      slug === ""
         ? Promise.reject(new StorefrontApiError(404, "Store not found"))
-        : getStorefrontPage(numericShopId, pageSlug ?? "", signal),
-    [numericShopId, pageSlug]
+        : getStorefrontPage(slug, pageSlug ?? "", signal),
+    [slug, pageSlug]
   )
   const { state, retry } = useStorefrontResource(load)
 
-  if (numericShopId === null || !pageSlug || state.status === "notFound") {
+  if (slug === "" || !pageSlug || state.status === "notFound") {
     return <NotFound />
   }
   if (state.status === "loading") {
@@ -153,7 +152,7 @@ const ShopCmsPage = () => {
     <StorefrontShell data={state.data}>
       <article className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <Link
-          to={`/s/${shop.id}`}
+          to={`/s/${encodeURIComponent(shop.slug)}`}
           className="inline-flex min-h-10 items-center gap-2 rounded text-sm font-semibold text-(--sf-primary) hover:underline"
         >
           <ArrowLeft className="size-4" /> দোকানে ফিরে যান

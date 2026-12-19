@@ -214,11 +214,11 @@ function PluginCard({ onOpenDocs }: { onOpenDocs: () => void }) {
 }
 
 function ShopCredentialsCard({
-  shopId,
+  shopSlug,
   baseUrl,
   canUpdate,
 }: {
-  shopId: number
+  shopSlug: string
   baseUrl: string
   canUpdate: boolean
 }) {
@@ -441,7 +441,7 @@ function ShopCredentialsCard({
             </span>
             <div className="min-w-0">
               <p className="font-mono break-all text-(--text-primary)">
-                /s/{shopId}/api/products
+                /s/{shopSlug}/api/products
               </p>
               <p className="text-(--text-muted)">
                 Fetch active product catalog (alias{" "}
@@ -455,7 +455,7 @@ function ShopCredentialsCard({
             </span>
             <div className="min-w-0">
               <p className="font-mono break-all text-(--text-primary)">
-                /s/{shopId}/api/orders
+                /s/{shopSlug}/api/orders
               </p>
               <p className="text-(--text-muted)">
                 Create orders (alias{" "}
@@ -499,12 +499,12 @@ function ShopCredentialsCard({
 }
 
 function ApiPluginTab({
-  shopId,
+  shopSlug,
   baseUrl,
   canUpdate,
   onOpenDocs,
 }: {
-  shopId: number | null
+  shopSlug: string | null
   baseUrl: string
   canUpdate: boolean
   onOpenDocs: () => void
@@ -513,9 +513,9 @@ function ApiPluginTab({
     <div className="flex flex-col gap-5">
       <PluginCard onOpenDocs={onOpenDocs} />
 
-      {shopId !== null ? (
+      {shopSlug !== null ? (
         <ShopCredentialsCard
-          shopId={shopId}
+          shopSlug={shopSlug}
           baseUrl={baseUrl}
           canUpdate={canUpdate}
         />
@@ -1054,12 +1054,12 @@ function ApiDocumentationTab({
 export default function PluginPage() {
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
-  const shopId = user?.shop?.id ?? null
+  const shopSlug = user?.shop?.slug?.trim() || null
   const canUpdate = can(user, "settings", "update")
   const baseUrl =
-    shopId !== null
-      ? `${window.location.origin}/s/${shopId}`
-      : `${window.location.origin}/s/<shop-id>`
+    shopSlug !== null
+      ? `${window.location.origin}/s/${encodeURIComponent(shopSlug)}`
+      : `${window.location.origin}/s/<shop-slug>`
 
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab: TabKey = searchParams.get("tab") === "docs" ? "docs" : "api"
@@ -1116,7 +1116,7 @@ export default function PluginPage() {
 
       {activeTab === "api" ? (
         <ApiPluginTab
-          shopId={shopId}
+          shopSlug={shopSlug}
           baseUrl={baseUrl}
           canUpdate={canUpdate}
           onOpenDocs={() => selectTab("docs")}

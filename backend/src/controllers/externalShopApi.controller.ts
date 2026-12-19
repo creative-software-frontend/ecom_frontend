@@ -88,7 +88,7 @@ function noExternalShop(res: Response) {
   return res.status(401).json({ success: false, message: "Unauthorized" });
 }
 
-/** GET /s/:shopId/api/products (and /product) */
+/** GET /s/:shopSlug/api/products (and /product) */
 export async function listExternalProducts(req: Request, res: Response) {
   const shop = req.externalShop;
   if (!shop) return noExternalShop(res);
@@ -136,7 +136,7 @@ export async function listExternalProducts(req: Request, res: Response) {
   }
 }
 
-/** POST /s/:shopId/api/orders (and /order) */
+/** POST /s/:shopSlug/api/orders (and /order) */
 export async function createExternalOrder(req: Request, res: Response) {
   const shop = req.externalShop;
   if (!shop) return noExternalShop(res);

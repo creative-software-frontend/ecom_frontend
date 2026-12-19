@@ -147,7 +147,7 @@ export function StorefrontShell({
       <header className="border-b border-border bg-(--sf-bg)">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-5 sm:px-6">
           <Link
-            to={`/s/${data.shop.id}`}
+            to={`/s/${encodeURIComponent(data.shop.slug)}`}
             className="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sf-primary)"
           >
             {store.logo ? (
@@ -173,7 +173,7 @@ export function StorefrontShell({
               {pages.map((page) => (
                 <Link
                   key={page.id}
-                  to={`/s/${data.shop.id}/pages/${encodeURIComponent(page.slug)}`}
+                  to={`/s/${encodeURIComponent(data.shop.slug)}/pages/${encodeURIComponent(page.slug)}`}
                   className="text-sm font-semibold text-(--sf-primary) hover:underline"
                 >
                   {page.title}
@@ -225,7 +225,7 @@ export function StorefrontShell({
             </h2>
             <div className="mt-3 flex flex-col gap-2 text-sm">
               <Link
-                to={`/s/${data.shop.id}`}
+                to={`/s/${encodeURIComponent(data.shop.slug)}`}
                 className="w-fit text-(--sf-primary) hover:underline"
               >
                 সব পণ্য
@@ -233,7 +233,7 @@ export function StorefrontShell({
               {pages.map((page) => (
                 <Link
                   key={page.id}
-                  to={`/s/${data.shop.id}/pages/${encodeURIComponent(page.slug)}`}
+                  to={`/s/${encodeURIComponent(data.shop.slug)}/pages/${encodeURIComponent(page.slug)}`}
                   className="w-fit text-(--sf-primary) hover:underline"
                 >
                   {page.title}
@@ -315,10 +315,10 @@ export function StorefrontError({ message, retry }: { message: string; retry: ()
 
 function ProductGrid({
   products,
-  shopId,
+  shopSlug,
 }: {
   products: PublicProduct[]
-  shopId: number
+  shopSlug: string
 }) {
   return (
     <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -334,7 +334,7 @@ function ProductGrid({
             return (
               <Link
                 key={product.id}
-                to={`/s/${shopId}/p/${encodeURIComponent(product.slug)}`}
+                to={`/s/${encodeURIComponent(shopSlug)}/p/${encodeURIComponent(product.slug)}`}
                 className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sf-primary)"
                 aria-label={`${product.name} বিস্তারিত দেখুন`}
               >
@@ -420,19 +420,18 @@ function Banner({ banner }: { banner: StorefrontResponse["storefront"]["banners"
 }
 
 const ShopStorefrontPage = () => {
-  const { shopId } = useParams<{ shopId: string }>()
-  const numericShopId =
-    shopId && /^[1-9]\d*$/.test(shopId) ? Number(shopId) : null
+  const { shopSlug } = useParams<{ shopSlug: string }>()
+  const slug = shopSlug?.trim() ?? ""
   const load = useCallback(
     (signal: AbortSignal) =>
-      numericShopId === null
+      slug === ""
         ? Promise.reject(new StorefrontApiError(404, "Store not found"))
-        : getStorefront(numericShopId, signal),
-    [numericShopId]
+        : getStorefront(slug, signal),
+    [slug]
   )
   const { state, retry } = useStorefrontResource(load)
 
-  if (numericShopId === null || state.status === "notFound") return <NotFound />
+  if (slug === "" || state.status === "notFound") return <NotFound />
   if (state.status === "loading") {
     return (
       <div className="min-h-screen bg-background">
@@ -463,7 +462,7 @@ const ShopStorefrontPage = () => {
           ))}
         </section>
       ) : null}
-      <ProductGrid products={data.products} shopId={data.shop.id} />
+      <ProductGrid products={data.products} shopSlug={data.shop.slug} />
     </StorefrontShell>
   )
 }

@@ -125,8 +125,8 @@ app.use("/api/shop/support", adminSupportRoutes);
 app.use("/api/shop/expenses", adminExpenseRoutes);
 app.use("/api/shop/ownership", adminOwnershipRoutes);
 
-// External shop API — authenticated per-shop API key (`/s/:shopId/api/*`)
-app.use("/s/:shopId/api", externalShopApiRoutes);
+// External shop API — authenticated per-shop API key (`/s/:shopSlug/api/*`)
+app.use("/s/:shopSlug/api", externalShopApiRoutes);
 
 // Local uploads — served before the SPA fallback
 app.use(

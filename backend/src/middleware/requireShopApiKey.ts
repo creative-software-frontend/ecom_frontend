@@ -1,7 +1,15 @@
 import type { NextFunction, Request, Response } from "express";
 import { apiKeyMatchesHash } from "../lib/apiKey.js";
-import { parseId } from "../lib/parseId.js";
 import { prisma } from "../lib/prisma.js";
+
+const MAX_SLUG_LENGTH = 120;
+
+function normalizeShopSlug(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  if (normalized.length === 0 || normalized.length > MAX_SLUG_LENGTH) return null;
+  return normalized;
+}
 
 function extractApiKey(req: Request): string | null {
   const headerKey = req.get("api-key")?.trim();
@@ -16,7 +24,7 @@ function extractApiKey(req: Request): string | null {
 }
 
 /**
- * Authenticates `/s/:shopId/api/*` requests with a shop-scoped API key.
+ * Authenticates `/s/:shopSlug/api/*` requests with a shop-scoped API key.
  * The key is hashed before storage, so only the digest is ever compared.
  */
 export async function requireShopApiKey(
@@ -24,8 +32,8 @@ export async function requireShopApiKey(
   res: Response,
   next: NextFunction,
 ) {
-  const shopId = parseId(req.params.shopId);
-  if (shopId === null) {
+  const shopSlug = normalizeShopSlug(req.params.shopSlug);
+  if (shopSlug === null) {
     return res.status(404).json({ success: false, message: "Shop not found" });
   }
 
@@ -36,8 +44,8 @@ export async function requireShopApiKey(
 
   try {
     const shop = await prisma.shop.findUnique({
-      where: { id: shopId },
-      select: { id: true, name: true, status: true, apiKeyHash: true },
+      where: { slug: shopSlug },
+      select: { id: true, name: true, slug: true, status: true, apiKeyHash: true },
     });
 
     if (!shop || !shop.apiKeyHash) {

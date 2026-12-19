@@ -5,12 +5,12 @@ import {
   ExternalLink,
   FileEdit,
   Link2,
-  MoreHorizontal,
   Plus,
   Search,
   Star,
   Trash2,
   Download,
+  MoreVertical,
 } from "lucide-react"
 import { useAuth } from "../../auth/AuthProvider"
 import { can } from "../../lib/permissions"
@@ -47,16 +47,17 @@ function productThumb(images: unknown): string | null {
   return typeof first === "string" && first ? first : null
 }
 
-function publicLandingPath(shopId: number, landingId?: number) {
+function publicLandingPath(shopSlug: string, landingId?: number) {
+  const segment = encodeURIComponent(shopSlug)
   return landingId
-    ? `/s/${shopId}/landing/${landingId}`
-    : `/s/${shopId}/landing`
+    ? `/s/${segment}/landing/${landingId}`
+    : `/s/${segment}/landing`
 }
 
 export default function LandingPagesPage() {
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
-  const shopId = user?.shopId ?? null
+  const shopSlug = user?.shop?.slug?.trim() || null
   const canCreate = can(user, "pages", "create")
   const canUpdate = can(user, "pages", "update")
   const canDelete = can(user, "pages", "delete")
@@ -282,10 +283,10 @@ export default function LandingPagesPage() {
       name: "Public Links",
       minWidth: "220px",
       cell: (row) => {
-        if (!shopId)
+        if (!shopSlug)
           return <span className="text-xs text-(--text-muted)">—</span>
-        const specificPath = publicLandingPath(shopId, row.id)
-        const primaryPath = publicLandingPath(shopId)
+        const specificPath = publicLandingPath(shopSlug, row.id)
+        const primaryPath = publicLandingPath(shopSlug)
         const isLive = row.status === "published"
         return (
           <div className="flex flex-wrap items-center gap-1.5 py-2">
@@ -334,7 +335,7 @@ export default function LandingPagesPage() {
         return (
           <PortalActionMenu
             label={`Actions for ${row.title}`}
-            trigger={<MoreHorizontal className="size-4" />}
+            trigger={<MoreVertical className="size-4" />}
             triggerClassName="inline-flex size-8 items-center justify-center rounded-md text-(--text-muted) hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
           >
             {(close) => (
@@ -347,9 +348,9 @@ export default function LandingPagesPage() {
                   <FileEdit className="size-3.5" />
                   Edit
                 </Link>
-                {isPublished && shopId ? (
+                {isPublished && shopSlug ? (
                   <a
-                    href={publicLandingPath(shopId, row.id)}
+                    href={publicLandingPath(shopSlug, row.id)}
                     target="_blank"
                     rel="noreferrer"
                     onClick={close}

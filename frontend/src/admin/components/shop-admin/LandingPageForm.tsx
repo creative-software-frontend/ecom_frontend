@@ -33,7 +33,8 @@ import { ImageUploadField } from "../common/ImageUploadField"
 import { InlineNotice } from "../common/InlineNotice"
 import { LoadingState } from "../common/LoadingState"
 import { ErrorState } from "../common/ErrorState"
-import { FieldError, FieldLabel, FormToggle } from "../settings/SettingsField" 
+import { FieldError, FieldLabel, FormToggle } from "../settings/SettingsField"
+import { useAuth } from "../../auth/AuthProvider" 
 
 type LandingPageFormProps = {
   mode: "create" | "edit"
@@ -132,6 +133,11 @@ export function LandingPageForm({
   submitError,
   onDismissSubmitError,
 }: LandingPageFormProps) {
+  const { state } = useAuth()
+  const shopSlug =
+    state.status === "authenticated"
+      ? (state.user.shop?.slug ?? "").trim()
+      : ""
   const [galleryUploading, setGalleryUploading] = useState(false)
   const [galleryError, setGalleryError] = useState<string | null>(null)
 
@@ -231,7 +237,9 @@ export function LandingPageForm({
   }
 
   const publicPath =
-    shopId && landingId ? `/s/${shopId}/landing/${landingId}` : null
+    shopId && shopSlug && landingId
+      ? `/s/${encodeURIComponent(shopSlug)}/landing/${landingId}`
+      : null
 
   return (
     <form onSubmit={(e) => void submitHandler(e)} className="space-y-4">
@@ -379,7 +387,7 @@ export function LandingPageForm({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-(--text-primary)">Set as primary landing page</p>
-                <p className="mt-1 text-xs text-(--text-muted)">Primary published landing pages resolve at /s/&lt;shopId&gt;/landing.</p>
+                <p className="mt-1 text-xs text-(--text-muted)">Primary published landing pages resolve at /s/&lt;shopSlug&gt;/landing.</p>
               </div>
               <FormToggle
                 aria-label="Set as primary landing page"

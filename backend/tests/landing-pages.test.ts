@@ -385,13 +385,13 @@ describe("Public storefront landing + order landing attribution", () => {
       product: { ...sampleProduct, description: null, reviews: [], variants: [], seo: null, specifications: null, shortDescription: null, badge: null, subcategory: null, productType: "single", sizeOptions: null, colorOptions: null, isFeatured: false, isFreeShipping: false, maxOrderQty: null, stockQuantity: 10, discountPercent: 0, category: "General", brandName: "Brand", orderFormConfig: null },
     });
 
-    const landing = await request(app).get("/api/storefront/7/landing");
+    const landing = await request(app).get("/api/storefront/shop-7/landing");
     expect(landing.status).toBe(200);
     expect(landing.body.data.landingPage.id).toBe(101);
     expect(landing.body.data.product.buyingPrice).toBeUndefined();
 
     prismaMock.landingPage.findFirst.mockResolvedValueOnce(null);
-    const missing = await request(app).get("/api/storefront/7/landing/999");
+    const missing = await request(app).get("/api/storefront/shop-7/landing/999");
     expect(missing.status).toBe(404);
   });
 

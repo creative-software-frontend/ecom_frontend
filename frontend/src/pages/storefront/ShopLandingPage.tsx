@@ -84,8 +84,8 @@ function pickConfig(raw: unknown): LandingPageConfig {
 }
 
 export default function ShopLandingPage() {
-  const { shopId, landingId } = useParams<{ shopId: string; landingId?: string }>()
-  const numericShopId = shopId && /^[1-9]\d*$/.test(shopId) ? Number(shopId) : null
+  const { shopSlug, landingId } = useParams<{ shopSlug: string; landingId?: string }>()
+  const slug = shopSlug?.trim() ?? ""
   const numericLandingId =
     landingId === undefined
       ? undefined
@@ -95,18 +95,18 @@ export default function ShopLandingPage() {
 
   const load = useCallback(
     (signal: AbortSignal): Promise<StorefrontLandingResponse> => {
-      if (numericShopId === null) {
+      if (slug === "") {
         return Promise.reject(new StorefrontApiError(404, "Store not found"))
       }
       if (numericLandingId === null) {
         return Promise.reject(new StorefrontApiError(404, "Landing page not found"))
       }
       if (numericLandingId === undefined) {
-        return getStorefrontLanding(numericShopId, signal)
+        return getStorefrontLanding(slug, signal)
       }
-      return getStorefrontLandingById(numericShopId, numericLandingId, signal)
+      return getStorefrontLandingById(slug, numericLandingId, signal)
     },
-    [numericShopId, numericLandingId]
+    [slug, numericLandingId]
   )
 
   const { state, retry } = useStorefrontResource(load)
@@ -138,7 +138,7 @@ export default function ShopLandingPage() {
     images[0] ||
     null
 
-  if (numericShopId === null || numericLandingId === null) return <NotFound />
+  if (slug === "" || numericLandingId === null) return <NotFound />
   if (state.status === "loading") {
     return (
       <div className="min-h-screen bg-white">
@@ -218,7 +218,7 @@ export default function ShopLandingPage() {
     >
       <header className="sticky top-0 z-30 border-b border-black/10 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
-          <Link to={`/s/${shop.id}`} className="flex min-w-0 items-center gap-3">
+          <Link to={`/s/${encodeURIComponent(shop.slug)}`} className="flex min-w-0 items-center gap-3">
             {store.logo ? (
               <img src={store.logo} alt="" className="size-10 shrink-0 rounded-md border border-black/10 object-cover" />
             ) : null}
@@ -229,7 +229,7 @@ export default function ShopLandingPage() {
           </Link>
           <div className="ml-auto flex items-center gap-2">
             <Link
-              to={`/s/${shop.id}`}
+              to={`/s/${encodeURIComponent(shop.slug)}`}
               className="hidden min-h-9 items-center rounded-md border border-black/10 px-3 text-sm font-medium text-[#171717] hover:bg-black/[0.03] sm:inline-flex"
             >
               সব পণ্য
@@ -547,9 +547,9 @@ export default function ShopLandingPage() {
           <div>
             <p className="text-sm font-semibold text-[#171717]">পেজ</p>
             <div className="mt-2 flex flex-col gap-1 text-sm">
-              <Link to={`/s/${shop.id}`} className="text-black/65 hover:text-[#171717]">স্টোর হোম</Link>
+              <Link to={`/s/${encodeURIComponent(shop.slug)}`} className="text-black/65 hover:text-[#171717]">স্টোর হোম</Link>
               {pages.map((page) => (
-                <Link key={page.id} to={`/s/${shop.id}/pages/${encodeURIComponent(page.slug)}`} className="text-black/65 hover:text-[#171717]">
+                <Link key={page.id} to={`/s/${encodeURIComponent(shop.slug)}/pages/${encodeURIComponent(page.slug)}`} className="text-black/65 hover:text-[#171717]">
                   {page.title}
                 </Link>
               ))}

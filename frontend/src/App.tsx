@@ -200,7 +200,7 @@ export function App() {
         <Route path="p/ling-long" element={<LingLong />} />
 
         <Route
-          path="/s/:shopId"
+          path="/s/:shopSlug"
           element={
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ShopStorefrontPage />
@@ -208,7 +208,7 @@ export function App() {
           }
         />
         <Route
-          path="/s/:shopId/p/:productSlug"
+          path="/s/:shopSlug/p/:productSlug"
           element={
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ShopProductPage />
@@ -216,7 +216,7 @@ export function App() {
           }
         />
         <Route
-          path="/s/:shopId/pages/:pageSlug"
+          path="/s/:shopSlug/pages/:pageSlug"
           element={
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ShopCmsPage />
@@ -224,7 +224,7 @@ export function App() {
           }
         />
         <Route
-          path="/s/:shopId/landing"
+          path="/s/:shopSlug/landing"
           element={
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ShopLandingPage />
@@ -232,7 +232,7 @@ export function App() {
           }
         />
         <Route
-          path="/s/:shopId/landing/:landingId"
+          path="/s/:shopSlug/landing/:landingId"
           element={
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ShopLandingPage />

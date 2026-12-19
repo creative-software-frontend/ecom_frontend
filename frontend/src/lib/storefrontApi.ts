@@ -316,55 +316,60 @@ async function request<T>(
   return envelope.data as T
 }
 
+/** Public storefront URLs are keyed by slug — never by the numeric shop ID. */
+function encodeShopSlug(shopSlug: string): string {
+  return encodeURIComponent(shopSlug.trim().toLowerCase())
+}
+
 export function getStorefront(
-  shopId: number | string,
+  shopSlug: string,
   signal?: AbortSignal
 ): Promise<StorefrontResponse> {
   return request<StorefrontResponse>(
-    `/storefront/${encodeURIComponent(String(shopId))}`,
+    `/storefront/${encodeShopSlug(shopSlug)}`,
     { signal }
   )
 }
 
 export function getStorefrontProduct(
-  shopId: number | string,
+  shopSlug: string,
   productSlug: string,
   signal?: AbortSignal
 ): Promise<StorefrontProductResponse> {
   return request<StorefrontProductResponse>(
-    `/storefront/${encodeURIComponent(String(shopId))}/products/${encodeURIComponent(productSlug)}`,
+    `/storefront/${encodeShopSlug(shopSlug)}/products/${encodeURIComponent(productSlug)}`,
     { signal }
   )
 }
 
 export function getStorefrontPage(
-  shopId: number | string,
+  shopSlug: string,
   pageSlug: string,
   signal?: AbortSignal
 ): Promise<StorefrontPageResponse> {
   return request<StorefrontPageResponse>(
-    `/storefront/${encodeURIComponent(String(shopId))}/pages/${encodeURIComponent(pageSlug)}`,
+    `/storefront/${encodeShopSlug(shopSlug)}/pages/${encodeURIComponent(pageSlug)}`,
     { signal }
   )
 }
 
 export function getStorefrontLanding(
-  shopId: number | string,
+  shopSlug: string,
   signal?: AbortSignal
 ): Promise<StorefrontLandingResponse> {
   return request<StorefrontLandingResponse>(
-    `/storefront/${encodeURIComponent(String(shopId))}/landing`,
+    `/storefront/${encodeShopSlug(shopSlug)}/landing`,
     { signal }
   )
 }
 
 export function getStorefrontLandingById(
-  shopId: number | string,
+  shopSlug: string,
   landingId: number | string,
   signal?: AbortSignal
 ): Promise<StorefrontLandingResponse> {
   return request<StorefrontLandingResponse>(
-    `/storefront/${encodeURIComponent(String(shopId))}/landing/${encodeURIComponent(String(landingId))}`,
+    `/storefront/${encodeShopSlug(shopSlug)}/landing/${encodeURIComponent(String(landingId))}`,
     { signal }
   )
 }

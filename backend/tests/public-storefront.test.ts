@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type SelectMap = Record<string, unknown>;
 
 type ShopQueryArgs = {
-  where: { id: number; status: string };
+  where: { slug: string; status: string };
   select: SelectMap;
 };
 
@@ -371,7 +371,7 @@ beforeEach(() => {
 
   prismaMock.shop.findFirst.mockImplementation(async (args: ShopQueryArgs) => {
     capturedShopArgs = args;
-    return args.where.id === shopRow.id && args.where.status === "active"
+    return args.where.slug === shopRow.slug && args.where.status === "active"
       ? shopRow
       : null;
   });
@@ -463,9 +463,9 @@ describe("Public storefront — inactive/nonexistent shops", () => {
     );
 
     const paths = [
-      "/api/storefront/999",
-      "/api/storefront/999/products/ashwagandha",
-      "/api/storefront/999/pages/about",
+      "/api/storefront/no-such-shop",
+      "/api/storefront/no-such-shop/products/ashwagandha",
+      "/api/storefront/no-such-shop/pages/about",
     ];
 
     for (const path of paths) {
@@ -475,7 +475,7 @@ describe("Public storefront — inactive/nonexistent shops", () => {
     }
 
     expect(capturedShopArgs).toEqual({
-      where: { id: 999, status: "active" },
+      where: { slug: "no-such-shop", status: "active" },
       select: {
         id: true,
         name: true,
@@ -493,34 +493,46 @@ describe("Public storefront — inactive/nonexistent shops", () => {
     expect(prismaMock.page.findFirst).not.toHaveBeenCalled();
   });
 
-  it("404 for invalid shop ids and blank slugs without touching the database", async () => {
+  it("404 for blank/unknown shop slugs (no numeric ID fallback) and blank product/page slugs", async () => {
+    prismaMock.shop.findFirst.mockResolvedValue(null);
+
     const blankShop = await request(app).get("/api/storefront/%20%20");
-    const nonNumericShop = await request(app).get("/api/storefront/abc");
+    const numericShop = await request(app).get("/api/storefront/7");
     const zeroShop = await request(app).get("/api/storefront/0");
     const negativeShop = await request(app).get("/api/storefront/-5");
-    const blankProduct = await request(app).get(
-      "/api/storefront/7/products/%20",
-    );
-    const blankPage = await request(app).get("/api/storefront/7/pages/%20");
 
-    for (const res of [
-      blankShop,
-      nonNumericShop,
-      zeroShop,
-      negativeShop,
-      blankProduct,
-      blankPage,
-    ]) {
+    for (const res of [blankShop, numericShop, zeroShop, negativeShop]) {
       expect(res.status).toBe(404);
-      expect(res.body.success).toBe(false);
+      expect(res.body).toEqual({ success: false, message: "Store not found" });
     }
-    expect(prismaMock.shop.findFirst).not.toHaveBeenCalled();
+
+    // Numeric IDs are treated as literal slugs (no parseId fallback). Since no
+    // shop has slug "7"/"0"/"-5", lookup runs and returns not-found.
+    expect(prismaMock.shop.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: "7", status: "active" } }),
+    );
+    expect(prismaMock.shop.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: "0", status: "active" } }),
+    );
+    expect(prismaMock.shop.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: "-5", status: "active" } }),
+    );
+
+    const blankProduct = await request(app).get(
+      "/api/storefront/herb-shop/products/%20",
+    );
+    const blankPage = await request(app).get("/api/storefront/herb-shop/pages/%20");
+
+    expect(blankProduct.status).toBe(404);
+    expect(blankProduct.body.message).toBe("Product not found");
+    expect(blankPage.status).toBe(404);
+    expect(blankPage.body.message).toBe("Page not found");
   });
 });
 
-describe("GET /api/storefront/:shopId", () => {
-  it("200 with shop-scoped shell, active banners, CourierSettings delivery and safe products", async () => {
-    const res = await request(app).get("/api/storefront/7");
+describe("GET /api/storefront/:shopSlug", () => {
+  it("200 with shop-scoped shell, active banners, CourierSettings delivery and safe products (accepts mixed-case slug)", async () => {
+    const res = await request(app).get("/api/storefront/ Herb-Shop ");
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -604,7 +616,7 @@ describe("GET /api/storefront/:shopId", () => {
     });
 
     expect(capturedShopArgs?.where).toEqual({
-      id: 7,
+      slug: "herb-shop",
       status: "active",
     });
     expect(capturedProductListArgs?.where).toEqual({
@@ -694,7 +706,7 @@ describe("GET /api/storefront/:shopId", () => {
     prismaMock.courierSettings.findUnique.mockResolvedValue(null);
     prismaMock.orderSettings.findUnique.mockResolvedValue(null);
 
-    const res = await request(app).get("/api/storefront/7");
+    const res = await request(app).get("/api/storefront/herb-shop");
 
     expect(res.status).toBe(200);
     expect(res.body.data.store).toEqual({
@@ -755,7 +767,7 @@ describe("GET /api/storefront/:shopId", () => {
       },
     );
 
-    const res = await request(app).get("/api/storefront/7");
+    const res = await request(app).get("/api/storefront/herb-shop");
 
     expect(res.status).toBe(200);
     expect(res.body.data.marketing).toEqual({
@@ -765,7 +777,7 @@ describe("GET /api/storefront/:shopId", () => {
     });
 
     prismaMock.marketingSettings.findUnique.mockResolvedValueOnce(null);
-    const missing = await request(app).get("/api/storefront/7");
+    const missing = await request(app).get("/api/storefront/herb-shop");
     expect(missing.status).toBe(200);
     expect(missing.body.data.marketing).toEqual({
       fbPixelId: null,
@@ -786,7 +798,7 @@ describe("GET /api/storefront/:shopId", () => {
       freeDeliveryAbove: 3500,
     });
 
-    const res = await request(app).get("/api/storefront/7");
+    const res = await request(app).get("/api/storefront/herb-shop");
 
     expect(res.status).toBe(200);
     expect(res.body.data.delivery).toEqual({
@@ -798,10 +810,10 @@ describe("GET /api/storefront/:shopId", () => {
   });
 });
 
-describe("GET /api/storefront/:shopId/products/:productSlug", () => {
+describe("GET /api/storefront/:shopSlug/products/:productSlug", () => {
   it("200 for an active public product with approved reviews and shop shell", async () => {
     const res = await request(app).get(
-      "/api/storefront/7/products/ashwagandha",
+      "/api/storefront/herb-shop/products/ashwagandha",
     );
 
     expect(res.status).toBe(200);
@@ -870,7 +882,7 @@ describe("GET /api/storefront/:shopId/products/:productSlug", () => {
   it("404 when the product is blocked, non-public or missing", async () => {
     productFixture.isBlocked = true;
     const blocked = await request(app).get(
-      "/api/storefront/7/products/ashwagandha",
+      "/api/storefront/herb-shop/products/ashwagandha",
     );
     expect(blocked.status).toBe(404);
     expect(blocked.body).toEqual({
@@ -881,7 +893,7 @@ describe("GET /api/storefront/:shopId/products/:productSlug", () => {
     productFixture.isBlocked = false;
     productFixture.isPublic = false;
     const nonPublic = await request(app).get(
-      "/api/storefront/7/products/ashwagandha",
+      "/api/storefront/herb-shop/products/ashwagandha",
     );
     expect(nonPublic.status).toBe(404);
 
@@ -893,7 +905,7 @@ describe("GET /api/storefront/:shopId/products/:productSlug", () => {
       },
     );
     const missing = await request(app).get(
-      "/api/storefront/7/products/no-such-product",
+      "/api/storefront/herb-shop/products/no-such-product",
     );
     expect(missing.status).toBe(404);
     expect(missing.body.message).toBe("Product not found");
@@ -907,9 +919,9 @@ describe("GET /api/storefront/:shopId/products/:productSlug", () => {
   });
 });
 
-describe("GET /api/storefront/:shopId/pages/:pageSlug", () => {
+describe("GET /api/storefront/:shopSlug/pages/:pageSlug", () => {
   it("200 for a published page with the shared shop shell", async () => {
-    const res = await request(app).get("/api/storefront/7/pages/about");
+    const res = await request(app).get("/api/storefront/herb-shop/pages/about");
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -950,7 +962,7 @@ describe("GET /api/storefront/:shopId/pages/:pageSlug", () => {
   it("404 for a draft or missing page (query enforces published status)", async () => {
     pageFixture.status = "draft";
     const draft = await request(app).get(
-      "/api/storefront/7/pages/about",
+      "/api/storefront/herb-shop/pages/about",
     );
     expect(draft.status).toBe(404);
     expect(draft.body).toEqual({ success: false, message: "Page not found" });
@@ -963,7 +975,7 @@ describe("GET /api/storefront/:shopId/pages/:pageSlug", () => {
     pageFixture.status = "published";
     prismaMock.page.findFirst.mockResolvedValueOnce(null);
     const missing = await request(app).get(
-      "/api/storefront/7/pages/no-such-page",
+      "/api/storefront/herb-shop/pages/no-such-page",
     );
     expect(missing.status).toBe(404);
     expect(missing.body.message).toBe("Page not found");

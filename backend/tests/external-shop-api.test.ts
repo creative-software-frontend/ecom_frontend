@@ -330,9 +330,10 @@ function makeUser(overrides: {
   };
 }
 
-function shopLookup(args: { where: { id: number } }) {
-  if (args.where.id === SHOP_ID) return shop7;
-  if (args.where.id === OTHER_SHOP_ID) return shop8;
+function shopLookup(args: { where: { slug?: string; id?: number } }) {
+  const slug = args.where.slug;
+  if (slug === shop7.slug || args.where.id === SHOP_ID) return shop7;
+  if (slug === shop8.slug || args.where.id === OTHER_SHOP_ID) return shop8;
   return null;
 }
 
@@ -450,7 +451,7 @@ function orderRequestBody(overrides: Record<string, unknown> = {}) {
 
 function postExternalOrder(
   body: Record<string, unknown>,
-  path = `/s/${SHOP_ID}/api/orders`,
+  path = `/s/${shop7.slug}/api/orders`,
 ) {
   return request(app).post(path).set("api-key", SHOP_KEY).send(body);
 }
@@ -561,33 +562,44 @@ describe("Shop API key management", () => {
 
 describe("External shop product API", () => {
   it("401 without a key, with a wrong key and with a cross-shop key", async () => {
-    const missing = await request(app).get(`/s/${SHOP_ID}/api/products`);
+    const missing = await request(app).get(`/s/${shop7.slug}/api/products`);
     expect(missing.status).toBe(401);
     expect(missing.body.message).toBe("Unauthorized");
     expect(prismaMock.shop.findUnique).not.toHaveBeenCalled();
 
     const wrong = await request(app)
-      .get(`/s/${SHOP_ID}/api/products`)
+      .get(`/s/${shop7.slug}/api/products`)
       .set("api-key", "dzk_live_wrong");
     expect(wrong.status).toBe(401);
     expect(wrong.body.message).toBe("Invalid API key.");
 
     const crossShop = await request(app)
-      .get(`/s/${OTHER_SHOP_ID}/api/products`)
+      .get(`/s/${shop8.slug}/api/products`)
       .set("api-key", SHOP_KEY);
     expect(crossShop.status).toBe(401);
     expect(crossShop.body.message).toBe("Invalid API key.");
+
+    // Hard cutover: numeric ID is treated as a slug literal, so /s/7/... does
+    // NOT resolve shop #7 (slug "shop-7"). Unknown slug => same 401 as before.
+    const numericId = await request(app)
+      .get(`/s/${SHOP_ID}/api/products`)
+      .set("api-key", SHOP_KEY);
+    expect(numericId.status).toBe(401);
+    expect(numericId.body.message).toBe("Invalid API key.");
+    expect(prismaMock.shop.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: String(SHOP_ID) } }),
+    );
   });
 
   it("rejects unsupported header names (x-api-key, client-api) with 401", async () => {
     const xApiKey = await request(app)
-      .get(`/s/${SHOP_ID}/api/products`)
+      .get(`/s/${shop7.slug}/api/products`)
       .set("x-api-key", SHOP_KEY);
     expect(xApiKey.status).toBe(401);
     expect(xApiKey.body.message).toBe("Unauthorized");
 
     const clientApi = await request(app)
-      .get(`/s/${SHOP_ID}/api/products`)
+      .get(`/s/${shop7.slug}/api/products`)
       .set("client-api", SHOP_KEY);
     expect(clientApi.status).toBe(401);
     expect(clientApi.body.message).toBe("Unauthorized");
@@ -600,16 +612,28 @@ describe("External shop product API", () => {
     });
 
     const res = await request(app)
-      .get(`/s/${SHOP_ID}/api/products`)
+      .get(`/s/${shop7.slug}/api/products`)
       .set("api-key", SHOP_KEY);
 
     expect(res.status).toBe(403);
     expect(res.body.message).toBe("This shop is currently inactive.");
   });
 
+  it("normalizes shop slug (trim + lowercase) for external API auth", async () => {
+    const res = await request(app)
+      .get("/s/%20Shop-7%20/api/products")
+      .set("api-key", SHOP_KEY);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(prismaMock.shop.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: "shop-7" } }),
+    );
+  });
+
   it("supports /products and /product, scopes to the shop and returns import fields", async () => {
     const plural = await request(app)
-      .get(`/s/${SHOP_ID}/api/products`)
+      .get(`/s/${shop7.slug}/api/products`)
       .set("api-key", SHOP_KEY);
 
     expect(plural.status).toBe(200);
@@ -763,7 +787,7 @@ describe("External shop product API", () => {
     }
 
     const singular = await request(app)
-      .get(`/s/${SHOP_ID}/api/product`)
+      .get(`/s/${shop7.slug}/api/product`)
       .set("api-key", SHOP_KEY);
     expect(singular.status).toBe(200);
     expect(singular.body.data.items).toHaveLength(2);
@@ -785,7 +809,7 @@ describe("External shop product API", () => {
 
   it("accepts a Bearer token and applies the search filter", async () => {
     const res = await request(app)
-      .get(`/s/${SHOP_ID}/api/products?q=SKU-A&limit=10`)
+      .get(`/s/${shop7.slug}/api/products?q=SKU-A&limit=10`)
       .set("Authorization", `Bearer ${SHOP_KEY}`);
 
     expect(res.status).toBe(200);
@@ -896,7 +920,7 @@ describe("External shop order API", () => {
     const first = await postExternalOrder(orderRequestBody());
     const second = await postExternalOrder(
       orderRequestBody(),
-      `/s/${SHOP_ID}/api/order`,
+      `/s/${shop7.slug}/api/order`,
     );
 
     expect(first.status).toBe(201);

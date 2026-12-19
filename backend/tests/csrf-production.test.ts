@@ -17,7 +17,7 @@ function makeProdApp() {
   app.use(cookieParser());
   app.use("/api", csrfOriginGuard);
   app.post("/api/test", (_req, res) => res.json({ success: true }));
-  app.post("/s/1/api/orders", (_req, res) => res.json({ success: true }));
+  app.post("/s/my-shop/api/orders", (_req, res) => res.json({ success: true }));
   return app;
 }
 
@@ -51,8 +51,8 @@ describe("csrfOriginGuard in production mode", () => {
     expect(res.status).toBe(403);
   });
 
-  it("does not apply CSRF Origin guard to external shop API (/s/:shopId/api/*)", async () => {
-    const res = await request(app).post("/s/1/api/orders");
+  it("does not apply CSRF Origin guard to external shop API (/s/:shopSlug/api/*)", async () => {
+    const res = await request(app).post("/s/my-shop/api/orders");
     expect(res.status).toBe(200);
   });
 });

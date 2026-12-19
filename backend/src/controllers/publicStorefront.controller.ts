@@ -103,9 +103,9 @@ type OrderSettingsRow = NonNullable<
 
 function normalizeSlug(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_SLUG_LENGTH) return null;
-  return trimmed;
+  const normalized = value.trim().toLowerCase();
+  if (normalized.length === 0 || normalized.length > MAX_SLUG_LENGTH) return null;
+  return normalized;
 }
 
 function notFound(res: Response, message: string) {
@@ -119,9 +119,9 @@ function serverError(res: Response, context: string, error: unknown) {
     .json({ success: false, message: "Internal server error" });
 }
 
-async function resolveActiveShop(shopId: number): Promise<ActiveShop | null> {
+async function resolveActiveShop(shopSlug: string): Promise<ActiveShop | null> {
   return prisma.shop.findFirst({
-    where: { id: shopId, status: "active" },
+    where: { slug: shopSlug, status: "active" },
     select: {
       id: true,
       name: true,
@@ -385,15 +385,15 @@ function toPublicLandingPage(page: LandingPagePayload) {
 }
 
 /* ================================================================
-   GET /api/storefront/:shopId
+   GET /api/storefront/:shopSlug
    ================================================================ */
 
 export async function getPublicStorefront(req: Request, res: Response) {
-  const shopId = parseId(req.params.shopId);
-  if (shopId === null) return notFound(res, "Store not found");
+  const shopSlug = normalizeSlug(req.params.shopSlug);
+  if (shopSlug === null) return notFound(res, "Store not found");
 
   try {
-    const shop = await resolveActiveShop(shopId);
+    const shop = await resolveActiveShop(shopSlug);
     if (!shop) return notFound(res, "Store not found");
 
     const [shell, products] = await Promise.all([
@@ -424,18 +424,18 @@ export async function getPublicStorefront(req: Request, res: Response) {
 }
 
 /* ================================================================
-   GET /api/storefront/:shopId/products/:productSlug
+   GET /api/storefront/:shopSlug/products/:productSlug
    ================================================================ */
 
 export async function getPublicStorefrontProduct(req: Request, res: Response) {
-  const shopId = parseId(req.params.shopId);
-  if (shopId === null) return notFound(res, "Store not found");
+  const shopSlug = normalizeSlug(req.params.shopSlug);
+  if (shopSlug === null) return notFound(res, "Store not found");
 
   const productSlug = normalizeSlug(req.params.productSlug);
   if (productSlug === null) return notFound(res, "Product not found");
 
   try {
-    const shop = await resolveActiveShop(shopId);
+    const shop = await resolveActiveShop(shopSlug);
     if (!shop) return notFound(res, "Store not found");
 
     const [shell, product] = await Promise.all([
@@ -468,18 +468,18 @@ export async function getPublicStorefrontProduct(req: Request, res: Response) {
 }
 
 /* ================================================================
-   GET /api/storefront/:shopId/pages/:pageSlug
+   GET /api/storefront/:shopSlug/pages/:pageSlug
    ================================================================ */
 
 export async function getPublicStorefrontPage(req: Request, res: Response) {
-  const shopId = parseId(req.params.shopId);
-  if (shopId === null) return notFound(res, "Store not found");
+  const shopSlug = normalizeSlug(req.params.shopSlug);
+  if (shopSlug === null) return notFound(res, "Store not found");
 
   const pageSlug = normalizeSlug(req.params.pageSlug);
   if (pageSlug === null) return notFound(res, "Page not found");
 
   try {
-    const shop = await resolveActiveShop(shopId);
+    const shop = await resolveActiveShop(shopSlug);
     if (!shop) return notFound(res, "Store not found");
 
     const [shell, page] = await Promise.all([
@@ -517,15 +517,15 @@ export async function getPublicStorefrontPage(req: Request, res: Response) {
 }
 
 /* ================================================================
-   GET /api/storefront/:shopId/landing
+   GET /api/storefront/:shopSlug/landing
    ================================================================ */
 
 export async function getPublicStorefrontLanding(req: Request, res: Response) {
-  const shopId = parseId(req.params.shopId);
-  if (shopId === null) return notFound(res, "Store not found");
+  const shopSlug = normalizeSlug(req.params.shopSlug);
+  if (shopSlug === null) return notFound(res, "Store not found");
 
   try {
-    const shop = await resolveActiveShop(shopId);
+    const shop = await resolveActiveShop(shopSlug);
     if (!shop) return notFound(res, "Store not found");
 
     const landingPage = await prisma.landingPage.findFirst({
@@ -567,20 +567,20 @@ export async function getPublicStorefrontLanding(req: Request, res: Response) {
 }
 
 /* ================================================================
-   GET /api/storefront/:shopId/landing/:landingId
+   GET /api/storefront/:shopSlug/landing/:landingId
    ================================================================ */
 
 export async function getPublicStorefrontLandingById(
   req: Request,
   res: Response,
 ) {
-  const shopId = parseId(req.params.shopId);
-  if (shopId === null) return notFound(res, "Store not found");
+  const shopSlug = normalizeSlug(req.params.shopSlug);
+  if (shopSlug === null) return notFound(res, "Store not found");
   const landingId = parseId(req.params.landingId);
   if (landingId === null) return notFound(res, "Landing page not found");
 
   try {
-    const shop = await resolveActiveShop(shopId);
+    const shop = await resolveActiveShop(shopSlug);
     if (!shop) return notFound(res, "Store not found");
 
     const landingPage = await prisma.landingPage.findFirst({

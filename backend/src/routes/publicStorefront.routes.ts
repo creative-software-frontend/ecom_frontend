@@ -9,10 +9,10 @@ import {
 
 const router = Router();
 
-router.get("/:shopId", getPublicStorefront);
-router.get("/:shopId/landing", getPublicStorefrontLanding);
-router.get("/:shopId/landing/:landingId", getPublicStorefrontLandingById);
-router.get("/:shopId/products/:productSlug", getPublicStorefrontProduct);
-router.get("/:shopId/pages/:pageSlug", getPublicStorefrontPage);
+router.get("/:shopSlug", getPublicStorefront);
+router.get("/:shopSlug/landing", getPublicStorefrontLanding);
+router.get("/:shopSlug/landing/:landingId", getPublicStorefrontLandingById);
+router.get("/:shopSlug/products/:productSlug", getPublicStorefrontProduct);
+router.get("/:shopSlug/pages/:pageSlug", getPublicStorefrontPage);
 
 export default router;

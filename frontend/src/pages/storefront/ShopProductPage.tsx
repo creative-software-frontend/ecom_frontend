@@ -78,19 +78,18 @@ function Rating({ value }: { value: number }) {
 }
 
 const ShopProductPage = () => {
-  const { shopId, productSlug } = useParams<{
-    shopId: string
+  const { shopSlug, productSlug } = useParams<{
+    shopSlug: string
     productSlug: string
   }>()
   const [activeImage, setActiveImage] = useState(0)
-  const numericShopId =
-    shopId && /^[1-9]\d*$/.test(shopId) ? Number(shopId) : null
+  const slug = shopSlug?.trim() ?? ""
   const load = useCallback(
     (signal: AbortSignal) =>
-      numericShopId === null
+      slug === ""
         ? Promise.reject(new StorefrontApiError(404, "Store not found"))
-        : getStorefrontProduct(numericShopId, productSlug ?? "", signal),
-    [numericShopId, productSlug]
+        : getStorefrontProduct(slug, productSlug ?? "", signal),
+    [slug, productSlug]
   )
   const { state, retry } = useStorefrontResource(load)
 
@@ -104,7 +103,7 @@ const ShopProductPage = () => {
     })
   }, [state])
 
-  if (numericShopId === null || !productSlug || state.status === "notFound") {
+  if (slug === "" || !productSlug || state.status === "notFound") {
     return <NotFound />
   }
   if (state.status === "loading") {
@@ -126,7 +125,7 @@ const ShopProductPage = () => {
   const images = productImages(product.images)
   const specifications = productSpecifications(product.specifications)
   const imageIndex = images.length ? activeImage % images.length : 0
-  const backHref = `/s/${shop.id}`
+  const backHref = `/s/${encodeURIComponent(shop.slug)}`
 
   return (
     <StorefrontShell data={state.data}>
