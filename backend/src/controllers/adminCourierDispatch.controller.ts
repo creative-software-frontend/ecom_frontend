@@ -54,6 +54,22 @@ type DispatchableOrder = NonNullable<
 
 const FINAL_STATUSES = new Set(["delivered", "returned", "cancelled"]);
 
+const inFlightOrderKeys = new Set<string>();
+
+function makeDispatchLockKey(shopId: number, orderId: number): string {
+  return `${shopId}:${orderId}`;
+}
+
+function acquireDispatchLock(key: string): boolean {
+  if (inFlightOrderKeys.has(key)) return false;
+  inFlightOrderKeys.add(key);
+  return true;
+}
+
+function releaseDispatchLock(key: string): void {
+  inFlightOrderKeys.delete(key);
+}
+
 const PENDING_MESSAGE =
   "Order is pending. Confirm the order before dispatching to courier.";
 const PENDING_FIELD_ERROR = "Pending order requires confirmation first.";
@@ -511,32 +527,44 @@ export async function dispatchSingleOrder(req: Request, res: Response) {
     const account = await findUsableAccount(shopId, parsed.data.courierSlug);
     if (!account) return notConfigured(res, parsed.data.courierSlug);
 
-    const outcome = await dispatchPreparedOrder({
-      req,
-      shopId,
-      order,
-      account,
-      payload: parsed.data,
-    });
-    if (!outcome.shipment) {
+    const lockKey = makeDispatchLockKey(shopId, id);
+    if (!acquireDispatchLock(lockKey)) {
       return res.status(409).json({
         success: false,
-        message: outcome.message,
-      });
-    }
-    if (!outcome.ok) {
-      return res.status(422).json({
-        success: false,
-        message: outcome.message,
-        data: { shipment: outcome.shipment },
+        message: "Dispatch already in progress for this order.",
       });
     }
 
-    const updated = await fetchOrderDetail(id, shopId);
-    return res.status(201).json({
-      success: true,
-      data: { shipment: outcome.shipment, order: updated },
-    });
+    try {
+      const outcome = await dispatchPreparedOrder({
+        req,
+        shopId,
+        order,
+        account,
+        payload: parsed.data,
+      });
+      if (!outcome.shipment) {
+        return res.status(409).json({
+          success: false,
+          message: outcome.message,
+        });
+      }
+      if (!outcome.ok) {
+        return res.status(422).json({
+          success: false,
+          message: outcome.message,
+          data: { shipment: outcome.shipment },
+        });
+      }
+
+      const updated = await fetchOrderDetail(id, shopId);
+      return res.status(201).json({
+        success: true,
+        data: { shipment: outcome.shipment, order: updated },
+      });
+    } finally {
+      releaseDispatchLock(lockKey);
+    }
   } catch (error) {
     console.error("Error dispatching order to courier:", error);
     return res.status(500).json({ success: false, message: "Internal server error" });
@@ -617,89 +645,56 @@ export async function bulkDispatchOrders(req: Request, res: Response) {
     const account = await findUsableAccount(shopId, slug);
     if (!account) return notConfigured(res, slug);
 
-    // Confirm pending orders before any external courier API call.
-    for (const order of eligible) {
-      if (order.status !== "pending") continue;
-      const confirmed = await confirmPendingOrder(req, order, shopId);
-      if (!confirmed) {
-        results.push({
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          ok: false,
-          error: "Order status changed. Please retry the dispatch.",
-        });
-        continue;
-      }
-      order.status = "confirmed";
-    }
-
-    let dispatchable = eligible.filter((order) => order.status !== "pending");
-
-    if (slug === "steadfast") {
-      // Native bulk: one request for the whole eligible batch.
-      const bulkResults = await dispatchSteadfastBulk(
-        account,
-        dispatchable.map((order) => ({
-          order: toDispatchOrder(order),
-          params: parsed.data,
-        })),
-      );
-      for (const [index, order] of dispatchable.entries()) {
-        const result = bulkResults[index];
-        if (!result) continue;
-        const outcome = await persistDispatchResult({
-          req,
-          shopId,
-          order,
-          account,
-          payload: parsed.data,
-          result,
-        });
-        results.push(bulkItemFromOutcome(order, outcome));
-      }
-    } else {
-      if (slug === "pathao" && !account.accessToken) {
-        // One token request up front; the workers below reuse the stored token.
-        const prewarmed = await ensurePathaoAccessToken(account);
-        await persistRefreshedToken(account, prewarmed.encryptedAccessToken);
-        if (prewarmed.encryptedAccessToken) {
-          account.accessToken = prewarmed.encryptedAccessToken;
-        }
-        if (!prewarmed.token) {
-          const tokenFailure: DispatchResult = {
+    const lockedKeys: string[] = [];
+    try {
+      let dispatchable: DispatchableOrder[] = [];
+      for (const order of eligible) {
+        const lockKey = makeDispatchLockKey(shopId, order.id);
+        if (!acquireDispatchLock(lockKey)) {
+          results.push({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
             ok: false,
-            message: "Pathao access token is unavailable.",
-            consignmentId: null,
-            trackingCode: null,
-            courierStatus: null,
-            deliveryFee: null,
-            rawResponse: null,
-          };
-          for (const order of dispatchable) {
-            const outcome = await persistDispatchResult({
-              req,
-              shopId,
-              order,
-              account,
-              payload: parsed.data,
-              result: tokenFailure,
-            });
-            results.push(bulkItemFromOutcome(order, outcome));
-          }
-          dispatchable = [];
+            error: "Dispatch already in progress for this order.",
+          });
+          continue;
         }
+        lockedKeys.push(lockKey);
+        dispatchable.push(order);
       }
 
-      if (dispatchable.length > 0) {
-        const runOne = async (
-          order: DispatchableOrder,
-        ): Promise<BulkResultItem> => {
-          const result = await dispatchToCourier(
-            account,
-            toDispatchOrder(order),
-            parsed.data,
-          );
-          await persistRefreshedToken(account, result.encryptedAccessToken);
+      // Confirm pending orders before any external courier API call.
+      for (const order of dispatchable) {
+        if (order.status !== "pending") continue;
+        const confirmed = await confirmPendingOrder(req, order, shopId);
+        if (!confirmed) {
+          results.push({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            ok: false,
+            error: "Order status changed. Please retry the dispatch.",
+          });
+          // mark as no-longer dispatchable by leaving status pending
+          order.status = "pending";
+          continue;
+        }
+        order.status = "confirmed";
+      }
+
+      dispatchable = dispatchable.filter((order) => order.status !== "pending");
+
+      if (slug === "steadfast") {
+        // Native bulk: one request for the whole eligible batch.
+        const bulkResults = await dispatchSteadfastBulk(
+          account,
+          dispatchable.map((order) => ({
+            order: toDispatchOrder(order),
+            params: parsed.data,
+          })),
+        );
+        for (const [index, order] of dispatchable.entries()) {
+          const result = bulkResults[index];
+          if (!result) continue;
           const outcome = await persistDispatchResult({
             req,
             shopId,
@@ -708,10 +703,80 @@ export async function bulkDispatchOrders(req: Request, res: Response) {
             payload: parsed.data,
             result,
           });
-          return bulkItemFromOutcome(order, outcome);
-        };
-        results.push(...(await mapWithConcurrency(dispatchable, 5, runOne)));
+          results.push(bulkItemFromOutcome(order, outcome));
+        }
+      } else {
+        if (slug === "pathao" && !account.accessToken) {
+          // One token request up front; the workers below reuse the stored token.
+          const prewarmed = await ensurePathaoAccessToken(account);
+          await persistRefreshedToken(account, prewarmed.encryptedAccessToken);
+          if (prewarmed.encryptedAccessToken) {
+            account.accessToken = prewarmed.encryptedAccessToken;
+          }
+          if (!prewarmed.token) {
+            const tokenFailure: DispatchResult = {
+              ok: false,
+              message: "Pathao access token is unavailable.",
+              consignmentId: null,
+              trackingCode: null,
+              courierStatus: null,
+              deliveryFee: null,
+              rawResponse: null,
+            };
+            for (const order of dispatchable) {
+              const outcome = await persistDispatchResult({
+                req,
+                shopId,
+                order,
+                account,
+                payload: parsed.data,
+                result: tokenFailure,
+              });
+              results.push(bulkItemFromOutcome(order, outcome));
+            }
+            dispatchable = [];
+          }
+        }
+
+        if (dispatchable.length > 0) {
+          const runOne = async (
+            order: DispatchableOrder,
+          ): Promise<BulkResultItem> => {
+            const result = await dispatchToCourier(
+              account,
+              toDispatchOrder(order),
+              parsed.data,
+            );
+            await persistRefreshedToken(account, result.encryptedAccessToken);
+            if (result.encryptedAccessToken) {
+              account.accessToken = result.encryptedAccessToken;
+            }
+            const outcome = await persistDispatchResult({
+              req,
+              shopId,
+              order,
+              account,
+              payload: parsed.data,
+              result,
+            });
+            return bulkItemFromOutcome(order, outcome);
+          };
+
+          if (slug === "pathao" && dispatchable.length > 1) {
+            const [first, ...rest] = dispatchable;
+            if (first) {
+              results.push(await runOne(first));
+              if (rest.length > 0) {
+                results.push(...(await mapWithConcurrency(rest, 5, runOne)));
+              }
+            }
+          } else {
+            results.push(...(await mapWithConcurrency(dispatchable, 5, runOne)));
+          }
+        }
       }
+    } finally {
+      for (const key of lockedKeys) releaseDispatchLock(key);
     }
 
     const succeededCount = results.filter((result) => result.ok).length;

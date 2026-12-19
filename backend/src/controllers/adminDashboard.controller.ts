@@ -2,6 +2,33 @@ import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 
 const LOW_STOCK_THRESHOLD = 5;
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function toDhakaDateKey(date: Date): string {
+  return new Date(date.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function startOfDhakaDay(date: Date): Date {
+  const key = toDhakaDateKey(date);
+  return new Date(`${key}T00:00:00.000+06:00`);
+}
+
+function startOfDhakaMonth(date: Date): Date {
+  const key = toDhakaDateKey(date);
+  const monthKey = `${key.slice(0, 7)}-01`;
+  return new Date(`${monthKey}T00:00:00.000+06:00`);
+}
+
+function dhakaWeekdayName(dateKey: string): string {
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+  return dayNames[new Date(`${dateKey}T00:00:00Z`).getUTCDay()] ?? "Sun";
+}
+
+function shiftDhakaDateKey(key: string, days: number): string {
+  const shifted = new Date(new Date(`${key}T00:00:00.000Z`).getTime() + days * DAY_MS);
+  return shifted.toISOString().slice(0, 10);
+}
 
 function formatRelativeTime(date: Date, now: Date): string {
   const ms = now.getTime() - date.getTime();
@@ -17,6 +44,7 @@ function formatDateRange(start: Date, end: Date): string {
   const fmt = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
+    timeZone: "Asia/Dhaka",
   });
   return `${fmt.format(start)} – ${fmt.format(end)}`;
 }
@@ -33,21 +61,18 @@ export async function getDashboard(req: Request, res: Response) {
   try {
     const now = new Date();
 
-    // আজকের শুরু
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
+    // আজকের শুরু (Asia/Dhaka)
+    const startOfToday = startOfDhakaDay(now);
 
     // গতকালের শুরু
-    const startOfYesterday = new Date(startOfToday);
-    startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+    const startOfYesterday = new Date(startOfToday.getTime() - DAY_MS);
 
-    // এই মাসের শুরু
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    // এই মাসের শুরু (Dhaka month)
+    const startOfMonth = startOfDhakaMonth(now);
 
-    // ৭ দিন আগে
-    const sevenDaysAgo = new Date(now);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-    sevenDaysAgo.setHours(0, 0, 0, 0);
+    // ৭ দিন আগে (including today = 6 days before startOfToday)
+    const sevenDaysAgo = new Date(startOfToday.getTime() - 6 * DAY_MS);
+    const todayKey = toDhakaDateKey(now);
 
     const [
       todayOrders,
@@ -55,7 +80,8 @@ export async function getDashboard(req: Request, res: Response) {
       pendingCount,
       oldestPending,
       deliveredAgg,
-      lowStock,
+      lowStockCount,
+      lowStockTop,
       pendingList,
       recentOrders,
       shippedOrders,
@@ -85,7 +111,14 @@ export async function getDashboard(req: Request, res: Response) {
         _sum: { total: true },
         _count: { _all: true },
       }),
-      prisma.product.findMany({
+      prisma.product.count({
+        where: {
+          shopId,
+          isActive: true,
+          stockQuantity: { lt: LOW_STOCK_THRESHOLD },
+        },
+      }),
+      prisma.product.findFirst({
         where: {
           shopId,
           isActive: true,
@@ -110,7 +143,12 @@ export async function getDashboard(req: Request, res: Response) {
       }),
       prisma.order.findMany({
         where: { shopId, status: "shipped" },
-        select: { deliveryArea: true, total: true, paymentStatus: true },
+        select: {
+          deliveryArea: true,
+          total: true,
+          advance: true,
+          paymentStatus: true,
+        },
       }),
     ]);
 
@@ -118,8 +156,10 @@ export async function getDashboard(req: Request, res: Response) {
     let cod = 0;
     let bkash = 0;
     for (const o of todayOrders) {
-      if (o.paymentMethod.toLowerCase() === "cod") cod += 1;
-      else bkash += 1;
+      const method = o.paymentMethod.toLowerCase();
+      if (method === "cod") cod += 1;
+      else if (method.includes("bkash")) bkash += 1;
+      // other online methods intentionally not lumped into bkash (frontend contract keeps bkash/cod)
     }
     const todayCount = todayOrders.length;
     const changeValue = todayCount - yesterdayCount;
@@ -133,28 +173,24 @@ export async function getDashboard(req: Request, res: Response) {
     // সবচেয়ে পুরনো pending
     let oldestTime = "No pending orders";
     if (oldestPending) {
-      oldestTime = formatRelativeTime(oldestPending.createdAt, new Date());
+      oldestTime = formatRelativeTime(oldestPending.createdAt, now);
     }
 
-    // সাপ্তাহিক চার্ট
-    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    // সাপ্তাহিক চার্ট (Dhaka calendar days)
     const dayMap = new Map<string, number>();
     for (let i = 0; i < 7; i++) {
-      const d = new Date(sevenDaysAgo);
-      d.setDate(d.getDate() + i);
-      dayMap.set(d.toISOString().slice(0, 10), 0);
+      dayMap.set(shiftDhakaDateKey(toDhakaDateKey(sevenDaysAgo), i), 0);
     }
     let totalValue = 0;
     for (const o of recentOrders) {
-      const key = new Date(o.createdAt).toISOString().slice(0, 10);
+      const key = toDhakaDateKey(new Date(o.createdAt));
       if (dayMap.has(key)) {
         dayMap.set(key, (dayMap.get(key) ?? 0) + 1);
       }
       totalValue += o.total;
     }
-    const todayKey = now.toISOString().slice(0, 10);
     const days = Array.from(dayMap.entries()).map(([key, count]) => ({
-      day: dayNames[new Date(key).getDay()],
+      day: dhakaWeekdayName(key),
       count,
       active: key === todayKey,
     }));
@@ -167,9 +203,13 @@ export async function getDashboard(req: Request, res: Response) {
     let outsideDhaka = 0;
     let totalCod = 0;
     for (const o of shippedOrders) {
-      if (o.deliveryArea.toLowerCase().includes("inside")) insideDhaka += 1;
+      const area = o.deliveryArea.toLowerCase();
+      if (area.includes("inside")) insideDhaka += 1;
       else outsideDhaka += 1;
-      if (o.paymentStatus === "unpaid") totalCod += o.total;
+      const paymentStatus = o.paymentStatus.toLowerCase();
+      if (paymentStatus !== "paid") {
+        totalCod += Math.max(0, o.total - (o.advance ?? 0));
+      }
     }
 
     const deliveredAmount = deliveredAgg._sum.total ?? 0;
@@ -189,9 +229,9 @@ export async function getDashboard(req: Request, res: Response) {
             avgPerOrder,
           },
           lowStockProducts: {
-            count: lowStock.length,
-            alertText: lowStock[0]
-              ? `${lowStock[0].name} (${lowStock[0].stockQuantity} left)`
+            count: lowStockCount,
+            alertText: lowStockTop
+              ? `${lowStockTop.name} (${lowStockTop.stockQuantity} left)`
               : "All products well-stocked",
           },
         },
