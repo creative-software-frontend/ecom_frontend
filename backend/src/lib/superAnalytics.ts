@@ -107,21 +107,36 @@ function toShopStatus(status: string): ShopStatus {
     : "inactive";
 }
 
-function buildCategories(
+export function buildCategories(
   unitsByCategory: Map<string, number>,
 ): CategorySummary[] {
   let totalUnits = 0;
   for (const units of unitsByCategory.values()) totalUnits += units;
   if (totalUnits === 0) return [];
 
-  const ranked = [...unitsByCategory.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, TOP_CATEGORIES_LIMIT);
+  const sorted = [...unitsByCategory.entries()].sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+  );
 
-  return ranked.map(([name, units], index) => {
+  const hasOthersBucket = sorted.length > TOP_CATEGORIES_LIMIT;
+  const ranked = hasOthersBucket
+    ? sorted.slice(0, TOP_CATEGORIES_LIMIT - 1)
+    : sorted.slice(0, TOP_CATEGORIES_LIMIT);
+
+  const entries: Array<[string, number]> = [...ranked];
+  if (hasOthersBucket) {
+    const othersUnits = sorted
+      .slice(TOP_CATEGORIES_LIMIT - 1)
+      .reduce((sum, [, units]) => sum + units, 0);
+    if (othersUnits > 0) {
+      entries.push(["Others", othersUnits]);
+    }
+  }
+
+  return entries.map(([name, units], index) => {
     let share = Math.round((units / totalUnits) * 100);
-    if (index === ranked.length - 1) {
-      const otherShares = ranked
+    if (index === entries.length - 1) {
+      const otherShares = entries
         .slice(0, -1)
         .reduce((sum, entry) => sum + Math.round((entry[1] / totalUnits) * 100), 0);
       share = 100 - otherShares;
@@ -165,9 +180,9 @@ export async function getSuperAnalytics(): Promise<SuperAnalytics> {
     prisma.order.aggregate({
       where: {
         ...validOrderWhere,
-        paymentStatus: "unpaid",
+        paymentStatus: { not: "paid" },
       },
-      _sum: { total: true },
+      _sum: { total: true, advance: true },
     }),
     prisma.order.groupBy({
       by: ["shopId"],
@@ -316,7 +331,10 @@ export async function getSuperAnalytics(): Promise<SuperAnalytics> {
       orderPipeline: {
         totalOrders,
         orderValue: orderTotals._sum.total ?? 0,
-        unpaidAmount: unpaidTotals._sum.total ?? 0,
+        unpaidAmount: Math.max(
+          0,
+          (unpaidTotals._sum.total ?? 0) - (unpaidTotals._sum.advance ?? 0),
+        ),
         estimatedProfit,
         countsByStatus,
       },

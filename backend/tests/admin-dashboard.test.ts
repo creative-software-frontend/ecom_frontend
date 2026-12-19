@@ -36,8 +36,11 @@ function makeRes(): { res: Response; mock: MockResponse } {
   return { res: mock as unknown as Response, mock };
 }
 
-function makeReq(user: { shopId: number | null } | null = { shopId: 7 }): Request {
-  return { user } as unknown as Request;
+function makeReq(
+  user: { shopId: number | null } | null = { shopId: 7 },
+  permissions: Record<string, string[]> | undefined = { "*": ["*"] },
+): Request {
+  return { user, permissions } as unknown as Request;
 }
 
 describe("adminDashboard.controller getDashboard", () => {
@@ -188,5 +191,101 @@ describe("adminDashboard.controller getDashboard", () => {
       orderBy: { stockQuantity: "asc" },
     });
     expect(prismaMock.product.findMany).not.toHaveBeenCalled();
+  });
+
+  it("skips order queries for staff with products:read only (no PII/order leakage)", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-04-19T12:00:00.000Z"));
+
+    prismaMock.product.count.mockResolvedValueOnce(2);
+    prismaMock.product.findFirst.mockResolvedValueOnce({ name: "Tea", stockQuantity: 1 });
+
+    const { res, mock } = makeRes();
+    await getDashboard(makeReq({ shopId: 7 }, { products: ["read"] }), res);
+
+    const body = mock.json.mock.calls[0][0];
+    expect(body.success).toBe(true);
+    expect(prismaMock.order.findMany).not.toHaveBeenCalled();
+    expect(prismaMock.order.count).not.toHaveBeenCalled();
+    expect(prismaMock.order.findFirst).not.toHaveBeenCalled();
+    expect(prismaMock.order.aggregate).not.toHaveBeenCalled();
+
+    expect(body.data.metrics.newOrdersToday).toEqual({
+      count: 0,
+      change: "No access",
+      cod: 0,
+      bkash: 0,
+    });
+    expect(body.data.metrics.waitingConfirmation).toEqual({
+      count: 0,
+      oldestTime: "No access",
+    });
+    expect(body.data.metrics.deliveredRevenueMonth).toEqual({
+      amount: 0,
+      parcelCount: 0,
+      avgPerOrder: 0,
+    });
+    expect(body.data.pendingVerificationOrders).toEqual([]);
+    expect(body.data.courierSummary).toEqual({
+      readyForPickup: 0,
+      insideDhaka: 0,
+      outsideDhaka: 0,
+      totalCod: 0,
+    });
+    expect(body.data.weeklyChart.days).toHaveLength(7);
+    expect(body.data.weeklyChart.totalOrders).toBe(0);
+    expect(body.data.weeklyChart.totalValue).toBe(0);
+    expect(body.data.weeklyChart.dailyAverage).toBe(0);
+    expect(body.data.weeklyChart.dateRange).toContain("–");
+
+    expect(body.data.metrics.lowStockProducts).toEqual({
+      count: 2,
+      alertText: "Tea (1 left)",
+    });
+    expect(prismaMock.product.count).toHaveBeenCalledTimes(1);
+    expect(prismaMock.product.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips product queries for staff with orders:read only", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-04-19T12:00:00.000Z"));
+
+    prismaMock.order.findMany
+      .mockResolvedValueOnce([{ paymentMethod: "cod" }, { paymentMethod: "bkash" }]) // todayOrders
+      .mockResolvedValueOnce([]) // pendingList
+      .mockResolvedValueOnce([]) // recentOrders
+      .mockResolvedValueOnce([]); // shippedOrders
+    prismaMock.order.count
+      .mockResolvedValueOnce(1) // yesterdayCount
+      .mockResolvedValueOnce(3); // pendingCount
+    prismaMock.order.findFirst.mockResolvedValueOnce(null); // oldestPending
+    prismaMock.order.aggregate.mockResolvedValueOnce({ _sum: { total: 5000 }, _count: { _all: 2 } });
+
+    const { res, mock } = makeRes();
+    await getDashboard(makeReq({ shopId: 7 }, { orders: ["read"] }), res);
+
+    const body = mock.json.mock.calls[0][0];
+    expect(body.success).toBe(true);
+    expect(prismaMock.product.count).not.toHaveBeenCalled();
+    expect(prismaMock.product.findFirst).not.toHaveBeenCalled();
+    expect(prismaMock.product.findMany).not.toHaveBeenCalled();
+
+    expect(body.data.metrics.lowStockProducts).toEqual({
+      count: 0,
+      alertText: "No access",
+    });
+    expect(body.data.metrics.newOrdersToday.count).toBe(2);
+    expect(body.data.metrics.newOrdersToday.cod).toBe(1);
+    expect(body.data.metrics.newOrdersToday.bkash).toBe(1);
+    expect(body.data.metrics.newOrdersToday.change).toBe("+1 vs yesterday");
+    expect(body.data.metrics.waitingConfirmation).toEqual({
+      count: 3,
+      oldestTime: "No pending orders",
+    });
+    expect(body.data.metrics.deliveredRevenueMonth).toEqual({
+      amount: 5000,
+      parcelCount: 2,
+      avgPerOrder: 2500,
+    });
   });
 });

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { hasPermission } from "../lib/permissions.js";
 import { prisma } from "../lib/prisma.js";
 
 const LOW_STOCK_THRESHOLD = 5;
@@ -74,6 +75,11 @@ export async function getDashboard(req: Request, res: Response) {
     const sevenDaysAgo = new Date(startOfToday.getTime() - 6 * DAY_MS);
     const todayKey = toDhakaDateKey(now);
 
+    // Badge-style permission gating: do not lock staff out of the dashboard,
+    // but omit data they cannot read (same pattern as adminSidebarStats).
+    const canReadOrders = hasPermission(req.permissions, "orders", "read");
+    const canReadProducts = hasPermission(req.permissions, "products", "read");
+
     const [
       todayOrders,
       yesterdayCount,
@@ -86,70 +92,90 @@ export async function getDashboard(req: Request, res: Response) {
       recentOrders,
       shippedOrders,
     ] = await Promise.all([
-      prisma.order.findMany({
-        where: { shopId, createdAt: { gte: startOfToday } },
-        select: { paymentMethod: true },
-      }),
-      prisma.order.count({
-        where: {
-          shopId,
-          createdAt: { gte: startOfYesterday, lt: startOfToday },
-        },
-      }),
-      prisma.order.count({ where: { shopId, status: "pending" } }),
-      prisma.order.findFirst({
-        where: { shopId, status: "pending" },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      }),
-      prisma.order.aggregate({
-        where: {
-          shopId,
-          status: "delivered",
-          createdAt: { gte: startOfMonth },
-        },
-        _sum: { total: true },
-        _count: { _all: true },
-      }),
-      prisma.product.count({
-        where: {
-          shopId,
-          isActive: true,
-          stockQuantity: { lt: LOW_STOCK_THRESHOLD },
-        },
-      }),
-      prisma.product.findFirst({
-        where: {
-          shopId,
-          isActive: true,
-          stockQuantity: { lt: LOW_STOCK_THRESHOLD },
-        },
-        select: { name: true, stockQuantity: true },
-        orderBy: { stockQuantity: "asc" },
-      }),
-      prisma.order.findMany({
-        where: { shopId, status: "pending" },
-        orderBy: { createdAt: "asc" },
-        take: 5,
-        include: {
-          items: {
-            include: { product: { select: { name: true } } },
-          },
-        },
-      }),
-      prisma.order.findMany({
-        where: { shopId, createdAt: { gte: sevenDaysAgo } },
-        select: { createdAt: true, total: true },
-      }),
-      prisma.order.findMany({
-        where: { shopId, status: "shipped" },
-        select: {
-          deliveryArea: true,
-          total: true,
-          advance: true,
-          paymentStatus: true,
-        },
-      }),
+      canReadOrders
+        ? prisma.order.findMany({
+            where: { shopId, createdAt: { gte: startOfToday } },
+            select: { paymentMethod: true },
+          })
+        : Promise.resolve([]),
+      canReadOrders
+        ? prisma.order.count({
+            where: {
+              shopId,
+              createdAt: { gte: startOfYesterday, lt: startOfToday },
+            },
+          })
+        : Promise.resolve(0),
+      canReadOrders
+        ? prisma.order.count({ where: { shopId, status: "pending" } })
+        : Promise.resolve(0),
+      canReadOrders
+        ? prisma.order.findFirst({
+            where: { shopId, status: "pending" },
+            orderBy: { createdAt: "asc" },
+            select: { createdAt: true },
+          })
+        : Promise.resolve(null),
+      canReadOrders
+        ? prisma.order.aggregate({
+            where: {
+              shopId,
+              status: "delivered",
+              createdAt: { gte: startOfMonth },
+            },
+            _sum: { total: true },
+            _count: { _all: true },
+          })
+        : Promise.resolve({ _sum: { total: 0 }, _count: { _all: 0 } }),
+      canReadProducts
+        ? prisma.product.count({
+            where: {
+              shopId,
+              isActive: true,
+              stockQuantity: { lt: LOW_STOCK_THRESHOLD },
+            },
+          })
+        : Promise.resolve(0),
+      canReadProducts
+        ? prisma.product.findFirst({
+            where: {
+              shopId,
+              isActive: true,
+              stockQuantity: { lt: LOW_STOCK_THRESHOLD },
+            },
+            select: { name: true, stockQuantity: true },
+            orderBy: { stockQuantity: "asc" },
+          })
+        : Promise.resolve(null),
+      canReadOrders
+        ? prisma.order.findMany({
+            where: { shopId, status: "pending" },
+            orderBy: { createdAt: "asc" },
+            take: 5,
+            include: {
+              items: {
+                include: { product: { select: { name: true } } },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      canReadOrders
+        ? prisma.order.findMany({
+            where: { shopId, createdAt: { gte: sevenDaysAgo } },
+            select: { createdAt: true, total: true },
+          })
+        : Promise.resolve([]),
+      canReadOrders
+        ? prisma.order.findMany({
+            where: { shopId, status: "shipped" },
+            select: {
+              deliveryArea: true,
+              total: true,
+              advance: true,
+              paymentStatus: true,
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     // আজকের payment method breakdown
@@ -163,15 +189,16 @@ export async function getDashboard(req: Request, res: Response) {
     }
     const todayCount = todayOrders.length;
     const changeValue = todayCount - yesterdayCount;
-    const change =
-      changeValue === 0
+    const change = !canReadOrders
+      ? "No access"
+      : changeValue === 0
         ? "No change vs yesterday"
         : changeValue > 0
           ? `+${changeValue} vs yesterday`
           : `${changeValue} vs yesterday`;
 
     // সবচেয়ে পুরনো pending
-    let oldestTime = "No pending orders";
+    let oldestTime = canReadOrders ? "No pending orders" : "No access";
     if (oldestPending) {
       oldestTime = formatRelativeTime(oldestPending.createdAt, now);
     }
@@ -230,9 +257,11 @@ export async function getDashboard(req: Request, res: Response) {
           },
           lowStockProducts: {
             count: lowStockCount,
-            alertText: lowStockTop
-              ? `${lowStockTop.name} (${lowStockTop.stockQuantity} left)`
-              : "All products well-stocked",
+            alertText: !canReadProducts
+              ? "No access"
+              : lowStockTop
+                ? `${lowStockTop.name} (${lowStockTop.stockQuantity} left)`
+                : "All products well-stocked",
           },
         },
         pendingVerificationOrders: pendingList.map((o) => ({
