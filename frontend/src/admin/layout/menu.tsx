@@ -11,7 +11,6 @@ import {
   Puzzle,
   ReceiptText,
   Settings,
-  ShieldCheck,
   Users,
   UsersRound,
   type LucideIcon,
@@ -114,13 +113,7 @@ export const shopMenu: MenuItem[] = [
     icon: Users,
     shopAdminOnly: true,
   },
-  {
-    type: "link",
-    label: "Ownership",
-    href: "/shop/ownership",
-    icon: ShieldCheck,
-    shopAdminOnly: true,
-  },
+
   {
     type: "link",
     label: "News",

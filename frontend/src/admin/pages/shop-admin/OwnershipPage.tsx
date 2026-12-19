@@ -21,6 +21,7 @@ import {
   FormField,
   FormTextarea,
 } from "../../components/settings/SettingsField"
+import { SettingsLayout } from "../../components/settings/SettingsLayout"
 import { ApiError } from "../../api/client"
 import { getErrorMessage } from "../../lib/errors"
 import {
@@ -368,10 +369,21 @@ function DocumentUploadCard({
   )
 }
 
-export default function OwnershipPage() {
+type OwnershipPageProps = {
+  embedded?: boolean
+}
+
+export default function OwnershipPage({ embedded = false }: OwnershipPageProps = {}) {
   const ownershipQuery = useShopOwnershipQuery()
 
   if (ownershipQuery.isLoading) {
+    if (embedded) {
+      return (
+        <SettingsLayout activeTab="ownership" isLoading>
+          <div />
+        </SettingsLayout>
+      )
+    }
     return (
       <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
         <LoadingState className="py-16 text-sm text-(--text-muted)">
@@ -382,6 +394,20 @@ export default function OwnershipPage() {
   }
 
   if (ownershipQuery.isError) {
+    if (embedded) {
+      return (
+        <SettingsLayout activeTab="ownership">
+          <ErrorState
+            message={getErrorMessage(ownershipQuery.error, "Could not load ownership details.")}
+            onRetry={() => void ownershipQuery.refetch()}
+            retryLabel="Retry"
+            className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/40 px-4 py-3"
+            messageClassName="text-sm text-(--status-cancelled-text)"
+            buttonClassName="mt-2 inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+          />
+        </SettingsLayout>
+      )
+    }
     return (
       <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
         <ErrorState
@@ -401,14 +427,15 @@ export default function OwnershipPage() {
     ? `${record.id ?? "new"}:${record.status}:${record.updatedAt ?? ""}:${record.reviewedAt ?? ""}`
     : "new"
 
-  return <OwnershipWorkflow key={recordKey} record={record} />
+  return <OwnershipWorkflow key={recordKey} record={record} embedded={embedded} />
 }
 
 type OwnershipWorkflowProps = {
   record: ShopOwnershipRecord | null
+  embedded: boolean
 }
 
-function OwnershipWorkflow({ record }: OwnershipWorkflowProps) {
+function OwnershipWorkflow({ record, embedded }: OwnershipWorkflowProps) {
   const submitMutation = useSubmitOwnershipMutation()
   const extractMutation = useExtractOwnershipNidMutation()
   const uploadMutation = useUploadOwnershipDocumentMutation()
@@ -619,14 +646,20 @@ function OwnershipWorkflow({ record }: OwnershipWorkflowProps) {
   const bannerKey = `${status}:${record?.reviewedAt ?? ""}:${record?.adminNote ?? ""}`
   const showBanner = status !== "unverified" && dismissedBannerKey !== bannerKey
 
-  return (
-    <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
+  const content = (
+    <>
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold text-(--text-primary)">
-              Shop Ownership Verification
-            </h1>
+            {embedded ? (
+              <h2 className="text-base font-semibold text-(--text-primary)">
+                Ownership verification
+              </h2>
+            ) : (
+              <h1 className="text-xl font-bold text-(--text-primary)">
+                Shop Ownership Verification
+              </h1>
+            )}
             <StatusBadge
               variant={statusMeta.variant}
               label={statusMeta.label}
@@ -981,6 +1014,29 @@ function OwnershipWorkflow({ record }: OwnershipWorkflowProps) {
           </div>
         </DialogShell>
       ) : null}
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <SettingsLayout
+        activeTab="ownership"
+        headerRight={
+          <StatusBadge
+            variant={statusMeta.variant}
+            label={statusMeta.label}
+            ariaLive="polite"
+          />
+        }
+      >
+        {content}
+      </SettingsLayout>
+    )
+  }
+
+  return (
+    <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
+      {content}
     </div>
   )
 }

@@ -33,6 +33,7 @@ export function canAny(
 export const SETTINGS_TAB_ACCESS: readonly {
   id: string
   checks: readonly PermissionCheck[]
+  shopAdminOnly?: boolean
 }[] = [
   { id: "store", checks: [["settings", "read"]] },
   { id: "storefront", checks: [["settings", "read"]] },
@@ -42,6 +43,7 @@ export const SETTINGS_TAB_ACCESS: readonly {
   { id: "marketing", checks: [["marketing", "read"]] },
   { id: "courier", checks: [["courier", "read"]] },
   { id: "sms", checks: [["settings", "read"]] },
+  { id: "ownership", checks: [], shopAdminOnly: true },
 ]
 
 export function canReadSettingsTab(
@@ -49,7 +51,11 @@ export function canReadSettingsTab(
   tabId: string
 ): boolean {
   const entry = SETTINGS_TAB_ACCESS.find((tab) => tab.id === tabId)
-  return entry ? canAny(user, entry.checks) : false
+  if (!entry) return false
+  if (entry.shopAdminOnly) {
+    return user?.role === "shop_admin" || can(user, "*", "*")
+  }
+  return canAny(user, entry.checks)
 }
 
 export const ANY_SETTINGS_TAB: readonly PermissionCheck[] = [

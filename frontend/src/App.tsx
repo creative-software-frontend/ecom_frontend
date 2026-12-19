@@ -103,9 +103,6 @@ const SuperAdminOwnershipPage = lazy(
 const DashboardPage = lazy(() => import("./admin/pages/DashboardPage"))
 const ProductsPage = lazy(() => import("./admin/pages/ProductsPage"))
 const UsersPage = lazy(() => import("./admin/pages/shop-admin/ShopUsersPage"))
-const ShopOwnershipPage = lazy(
-  () => import("./admin/pages/shop-admin/OwnershipPage")
-)
 const ProductCreatePage = lazy(() => import("./admin/pages/ProductCreatePage"))
 const ProductEditPage = lazy(() => import("./admin/pages/ProductEditPage"))
 const OrdersPage = lazy(() => import("./admin/pages/OrdersPage"))
@@ -517,7 +514,7 @@ export function App() {
                 path="ownership"
                 element={
                   <RequireShopPermission shopAdminOnly>
-                    <ShopOwnershipPage />
+                    <Navigate to="/shop/settings/ownership" replace />
                   </RequireShopPermission>
                 }
               />

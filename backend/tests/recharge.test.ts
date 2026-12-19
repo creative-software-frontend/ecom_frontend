@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { Prisma } from "../generated/prisma/client.js";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -149,6 +150,7 @@ describe("Shop balances & recharge requests", () => {
         shopId: 42,
         submittedById: 10,
         purpose: "sms",
+        activeTrxId: "ABC123",
         internalTrxId: null,
         status: "pending",
       }),
@@ -212,6 +214,35 @@ describe("Shop balances & recharge requests", () => {
       "A recharge request with this TrxID is already pending review.",
     );
     expect(prismaMock.rechargeRequest.create).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when a concurrent submit hits the activeTrxId unique index", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
+    prismaMock.rechargeRequest.findFirst.mockResolvedValue(null);
+    prismaMock.rechargeRequest.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+        code: "P2002",
+        clientVersion: "test",
+        meta: { target: ["activeTrxId"] },
+      }),
+    );
+
+    const res = await request(app)
+      .post("/api/shop/recharge")
+      .set("Cookie", authCookie(shopAdmin.id))
+      .send({
+        purpose: "general",
+        method: "bkash",
+        accountNumber: "01712345678",
+        userTrxId: "RACE123",
+        amount: 100,
+      });
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe("This TrxID is already used or pending review.");
+    expect(res.body.errors.userTrxId).toBe(
+      "This TrxID is already used or pending review.",
+    );
   });
 
   it("returns numeric shop balances from the balance endpoint", async () => {
@@ -425,6 +456,7 @@ describe("Shop balances & recharge requests", () => {
         where: { id: 9, status: "pending" },
         data: expect.objectContaining({
           status: "approved",
+          activeTrxId: "TRX123",
           internalTrxId: res.body.data.internalTrxId,
         }),
       }),
@@ -467,6 +499,36 @@ describe("Shop balances & recharge requests", () => {
         data: { accountBalance: { increment: 300 } },
       }),
     );
+  });
+
+  it("returns 409 on a concurrent approval TrxID conflict without crediting the shop", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(superAdmin);
+    prismaMock.rechargeRequest.findUnique.mockResolvedValue({
+      id: 9,
+      shopId: 42,
+      purpose: "sms",
+      amount: "100.00",
+      userTrxId: "TRX-RACE",
+      status: "pending",
+    });
+    prismaMock.rechargeRequest.findFirst.mockResolvedValue(null);
+    prismaMock.rechargeRequest.findFirst.mockResolvedValueOnce(null);
+    prismaMock.rechargeRequest.updateMany.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+        code: "P2002",
+        clientVersion: "test",
+        meta: { target: ["activeTrxId"] },
+      }),
+    );
+
+    const res = await request(app)
+      .post("/api/admin/super/recharges/9/approve")
+      .set("Cookie", authCookie(superAdmin.id))
+      .send({});
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe("This TrxID is already used or pending review.");
+    expect(prismaMock.shop.update).not.toHaveBeenCalled();
   });
 
   it("prevents double-credit by rejecting an already processed request", async () => {
@@ -528,6 +590,7 @@ describe("Shop balances & recharge requests", () => {
         where: { id: 9, status: "pending" },
         data: expect.objectContaining({
           status: "rejected",
+          activeTrxId: null,
           adminNote: "Proof does not match the TrxID.",
         }),
       }),

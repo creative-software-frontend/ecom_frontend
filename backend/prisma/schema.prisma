@@ -333,6 +333,7 @@ model RechargeRequest {
   method        String    @db.VarChar(20) // "qr" | "bkash" | "nagad"
   accountNumber String    @map("account_number") @db.VarChar(120)
   userTrxId     String    @map("user_trx_id") @db.VarChar(80)
+  activeTrxId   String?   @unique @map("active_trx_id") @db.VarChar(80)
   internalTrxId String?   @unique @map("internal_trx_id") @db.VarChar(40)
   amount        Decimal   @db.Decimal(12, 2)
   proofImageUrl String?   @map("proof_image_url") @db.VarChar(500)

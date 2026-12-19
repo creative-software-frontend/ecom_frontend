@@ -81,7 +81,10 @@ export async function requireAuth(
     req.user = user;
     req.permissions = permissions;
     return next();
-  } catch {
-    return unauthorized(res);
+  } catch (error) {
+    console.error("requireAuth failed:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
   }
 }

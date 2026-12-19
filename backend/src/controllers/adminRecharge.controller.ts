@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { prisma } from "../lib/prisma.js";
 import { sendValidationError } from "../lib/validation.js";
@@ -217,6 +217,7 @@ export async function submitRecharge(req: Request, res: Response) {
         method: input.method,
         accountNumber: input.accountNumber,
         userTrxId: input.userTrxId,
+        activeTrxId: input.userTrxId,
         internalTrxId: null,
         amount: input.amount,
         proofImageUrl: input.proofImageUrl ?? null,
@@ -243,6 +244,23 @@ export async function submitRecharge(req: Request, res: Response) {
       data: serializeRecharge(created),
     });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const target = error.meta?.target;
+      if (
+        (Array.isArray(target) && target.includes("activeTrxId")) ||
+        (typeof target === "string" && target.includes("activeTrxId"))
+      ) {
+        const message = "This TrxID is already used or pending review.";
+        return res.status(409).json({
+          success: false,
+          message,
+          errors: { userTrxId: message },
+        });
+      }
+    }
     console.error("submitRecharge failed:", error);
     return res
       .status(500)

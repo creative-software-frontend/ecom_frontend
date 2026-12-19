@@ -28,6 +28,7 @@ const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
   logout: "user",
   "user.create": "user",
   "user.update": "user",
+  "user.email_update": "user",
   "user.deactivate": "user",
   "user.activate": "user",
   "user.delete": "user",
@@ -143,6 +144,7 @@ export type AuditAction =
   | "logout"
   | "user.create"
   | "user.update"
+  | "user.email_update"
   | "user.deactivate"
   | "user.activate"
   | "user.delete"

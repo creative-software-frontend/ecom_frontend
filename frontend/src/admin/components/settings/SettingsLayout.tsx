@@ -11,6 +11,7 @@ import {
   Truck,
   Loader2,
   MessageSquare,
+  ShieldCheck,
 } from "lucide-react"
 import { useAuth } from "../../auth/AuthProvider"
 import { canReadSettingsTab } from "../../lib/permissions"
@@ -20,6 +21,7 @@ import { canReadSettingsTab } from "../../lib/permissions"
    ================================================================ */
 
 export type SettingsTabId =
+  | "ownership"
   | "store"
   | "storefront"
   | "orders"
@@ -34,6 +36,7 @@ const TABS: {
   label: string
   icon: typeof Store
 }[] = [
+  { id: "ownership", label: "Ownership", icon: ShieldCheck },
   { id: "store", label: "Store", icon: Store },
   { id: "storefront", label: "Storefront", icon: ShoppingBag },
   { id: "orders", label: "Orders", icon: Package },
@@ -216,7 +219,6 @@ export function SettingsLayout({
   onSave,
   badges,
   saveBarDescription,
-  headerRight,
   saveBarTitle,
 }: {
   activeTab: SettingsTabId
@@ -242,7 +244,7 @@ export function SettingsLayout({
     <div className="flex flex-col gap-5 bg-(--bg-app) p-4 sm:p-6">
       {/* Page header */}
       <header>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs text-(--text-muted)">
             <span>Configuration</span>
             <span>›</span>
@@ -254,7 +256,7 @@ export function SettingsLayout({
               Production Environment
             </span>
           )}
-        </div>
+        </div> */}
         <div className="flex items-center gap-2.5">
           <h1 className="mt-2 text-xl font-bold text-(--text-primary)">
             Settings

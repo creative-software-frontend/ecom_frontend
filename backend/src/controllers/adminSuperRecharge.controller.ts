@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { parseId } from "../lib/parseId.js";
 import { prisma } from "../lib/prisma.js";
@@ -61,6 +61,16 @@ class RechargeHttpError extends Error {
   }
 }
 
+function isUniqueTarget(error: unknown, targetName: string): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (error.code !== "P2002") return false;
+  const target = error.meta?.target;
+  return (
+    (Array.isArray(target) && target.includes(targetName)) ||
+    (typeof target === "string" && target.includes(targetName))
+  );
+}
+
 function respondWithError(
   res: Response,
   error: unknown,
@@ -70,6 +80,18 @@ function respondWithError(
     return res
       .status(error.status)
       .json({ success: false, message: error.message });
+  }
+  if (isUniqueTarget(error, "activeTrxId")) {
+    return res.status(409).json({
+      success: false,
+      message: "This TrxID is already used or pending review.",
+    });
+  }
+  if (isUniqueTarget(error, "internalTrxId")) {
+    return res.status(409).json({
+      success: false,
+      message: "Could not generate a unique internal TrxID. Please retry.",
+    });
   }
   console.error(`${context} failed:`, error);
   return res
@@ -360,6 +382,7 @@ export async function approveRecharge(req: Request, res: Response) {
         where: { id, status: "pending" },
         data: {
           status: "approved",
+          activeTrxId: existing.userTrxId,
           internalTrxId,
           reviewedById,
           reviewedAt,
@@ -463,6 +486,7 @@ export async function rejectRecharge(req: Request, res: Response) {
       where: { id, status: "pending" },
       data: {
         status: "rejected",
+        activeTrxId: null,
         adminNote,
         reviewedById,
         reviewedAt: new Date(),

@@ -7,7 +7,6 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
@@ -15,6 +14,7 @@ import {
   adminCookieOptions,
   issueAdminSessionCookie,
   signAdminSessionToken,
+  verifyAdminSessionToken,
 } from "../lib/adminSession.js";
 import { prisma } from "../lib/prisma.js";
 import { logAudit } from "../lib/auditLog.js";
@@ -534,6 +534,8 @@ export async function register(req: Request, res: Response) {
       throw new Error("Could not create shop with a unique URL");
     }
 
+    // Keep this session cookie: the frontend calls startSession() immediately
+    // after a successful registration and relies on /api/auth/me working.
     issueAdminSessionCookie(res, user.id);
 
     void logAudit({
@@ -598,26 +600,13 @@ export function logout(req: Request, res: Response) {
   const cookies = req.cookies as Record<string, unknown> | undefined;
   const token = cookies?.["admin_token"];
   if (typeof token === "string") {
-    try {
-      const payload = jwt.verify(token, JWT_SECRET, {
-        algorithms: ["HS256"],
+    const payload = verifyAdminSessionToken(token);
+    if (payload !== null) {
+      void logAudit({
+        req,
+        userId: payload.id,
+        action: "logout",
       });
-      if (
-        typeof payload === "object" &&
-        payload !== null &&
-        "id" in payload &&
-        typeof payload.id === "number" &&
-        Number.isSafeInteger(payload.id) &&
-        payload.id > 0
-      ) {
-        void logAudit({
-          req,
-          userId: payload.id,
-          action: "logout",
-        });
-      }
-    } catch {
-      // Token invalid/expired — still clear the cookie below.
     }
   }
 
@@ -651,14 +640,7 @@ export async function updateProfile(req: Request, res: Response) {
   }
 
   const parsed = updateProfileSchema.safeParse(req.body);
-  if (!parsed.success) {
-    const errorMsg = parsed.error.issues[0]?.message || "Invalid email address";
-    return res.status(400).json({
-      success: false,
-      message: errorMsg,
-      errors: { email: errorMsg },
-    });
-  }
+  if (!parsed.success) return sendValidationError(res, parsed.error);
 
   const { email } = parsed.data;
 
@@ -666,7 +648,7 @@ export async function updateProfile(req: Request, res: Response) {
     if (email !== current.email) {
       const existing = await prisma.user.findUnique({ where: { email } });
       if (existing && existing.id !== current.id) {
-        return res.status(400).json({
+        return res.status(409).json({
           success: false,
           message: "This email is already in use",
           errors: { email: "This email is already in use" },
@@ -680,12 +662,33 @@ export async function updateProfile(req: Request, res: Response) {
       include: { role: true, shop: true },
     });
 
+    if (email !== current.email) {
+      void logAudit({
+        req,
+        action: "user.email_update",
+        entityType: "user",
+        entityId: updated.id,
+        metadata: { previousEmail: current.email, newEmail: email },
+        targetShopId: updated.shopId,
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: "Profile updated successfully",
       data: toAuthResponse(updated as UserWithRelations),
     });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "This email is already in use",
+        errors: { email: "This email is already in use" },
+      });
+    }
     console.error("Error updating profile:", error);
     return res
       .status(500)
