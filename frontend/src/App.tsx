@@ -142,6 +142,9 @@ const PluginPage = lazy(() => import("./admin/pages/shop-admin/PluginPage"))
 const AutomationInboxPage = lazy(
   () => import("./admin/pages/shop-admin/automation/AutomationInboxPage")
 )
+const AiStudioPage = lazy(
+  () => import("./admin/pages/shop-admin/automation/AiStudioPage")
+)
 
 const PRODUCTS_READ: readonly PermissionCheck[] = [["products", "read"]]
 const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
@@ -335,6 +338,7 @@ export function App() {
                 path="automation/inbox"
                 element={<AutomationInboxPage />}
               />
+              <Route path="automation/ai-studio" element={<AiStudioPage />} />
               <Route path="recharge" element={<RechargePage />} />
               <Route
                 path="recharge/history"
