@@ -4,11 +4,13 @@ import {
   register,
   requestRegistrationMobileVerification,
   verifyRegistrationMobile,
+  refresh,
   logout,
   me,
   updateProfile,
 } from "../controllers/adminAuth.controller.js";
 import { changePassword } from "../controllers/adminSettings.controller.js";
+import { createRateLimiter } from "../lib/rateLimit.js";
 import {
   loginRateLimit,
   registrationRateLimit,
@@ -21,8 +23,15 @@ import { requireAuth } from "../middleware/requireAuth.js";
 
 const router = Router();
 
+const refreshRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  limit: 30,
+  message: "Too many refresh requests. Please try again later.",
+});
+
 // Public — no auth required
 router.post("/login", loginRateLimit, login);
+router.post("/refresh", refreshRateLimit, refresh);
 router.post(
   "/register/mobile/request-code",
   registrationOtpRequestRateLimit,

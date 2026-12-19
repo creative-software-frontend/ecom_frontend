@@ -1,6 +1,14 @@
 import type { NextFunction, Request, Response } from "express";
 
 import { CORS_ORIGINS, IS_PRODUCTION } from "../config/env.js";
+import { getBearerToken, verifyAdminSessionToken } from "../lib/adminSession.js";
+
+/** Cookie-less native clients may call only these unauthenticated auth routes. */
+const COOKIELESS_AUTH_PATHS = new Set([
+  "/auth/login",
+  "/auth/refresh",
+  "/auth/logout",
+]);
 
 const allowedOrigins = new Set<string>(
   CORS_ORIGINS.flatMap((origin) => {
@@ -77,9 +85,31 @@ export function csrfOriginGuard(
     const hasSessionCookie =
       typeof cookies?.["admin_token"] === "string" &&
       cookies["admin_token"].length > 0;
+    // Browser cookie sessions must always present an allowed Origin/Referer.
     if (hasSessionCookie) {
       return forbid();
     }
+
+    const bearer = getBearerToken(req);
+    if (bearer !== null) {
+      if (verifyAdminSessionToken(bearer) !== null) {
+        return next();
+      }
+      // An explicit but invalid Bearer token is an auth failure (401), not a
+      // missing-origin CSRF failure (403), so clients can distinguish and refresh.
+      return res
+        .status(401)
+        .json({ success: false, message: "Invalid or expired token" });
+    }
+
+    // Native clients have no Origin/Referer; restrict them to exact auth
+    // endpoints (this guard is mounted on "/api", so req.path is "/auth/...").
+    const path = req.path.replace(/\/+$/, "") || "/";
+    if (req.method === "POST" && COOKIELESS_AUTH_PATHS.has(path)) {
+      return next();
+    }
+
+    return forbid();
   }
 
   return next();

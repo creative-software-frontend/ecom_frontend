@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import request from "supertest";
@@ -22,6 +23,7 @@ const prismaMock = {
     groupBy: vi.fn(),
   },
   auditLog: { create: vi.fn() },
+  refreshToken: { create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
   $transaction: vi.fn(),
 };
 
@@ -130,6 +132,9 @@ beforeEach(() => {
   prismaMock.user.findUnique.mockResolvedValue(makeShopUser());
   prismaMock.user.update.mockResolvedValue({});
   prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
+  prismaMock.refreshToken.create.mockResolvedValue({ id: 1 });
+  prismaMock.refreshToken.findUnique.mockResolvedValue(null);
+  prismaMock.refreshToken.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.shop.findUnique.mockResolvedValue({ id: SHOP_ID });
   prismaMock.courierSettings.findUnique.mockResolvedValue({
     insideDhakaFee: 65,
@@ -270,10 +275,13 @@ describe("Mobile Bearer auth", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.token).toBeUndefined();
+    expect(res.body.refreshToken).toBeUndefined();
+    expect(res.body.expiresIn).toBeUndefined();
     expect(findAdminCookie(res.headers["set-cookie"])).toBeDefined();
+    expect(prismaMock.refreshToken.create).not.toHaveBeenCalled();
   });
 
-  it("returns a long-lived token and no cookie when clientType is mobile", async () => {
+  it("returns a 15-minute token plus a hashed rotating refresh token and no cookie for mobile", async () => {
     const res = await request(app)
       .post("/api/auth/login")
       .set("Origin", ORIGIN)
@@ -281,10 +289,13 @@ describe("Mobile Bearer auth", () => {
         email: makeShopUser().email,
         password: PASSWORD,
         clientType: "mobile",
+        deviceName: "Pixel 9",
       });
 
     expect(res.status).toBe(200);
     expect(typeof res.body.token).toBe("string");
+    expect(typeof res.body.refreshToken).toBe("string");
+    expect(res.body.expiresIn).toBe(900);
     expect(findAdminCookie(res.headers["set-cookie"])).toBeUndefined();
 
     const payload = decodeToken(res.body.token as string);
@@ -292,6 +303,27 @@ describe("Mobile Bearer auth", () => {
     expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(
       MOBILE_SESSION_TTL_SECONDS,
     );
+
+    const createArgs = prismaMock.refreshToken.create.mock.calls[0]?.[0] as {
+      data: {
+        tokenHash: string;
+        familyId: string;
+        deviceName: string | null;
+        expiresAt: Date;
+        userId: number;
+      };
+    };
+    const raw = res.body.refreshToken as string;
+    expect(createArgs.data.tokenHash).toBe(
+      createHash("sha256").update(raw).digest("hex"),
+    );
+    expect(JSON.stringify(createArgs.data)).not.toContain(raw);
+    expect(createArgs.data.familyId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    expect(createArgs.data.deviceName).toBe("Pixel 9");
+    expect(createArgs.data.userId).toBe(USER_ID);
+    expect(createArgs.data.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 
   it("returns a token when X-Client-Type is mobile", async () => {
@@ -303,6 +335,8 @@ describe("Mobile Bearer auth", () => {
 
     expect(res.status).toBe(200);
     expect(typeof res.body.token).toBe("string");
+    expect(typeof res.body.refreshToken).toBe("string");
+    expect(res.body.expiresIn).toBe(900);
     expect(findAdminCookie(res.headers["set-cookie"])).toBeUndefined();
   });
 

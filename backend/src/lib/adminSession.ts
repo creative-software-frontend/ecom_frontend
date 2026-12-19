@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
 
@@ -11,8 +12,24 @@ import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
 export const ADMIN_IDLE_TIMEOUT_SECONDS = 30 * 60;
 export const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
-/** Mobile clients keep a long-lived Bearer token instead of a browser cookie. */
-export const MOBILE_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** Mobile clients keep a short-lived Bearer token plus a rotating refresh token. */
+export const MOBILE_SESSION_TTL_SECONDS = 15 * 60;
+export const MOBILE_REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const MOBILE_REFRESH_TTL_MS = MOBILE_REFRESH_TTL_SECONDS * 1000;
+
+/** Opaque refresh token — only its SHA-256 hex digest is ever persisted. */
+export function generateRefreshToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function hashRefreshToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Stable family id for one login → refresh chain (reuse detection). */
+export function generateRefreshFamilyId(): string {
+  return randomUUID();
+}
 
 export const adminCookieOptions = {
   httpOnly: true,

@@ -12,7 +12,13 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { IS_PRODUCTION, JWT_SECRET } from "../config/env.js";
 import {
   adminCookieOptions,
+  generateRefreshFamilyId,
+  generateRefreshToken,
+  getBearerToken,
+  hashRefreshToken,
   issueAdminSessionCookie,
+  MOBILE_REFRESH_TTL_MS,
+  MOBILE_SESSION_TTL_SECONDS,
   signAdminSessionToken,
   verifyAdminSessionToken,
 } from "../lib/adminSession.js";
@@ -58,6 +64,7 @@ const loginSchema = z.object({
         typeof value === "string" ? value.trim().toLowerCase() : value,
       z.enum(["web", "mobile"]).optional(),
     ),
+  deviceName: z.string().trim().max(120).optional(),
 });
 
 const registrationSchema = z.object({
@@ -158,7 +165,7 @@ export async function login(req: Request, res: Response) {
       .json({ success: false, message: "Invalid email or password" });
   }
 
-  const { email, password, clientType } = parsed.data;
+  const { email, password, clientType, deviceName } = parsed.data;
 
   try {
     const user = await prisma.user.findUnique({
@@ -190,10 +197,22 @@ export async function login(req: Request, res: Response) {
     }
 
     const mobileLogin = isMobileLogin(req, clientType);
-    const token = mobileLogin
-      ? signAdminSessionToken(user.id)
-      : null;
-    if (!mobileLogin) {
+    const token = mobileLogin ? signAdminSessionToken(user.id) : null;
+    let refreshToken: string | null = null;
+    if (mobileLogin) {
+      const now = new Date();
+      refreshToken = generateRefreshToken();
+      await prisma.refreshToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashRefreshToken(refreshToken),
+          familyId: generateRefreshFamilyId(),
+          deviceName: deviceName ?? null,
+          expiresAt: new Date(now.getTime() + MOBILE_REFRESH_TTL_MS),
+        },
+      });
+    } else {
+      // Web sessions keep the existing 30-minute sliding httpOnly cookie.
       issueAdminSessionCookie(res, user.id);
     }
 
@@ -221,9 +240,141 @@ export async function login(req: Request, res: Response) {
       success: true,
       data: toAuthResponse(user as UserWithRelations),
       ...(token !== null ? { token } : {}),
+      ...(refreshToken !== null
+        ? {
+            refreshToken,
+            expiresIn: MOBILE_SESSION_TTL_SECONDS,
+          }
+        : {}),
     });
   } catch (error) {
     console.error("Error during login:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+const refreshSchema = z.object({
+  refreshToken: z.string().trim().min(20).max(256),
+});
+
+export async function refresh(req: Request, res: Response) {
+  const parsed = refreshSchema.safeParse(req.body);
+  if (!parsed.success) {
+    // Never leak format details for an invalid refresh token.
+    return res
+      .status(401)
+      .json({ success: false, message: "Invalid or expired refresh token" });
+  }
+
+  const tokenHash = hashRefreshToken(parsed.data.refreshToken);
+  const now = new Date();
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const row = await tx.refreshToken.findUnique({
+        where: { tokenHash },
+        include: { user: { include: { role: true, shop: true } } },
+      });
+
+      if (!row) {
+        return {
+          ok: false as const,
+          status: 401 as const,
+          message: "Invalid or expired refresh token",
+        };
+      }
+
+      // Reuse of a revoked token compromises the whole family. Return a
+      // sentinel (do NOT throw) so the revocation commits with the transaction.
+      if (row.revokedAt !== null) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: row.familyId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        return {
+          ok: false as const,
+          status: 401 as const,
+          message: "Invalid or expired refresh token",
+        };
+      }
+
+      if (row.expiresAt <= now) {
+        await tx.refreshToken.updateMany({
+          where: { id: row.id, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        return {
+          ok: false as const,
+          status: 401 as const,
+          message: "Invalid or expired refresh token",
+        };
+      }
+
+      const user = row.user;
+      if (
+        user.status !== "active" ||
+        (user.shopId !== null && user.shop?.status !== "active")
+      ) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: row.familyId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        return {
+          ok: false as const,
+          status: 403 as const,
+          message: "Your account or shop is inactive.",
+        };
+      }
+
+      // Atomic compare-and-set: only one concurrent rotation can win.
+      const claimed = await tx.refreshToken.updateMany({
+        where: { id: row.id, revokedAt: null },
+        data: { revokedAt: now, lastUsedAt: now },
+      });
+      if (claimed.count !== 1) {
+        return {
+          ok: false as const,
+          status: 401 as const,
+          message: "Invalid or expired refresh token",
+        };
+      }
+
+      const newRefreshToken = generateRefreshToken();
+      await tx.refreshToken.create({
+        data: {
+          userId: row.userId,
+          tokenHash: hashRefreshToken(newRefreshToken),
+          familyId: row.familyId,
+          deviceName: row.deviceName,
+          expiresAt: new Date(now.getTime() + MOBILE_REFRESH_TTL_MS),
+        },
+      });
+
+      return {
+        ok: true as const,
+        token: signAdminSessionToken(row.userId),
+        refreshToken: newRefreshToken,
+        user: user as UserWithRelations,
+      };
+    });
+
+    if (!result.ok) {
+      return res
+        .status(result.status)
+        .json({ success: false, message: result.message });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: toAuthResponse(result.user),
+      token: result.token,
+      refreshToken: result.refreshToken,
+      expiresIn: MOBILE_SESSION_TTL_SECONDS,
+    });
+  } catch (error) {
+    console.error("Error during refresh:", error);
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
@@ -593,21 +744,67 @@ export async function register(req: Request, res: Response) {
   }
 }
 
-export function logout(req: Request, res: Response) {
+const logoutSchema = z.object({
+  refreshToken: z.string().trim().min(20).max(256).optional(),
+});
+
+export async function logout(req: Request, res: Response) {
   // Best-effort audit: decode the token manually so we can log the actor
   // even though this route is intentionally unauthenticated (a corrupt
   // or expired cookie should still be able to clear itself).
   const cookies = req.cookies as Record<string, unknown> | undefined;
-  const token = cookies?.["admin_token"];
-  if (typeof token === "string") {
-    const payload = verifyAdminSessionToken(token);
+  const cookieToken = cookies?.["admin_token"];
+  let actorId: number | undefined;
+  let channel: "cookie" | "bearer" | "refresh" | undefined;
+
+  if (typeof cookieToken === "string" && cookieToken.length > 0) {
+    const payload = verifyAdminSessionToken(cookieToken);
     if (payload !== null) {
-      void logAudit({
-        req,
-        userId: payload.id,
-        action: "logout",
-      });
+      actorId = payload.id;
+      channel = "cookie";
     }
+  } else {
+    const bearer = getBearerToken(req);
+    if (bearer !== null) {
+      const payload = verifyAdminSessionToken(bearer);
+      if (payload !== null) {
+        actorId = payload.id;
+        channel = "bearer";
+      }
+    }
+  }
+
+  // Mobile clients send the opaque refresh token in the body. Malformed
+  // bodies are ignored so a corrupt client can still clear its cookie.
+  const parsed = logoutSchema.safeParse(req.body ?? {});
+  const refreshToken = parsed.success ? parsed.data.refreshToken : undefined;
+  if (refreshToken !== undefined) {
+    const tokenHash = hashRefreshToken(refreshToken);
+    try {
+      const row = await prisma.refreshToken.findUnique({
+        where: { tokenHash },
+        select: { userId: true },
+      });
+      await prisma.refreshToken.updateMany({
+        where: { tokenHash, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (actorId === undefined && row) {
+        actorId = row.userId;
+        channel = "refresh";
+      }
+    } catch (error) {
+      console.error("Error revoking refresh token on logout:", error);
+    }
+  }
+
+  if (actorId !== undefined) {
+    void logAudit({
+      req,
+      userId: actorId,
+      action: "logout",
+      ...(channel !== undefined ? { metadata: { channel } } : {}),
+    });
   }
 
   res.clearCookie("admin_token", adminCookieOptions);
