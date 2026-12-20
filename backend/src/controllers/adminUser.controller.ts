@@ -34,6 +34,20 @@ function getUniqueUserField(error: unknown): "email" | "mobile" | undefined {
   return undefined;
 }
 
+// Sentinel returned from inside prisma.$transaction instead of throwing a
+// business error — the controller translates it into the HTTP response.
+function validationResult(
+  status: number,
+  message: string,
+  errors: Record<string, string>
+) {
+  return {
+    ok: false as const,
+    status,
+    body: { success: false as const, message, errors },
+  };
+}
+
 function toApiShape(u: UserWithRelations) {
   return {
     id: u.id,
@@ -141,69 +155,108 @@ export async function createUser(req: Request, res: Response) {
   const data = parsed.data;
 
   try {
-    const role = await prisma.role.findUnique({ where: { id: data.roleId } });
-    if (!role) {
-      return res.status(422).json({
-        success: false,
-        message: "Validation failed",
-        errors: { roleId: "Role not found" },
-      });
-    }
+    const passwordHash = await bcrypt.hash(data.password, 12);
 
-    // Shop-scoped roles must have a shop; platform roles must not.
-    if (role.scope === "shop" && !data.shopId) {
-      return res.status(422).json({
-        success: false,
-        message: "Validation failed",
-        errors: { shopId: "Shop is required for shop-scoped roles" },
-      });
-    }
-    if (role.scope === "platform" && data.shopId) {
-      return res.status(422).json({
-        success: false,
-        message: "Validation failed",
-        errors: { shopId: "Platform roles cannot be assigned to a shop" },
-      });
-    }
-
-    if (data.shopId) {
-      const shop = await prisma.shop.findUnique({
-        where: { id: data.shopId },
-        select: { id: true },
-      });
-      if (!shop) {
-        return res.status(422).json({
-          success: false,
-          message: "Validation failed",
-          errors: { shopId: "Shop not found" },
+    const result = await prisma.$transaction(async (tx) => {
+      const role = await tx.role.findUnique({ where: { id: data.roleId } });
+      if (!role) {
+        return validationResult(422, "Validation failed", {
+          roleId: "Role not found",
         });
       }
-    }
 
-    const passwordHash = await bcrypt.hash(data.password, 12);
-    const user = await prisma.user.create({
-      data: {
-        email: data.email,
-        name: data.name,
-        mobile: data.mobile || null,
-        passwordHash,
-        roleId: data.roleId,
-        shopId: data.shopId,
-        status: data.status,
-      },
-      include: { role: true, shop: true },
+      // Shop-scoped roles must have a shop; platform roles must not.
+      if (role.scope === "shop" && !data.shopId) {
+        return validationResult(422, "Validation failed", {
+          shopId: "Shop is required for shop-scoped roles",
+        });
+      }
+      if (role.scope === "platform" && data.shopId) {
+        return validationResult(422, "Validation failed", {
+          shopId: "Platform roles cannot be assigned to a shop",
+        });
+      }
+
+      if (data.shopId) {
+        const shop = await tx.shop.findUnique({
+          where: { id: data.shopId },
+          select: { id: true },
+        });
+        if (!shop) {
+          return validationResult(422, "Validation failed", {
+            shopId: "Shop not found",
+          });
+        }
+      }
+
+      if (data.status === "active" && role.name === "super_admin") {
+        const activeSuperAdmins = await tx.user.count({
+          where: { status: "active", role: { name: "super_admin" } },
+        });
+        if (activeSuperAdmins > 0) {
+          return validationResult(
+            409,
+            "Only one active super admin is allowed.",
+            { roleId: "Only one active super admin is allowed." }
+          );
+        }
+      }
+
+      if (
+        data.status === "active" &&
+        role.name === "shop_admin" &&
+        data.shopId
+      ) {
+        const activeShopAdmins = await tx.user.count({
+          where: {
+            status: "active",
+            role: { name: "shop_admin" },
+            shopId: data.shopId,
+          },
+        });
+        if (activeShopAdmins > 0) {
+          return validationResult(
+            409,
+            "This shop already has an active shop admin.",
+            { roleId: "This shop already has an active shop admin." }
+          );
+        }
+      }
+
+      const user = await tx.user.create({
+        data: {
+          email: data.email,
+          name: data.name,
+          mobile: data.mobile || null,
+          passwordHash,
+          roleId: data.roleId,
+          shopId: data.shopId,
+          status: data.status,
+        },
+        include: { role: true, shop: true },
+      });
+
+      return { ok: true as const, user, roleName: role.name };
     });
+
+    if (!result.ok) {
+      return res.status(result.status).json(result.body);
+    }
 
     void logAudit({
       req,
       action: "user.create",
       entityType: "user",
-      entityId: user.id,
-      metadata: { email: user.email, role: role.name, shopId: user.shopId },
-      targetShopId: user.shopId,
+      entityId: result.user.id,
+      metadata: {
+        email: result.user.email,
+        role: result.roleName,
+        shopId: result.user.shopId,
+      },
+      targetShopId: result.user.shopId,
     });
 
-    return res.status(201).json({ success: true, data: toApiShape(user) });
+    return res.status(201).json({ success: true, data: toApiShape(result.user) });
   } catch (error) {
     const uniqueField = getUniqueUserField(error);
     if (uniqueField) {
@@ -282,65 +335,106 @@ export async function updateUser(req: Request, res: Response) {
       }
     }
 
-    // Validate effective role scope against effective shopId even when only
-    // `shopId` or only `roleId` is updated.
-    let effectiveRole = existing.role;
-    if (data.roleId) {
-      const newRole = await prisma.role.findUnique({
-        where: { id: data.roleId },
-      });
-      if (!newRole) {
-        return res.status(422).json({
-          success: false,
-          message: "Validation failed",
-          errors: { roleId: "Role not found" },
+    const result = await prisma.$transaction(async (tx) => {
+      // Validate effective role scope against effective shopId even when only
+      // `shopId` or only `roleId` is updated.
+      let effectiveRole = existing.role;
+      if (data.roleId) {
+        const newRole = await tx.role.findUnique({
+          where: { id: data.roleId },
+        });
+        if (!newRole) {
+          return validationResult(422, "Validation failed", {
+            roleId: "Role not found",
+          });
+        }
+        effectiveRole = newRole;
+      }
+
+      const finalShopId =
+        data.shopId !== undefined ? data.shopId : existing.shopId;
+      if (effectiveRole.scope === "shop" && !finalShopId) {
+        return validationResult(422, "Validation failed", {
+          shopId: "Shop is required for shop-scoped roles",
         });
       }
-      effectiveRole = newRole;
-    }
-
-    const finalShopId =
-      data.shopId !== undefined ? data.shopId : existing.shopId;
-    if (effectiveRole.scope === "shop" && !finalShopId) {
-      return res.status(422).json({
-        success: false,
-        message: "Validation failed",
-        errors: { shopId: "Shop is required for shop-scoped roles" },
-      });
-    }
-    if (effectiveRole.scope === "platform" && finalShopId) {
-      return res.status(422).json({
-        success: false,
-        message: "Validation failed",
-        errors: { shopId: "Platform roles cannot be assigned to a shop" },
-      });
-    }
-    if (data.shopId) {
-      const shop = await prisma.shop.findUnique({
-        where: { id: data.shopId },
-        select: { id: true },
-      });
-      if (!shop) {
-        return res.status(422).json({
-          success: false,
-          message: "Validation failed",
-          errors: { shopId: "Shop not found" },
+      if (effectiveRole.scope === "platform" && finalShopId) {
+        return validationResult(422, "Validation failed", {
+          shopId: "Platform roles cannot be assigned to a shop",
         });
       }
-    }
+      if (data.shopId) {
+        const shop = await tx.shop.findUnique({
+          where: { id: data.shopId },
+          select: { id: true },
+        });
+        if (!shop) {
+          return validationResult(422, "Validation failed", {
+            shopId: "Shop not found",
+          });
+        }
+      }
 
-    const updated = await prisma.user.update({
-      where: { id },
-      data: {
-        ...(data.name !== undefined && { name: data.name }),
-        ...(data.mobile !== undefined && { mobile: data.mobile || null }),
-        ...(data.roleId !== undefined && { roleId: data.roleId }),
-        ...(data.shopId !== undefined && { shopId: data.shopId }),
-        ...(data.status !== undefined && { status: data.status }),
-      },
-      include: { role: true, shop: true },
+      const effectiveStatus = data.status ?? existing.status;
+      if (effectiveStatus === "active" && effectiveRole.name === "super_admin") {
+        const otherActiveSuperAdmins = await tx.user.count({
+          where: {
+            status: "active",
+            role: { name: "super_admin" },
+            id: { not: existing.id },
+          },
+        });
+        if (otherActiveSuperAdmins > 0) {
+          return validationResult(
+            409,
+            "Only one active super admin is allowed.",
+            { roleId: "Only one active super admin is allowed." }
+          );
+        }
+      }
+
+      if (
+        effectiveStatus === "active" &&
+        effectiveRole.name === "shop_admin" &&
+        finalShopId
+      ) {
+        const otherActiveShopAdmins = await tx.user.count({
+          where: {
+            status: "active",
+            role: { name: "shop_admin" },
+            shopId: finalShopId,
+            id: { not: existing.id },
+          },
+        });
+        if (otherActiveShopAdmins > 0) {
+          return validationResult(
+            409,
+            "This shop already has an active shop admin.",
+            { roleId: "This shop already has an active shop admin." }
+          );
+        }
+      }
+
+      const updated = await tx.user.update({
+        where: { id },
+        data: {
+          ...(data.name !== undefined && { name: data.name }),
+          ...(data.mobile !== undefined && { mobile: data.mobile || null }),
+          ...(data.roleId !== undefined && { roleId: data.roleId }),
+          ...(data.shopId !== undefined && { shopId: data.shopId }),
+          ...(data.status !== undefined && { status: data.status }),
+        },
+        include: { role: true, shop: true },
+      });
+
+      return { ok: true as const, updated };
     });
 
+    if (!result.ok) {
+      return res.status(result.status).json(result.body);
+    }
+
+    const updated = result.updated;
     void logAudit({
       req,
       action: data.status === "inactive" ? "user.deactivate" : "user.update",

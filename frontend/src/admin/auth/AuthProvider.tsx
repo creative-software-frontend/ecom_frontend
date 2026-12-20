@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { apiRequest, ApiError, registerOnUnauthorized } from "../api/client"
 
 /* ================================================================
@@ -143,33 +144,52 @@ function clearIdleLogoutNotice(): void {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   const [state, setState] = useState<AuthState>({ status: "loading" })
 
   const lastActivityRef = useRef<number>(Date.now())
   const lastServerContactRef = useRef<number>(Date.now())
   const lastActivityStampRef = useRef<number>(0)
   const authenticatedRef = useRef(false)
+  const lastSessionKeyRef = useRef<string | null>(null)
+
+  const clearQueryCache = useCallback(() => {
+    // Cancel first so an in-flight Shop A response cannot repopulate the
+    // freshly cleared cache after Shop B's session starts.
+    void queryClient.cancelQueries()
+    queryClient.clear()
+  }, [queryClient])
 
   const endSession = useCallback(async () => {
     authenticatedRef.current = false
+    lastSessionKeyRef.current = null
+    clearQueryCache()
     setState({ status: "unauthenticated" })
     try {
       await apiRequest<void>("/auth/logout", { method: "POST" })
     } catch {
       // Session is already cleared locally — swallow network failures.
     }
-  }, [])
+  }, [clearQueryCache])
 
-  const startSession = useCallback((user: AdminUser) => {
-    const now = Date.now()
-    authenticatedRef.current = true
-    lastActivityRef.current = now
-    lastServerContactRef.current = now
-    lastActivityStampRef.current = now
-    writeStoredLastActivity(now)
-    clearIdleLogoutNotice()
-    setState({ status: "authenticated", user })
-  }, [])
+  const startSession = useCallback(
+    (user: AdminUser) => {
+      const now = Date.now()
+      const nextKey = `${user.id}:${user.shopId ?? "platform"}`
+      if (lastSessionKeyRef.current !== nextKey) {
+        clearQueryCache()
+        lastSessionKeyRef.current = nextKey
+      }
+      authenticatedRef.current = true
+      lastActivityRef.current = now
+      lastServerContactRef.current = now
+      lastActivityStampRef.current = now
+      writeStoredLastActivity(now)
+      clearIdleLogoutNotice()
+      setState({ status: "authenticated", user })
+    },
+    [clearQueryCache]
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -178,6 +198,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unregister = registerOnUnauthorized(() => {
       if (!active) return
       authenticatedRef.current = false
+      lastSessionKeyRef.current = null
+      clearQueryCache()
       clearStoredLastActivity()
       setState({ status: "unauthenticated" })
     })
@@ -196,6 +218,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           markIdleLogoutNotice()
           clearStoredLastActivity()
           authenticatedRef.current = false
+          lastSessionKeyRef.current = null
+          clearQueryCache()
           setState({ status: "unauthenticated" })
           void apiRequest<void>("/auth/logout", { method: "POST" }).catch(
             () => undefined
@@ -218,7 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       controller.abort()
       unregister()
     }
-  }, [startSession])
+  }, [startSession, clearQueryCache])
 
   useEffect(() => {
     if (state.status !== "authenticated") return
@@ -312,6 +336,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (error instanceof ApiError && error.status === 401 && active) {
               // The backend cookie is gone — drop the local session too.
               authenticatedRef.current = false
+              lastSessionKeyRef.current = null
+              clearQueryCache()
               clearStoredLastActivity()
               setState({ status: "unauthenticated" })
             }
@@ -339,7 +365,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("storage", handleStorage)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
     }
-  }, [state.status, endSession])
+  }, [state.status, endSession, clearQueryCache])
 
   const login = useCallback(
     async (email: string, password: string) => {

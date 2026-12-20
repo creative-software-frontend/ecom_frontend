@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { rechargeApi } from "../api/rechargeApi"
+import { useAuth } from "../auth/AuthProvider"
 import type {
   ApproveRechargeInput,
   RejectRechargeInput,
@@ -40,10 +41,13 @@ function useInvalidateRechargeData() {
 }
 
 export function useShopBalanceQuery(enabled = true) {
+  const { state } = useAuth()
+  const shopId = state.status === "authenticated" ? state.user.shopId : null
+
   return useQuery({
-    queryKey: rechargeQueryKeys.balance(),
+    queryKey: [...rechargeQueryKeys.balance(), shopId ?? "anon"],
     queryFn: ({ signal }) => rechargeApi.getBalance(signal),
-    enabled,
+    enabled: enabled && shopId !== null,
     staleTime: 15 * 1000,
   })
 }
@@ -52,10 +56,13 @@ export function useShopRechargesQuery(
   params: ShopRechargeListParams,
   enabled = true
 ) {
+  const { state } = useAuth()
+  const shopId = state.status === "authenticated" ? state.user.shopId : null
+
   return useQuery({
-    queryKey: rechargeQueryKeys.shopList(params),
+    queryKey: [...rechargeQueryKeys.shopList(params), shopId ?? "anon"],
     queryFn: ({ signal }) => rechargeApi.list(params, signal),
-    enabled,
+    enabled: enabled && shopId !== null,
     placeholderData: keepPreviousData,
     staleTime: 10 * 1000,
   })

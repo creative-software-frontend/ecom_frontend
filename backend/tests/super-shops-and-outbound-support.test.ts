@@ -3,8 +3,16 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = {
-  user: { findUnique: vi.fn() },
-  shop: { findUnique: vi.fn(), findMany: vi.fn() },
+  user: {
+    findUnique: vi.fn(),
+    count: vi.fn(),
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
+  },
+  shop: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+  refreshToken: { updateMany: vi.fn() },
   order: { groupBy: vi.fn() },
   supportTicket: {
     findMany: vi.fn(),
@@ -72,10 +80,33 @@ const otherShopAdmin = {
   shop: { id: 8, name: "Shop 8", slug: "shop-8", status: "active" },
 };
 
+function shopRecord(id: number, status: string) {
+  return {
+    id,
+    name: `Shop ${id}`,
+    slug: `shop-${id}`,
+    status,
+    division: "Dhaka",
+    ownerName: "Owner",
+    mobile: "01700000000",
+    address: "Dhaka",
+    trialEndsAt: null,
+    expiryDate: null,
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+    updatedAt: new Date("2026-01-01T00:00:00Z"),
+    accountBalance: "1200.50",
+    smsBalance: "35.00",
+    orderFee: "2.50",
+  };
+}
+
 describe("super shops summary and outbound support", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
+    prismaMock.$transaction.mockImplementation(
+      async (cb: (tx: typeof prismaMock) => Promise<unknown>) => cb(prismaMock)
+    );
   });
 
   it("returns rolling 30-day non-cancelled order counts and balances in shops list", async () => {
@@ -311,5 +342,79 @@ describe("super shops summary and outbound support", () => {
         data: expect.objectContaining({ status: "open" }),
       }),
     );
+  });
+
+  it("activating an inactive shop activates at most one inactive shop_admin", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(superAdmin);
+    prismaMock.shop.findUnique
+      .mockResolvedValueOnce(shopRecord(7, "inactive"))
+      .mockResolvedValueOnce(shopRecord(8, "inactive"));
+    prismaMock.shop.update
+      .mockResolvedValueOnce(shopRecord(7, "active"))
+      .mockResolvedValueOnce(shopRecord(8, "active"));
+    prismaMock.user.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    prismaMock.user.findFirst.mockResolvedValue({ id: 11 });
+    prismaMock.user.update.mockResolvedValue({ id: 11, status: "active" });
+
+    const first = await request(app)
+      .patch("/api/admin/super/shops/7")
+      .set("Cookie", cookieFor(superAdmin.id))
+      .send({ status: "active" });
+    expect(first.status).toBe(200);
+    expect(prismaMock.user.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          shopId: 7,
+          status: "inactive",
+          role: { name: "shop_admin" },
+        },
+        orderBy: [{ lastLoginAt: "desc" }, { id: "desc" }],
+      }),
+    );
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: 11 },
+      data: { status: "active" },
+    });
+
+    const second = await request(app)
+      .patch("/api/admin/super/shops/8")
+      .set("Cookie", cookieFor(superAdmin.id))
+      .send({ status: "active" });
+    expect(second.status).toBe(200);
+    expect(prismaMock.user.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.user.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("deactivating an active shop deactivates its shop_admin and revokes mobile refresh tokens", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(superAdmin);
+    prismaMock.shop.findUnique.mockResolvedValue(shopRecord(7, "active"));
+    prismaMock.shop.update.mockResolvedValue(shopRecord(7, "inactive"));
+    prismaMock.user.findMany.mockResolvedValue([{ id: 11 }, { id: 12 }]);
+    prismaMock.user.updateMany.mockResolvedValue({ count: 2 });
+    prismaMock.refreshToken.updateMany.mockResolvedValue({ count: 2 });
+
+    const res = await request(app)
+      .patch("/api/admin/super/shops/7")
+      .set("Cookie", cookieFor(superAdmin.id))
+      .send({ status: "inactive" });
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          shopId: 7,
+          status: "active",
+          role: { name: "shop_admin" },
+        },
+      }),
+    );
+    expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [11, 12] } },
+      data: { status: "inactive" },
+    });
+    expect(prismaMock.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: { in: [11, 12] }, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
   });
 });

@@ -23,9 +23,14 @@ export function useSidebarStats() {
   const isAuthenticated = state.status === "authenticated"
   // Super admin has shopId === null; shop users have a shopId.
   const isSuperAdmin = isAuthenticated && state.user.shopId === null
+  const scopeKey = !isAuthenticated
+    ? "anon"
+    : isSuperAdmin
+      ? "admin"
+      : `shop-${state.user.shopId}`
 
   return useQuery({
-    queryKey: ["admin", "sidebar-stats", isSuperAdmin ? "admin" : "shop"],
+    queryKey: ["admin", "sidebar-stats", scopeKey],
     queryFn: ({ signal }) =>
       apiRequest<SidebarStats>(
         isSuperAdmin ? "/admin/super/sidebar-stats" : "/shop/sidebar-stats",

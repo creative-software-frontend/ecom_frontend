@@ -20,6 +20,7 @@ const prismaMock = {
   },
   shop: { findUnique: vi.fn() },
   auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
+  $transaction: vi.fn(),
 };
 
 vi.mock("../src/lib/prisma.js", () => ({ prisma: prismaMock }));
@@ -92,6 +93,9 @@ const salesmanUser = {
 describe("Super Admin Users & Roles + Shop Staff isolation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.$transaction.mockImplementation(
+      async (cb: (tx: typeof prismaMock) => Promise<unknown>) => cb(prismaMock)
+    );
   });
 
   it("blocks updating shopId on a platform super_admin without changing roleId (422)", async () => {
@@ -283,5 +287,122 @@ describe("Super Admin Users & Roles + Shop Staff isolation", () => {
       .set("Cookie", authCookie(shopAdmin.id))
       .send({ status: "inactive" });
     expect(selfMod.status).toBe(403);
+  });
+
+  it("createUser rejects a second active super_admin with 409", async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(superAdmin);
+    prismaMock.role.findUnique.mockResolvedValue({
+      id: 1,
+      name: "super_admin",
+      displayName: "Super Admin",
+      scope: "platform",
+    });
+    prismaMock.user.count.mockResolvedValue(1);
+
+    const res = await request(app)
+      .post("/api/admin/super/users")
+      .set("Cookie", authCookie(superAdmin.id))
+      .send({
+        email: "second@dzkom.com",
+        name: "Second Super",
+        password: "Password123!",
+        roleId: 1,
+        shopId: null,
+        status: "active",
+      });
+
+    expect(res.status).toBe(409);
+    expect(res.body.errors?.roleId).toMatch(/Only one active super admin/i);
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
+  });
+
+  it("createUser rejects a second active shop_admin for the same shop with 409", async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(superAdmin);
+    prismaMock.role.findUnique.mockResolvedValue({
+      id: 3,
+      name: "shop_admin",
+      displayName: "Shop Admin",
+      scope: "shop",
+    });
+    prismaMock.shop.findUnique.mockResolvedValue({ id: 42 });
+    prismaMock.user.count.mockResolvedValue(1);
+
+    const res = await request(app)
+      .post("/api/admin/super/users")
+      .set("Cookie", authCookie(superAdmin.id))
+      .send({
+        email: "owner2@shop42.com",
+        name: "Second Owner",
+        password: "Password123!",
+        roleId: 3,
+        shopId: 42,
+        status: "active",
+      });
+
+    expect(res.status).toBe(409);
+    expect(res.body.errors?.roleId).toMatch(
+      /already has an active shop admin/i
+    );
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
+  });
+
+  it("updateUser rejects promoting a second active super_admin with 409", async () => {
+    prismaMock.user.findUnique
+      .mockResolvedValueOnce(superAdmin)
+      .mockResolvedValueOnce({
+        id: 3,
+        email: "staff@shop42.com",
+        roleId: 4,
+        shopId: 42,
+        status: "active",
+        role: { id: 4, name: "salesman", scope: "shop" },
+      });
+    prismaMock.role.findUnique.mockResolvedValue({
+      id: 1,
+      name: "super_admin",
+      displayName: "Super Admin",
+      scope: "platform",
+    });
+    prismaMock.user.count.mockResolvedValue(1);
+
+    const res = await request(app)
+      .patch("/api/admin/super/users/3")
+      .set("Cookie", authCookie(superAdmin.id))
+      .send({ roleId: 1, shopId: null, status: "active" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.errors?.roleId).toMatch(/Only one active super admin/i);
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("updateUser rejects moving/activating a second active shop_admin with 409", async () => {
+    prismaMock.user.findUnique
+      .mockResolvedValueOnce(superAdmin)
+      .mockResolvedValueOnce({
+        id: 12,
+        email: "owner@shop43.com",
+        roleId: 3,
+        shopId: 43,
+        status: "inactive",
+        role: {
+          id: 3,
+          name: "shop_admin",
+          displayName: "Shop Admin",
+          scope: "shop",
+        },
+      });
+    prismaMock.shop.findUnique.mockResolvedValue({ id: 42 });
+    prismaMock.user.count.mockResolvedValue(1);
+
+    const res = await request(app)
+      .patch("/api/admin/super/users/12")
+      .set("Cookie", authCookie(superAdmin.id))
+      .send({ shopId: 42, status: "active" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.errors?.roleId).toMatch(
+      /already has an active shop admin/i
+    );
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 });
