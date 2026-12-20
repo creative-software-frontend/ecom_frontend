@@ -145,6 +145,9 @@ const AutomationInboxPage = lazy(
 const AiStudioPage = lazy(
   () => import("./admin/pages/shop-admin/automation/AiStudioPage")
 )
+const MetaAdsPage = lazy(
+  () => import("./admin/pages/shop-admin/automation/MetaAdsPage")
+)
 
 const PRODUCTS_READ: readonly PermissionCheck[] = [["products", "read"]]
 const PRODUCTS_CREATE: readonly PermissionCheck[] = [["products", "create"]]
@@ -339,6 +342,7 @@ export function App() {
                 element={<AutomationInboxPage />}
               />
               <Route path="automation/ai-studio" element={<AiStudioPage />} />
+              <Route path="automation/meta-ads" element={<MetaAdsPage />} />
               <Route path="recharge" element={<RechargePage />} />
               <Route
                 path="recharge/history"
