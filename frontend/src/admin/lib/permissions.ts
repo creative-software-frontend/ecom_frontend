@@ -43,6 +43,7 @@ export const SETTINGS_TAB_ACCESS: readonly {
   { id: "marketing", checks: [["marketing", "read"]] },
   { id: "courier", checks: [["courier", "read"]] },
   { id: "sms", checks: [["settings", "read"]] },
+  { id: "call-center", checks: [["settings", "read"]] },
   { id: "ownership", checks: [], shopAdminOnly: true },
 ]
 

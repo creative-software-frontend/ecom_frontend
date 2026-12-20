@@ -12,6 +12,7 @@ import {
   Loader2,
   MessageSquare,
   ShieldCheck,
+  PhoneCall,
 } from "lucide-react"
 import { useAuth } from "../../auth/AuthProvider"
 import { canReadSettingsTab } from "../../lib/permissions"
@@ -30,6 +31,7 @@ export type SettingsTabId =
   | "marketing"
   | "courier"
   | "sms"
+  | "call-center"
 
 const TABS: {
   id: SettingsTabId
@@ -45,6 +47,7 @@ const TABS: {
   { id: "marketing", label: "Marketing", icon: Megaphone },
   { id: "courier", label: "Courier", icon: Truck },
   { id: "sms", label: "SMS", icon: MessageSquare },
+  { id: "call-center", label: "Call Center", icon: PhoneCall },
 ]
 
 /* ================================================================
