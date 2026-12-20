@@ -8,6 +8,7 @@ import MarketingTab from "../components/settings/tabs/MarketingTab"
 import PagesTab from "../components/settings/tabs/PagesTab"
 import CourierTab from "../components/settings/tabs/CourierTab"
 import SmsTab from "../components/settings/tabs/SmsTab"
+import CallCenterTab from "../components/settings/tabs/CallCenterTab"
 import OwnershipPage from "./shop-admin/OwnershipPage"
 import { useAuth } from "../auth/AuthProvider"
 import { ShopAccessDenied } from "../auth/RequireShopPermission"
@@ -22,6 +23,7 @@ const VALID_TABS: SettingsTabId[] = [
   "marketing",
   "courier",
   "sms",
+  "call-center",
   "ownership",
 ]
 
@@ -57,6 +59,8 @@ export default function SettingsPage() {
       return <CourierTab />
     case "sms":
       return <SmsTab />
+    case "call-center":
+      return <CallCenterTab />
     case "ownership":
       return <OwnershipPage embedded />
 

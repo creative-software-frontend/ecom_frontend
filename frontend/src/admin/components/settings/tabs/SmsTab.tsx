@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CheckCircle2, Key, Radio, Wallet } from "lucide-react"
+import { CheckCircle2, Info, Key, Radio, Wallet } from "lucide-react"
 import { SettingsLayout } from "../SettingsLayout"
 import { SmsCampaignCard } from "./sms/SmsCampaignCard.tsx"
 import { PaymentCard } from "../../PaymentCard.tsx"
@@ -44,7 +44,7 @@ export default function SmsTab() {
     <SettingsLayout activeTab="sms">
       <div className="space-y-6">
         {/* Header Section */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="text-xl font-bold text-(--text-primary)">
               SMS Management
@@ -55,30 +55,6 @@ export default function SmsTab() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-2">
-              <Wallet className="size-4 text-(--primary)" />
-              <div>
-                <p className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
-                  SMS Balance
-                </p>
-                <p className="text-sm font-bold text-(--text-primary) tabular-nums">
-                  {formatTaka(smsBalance)}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-2">
-              <Radio className="size-4 text-(--primary)" />
-              <div>
-                <p className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
-                  Gateway Status
-                </p>
-                <StatusBadge
-                  variant={statusMeta.variant}
-                  label={statusMeta.label}
-                  ariaLive="polite"
-                />
-              </div>
-            </div>
             <button
               onClick={() => navigate("/shop/settings/sms/gateway")}
               className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
@@ -96,6 +72,72 @@ export default function SmsTab() {
             >
               <CheckCircle2 className="size-4" /> Recharge Balance
             </button>
+          </div>
+        </div>
+
+        {/* KPI Summary Strip */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
+                  SMS Balance
+                </p>
+                <p className="mt-2 text-2xl font-bold text-(--text-primary) tabular-nums">
+                  {formatTaka(smsBalance)}
+                </p>
+                <p className="mt-1 text-xs text-(--text-muted)">
+                  Available for SMS campaigns and alerts
+                </p>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-md bg-(--primary-soft) text-(--primary)">
+                <Wallet className="size-4" />
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
+                  Gateway Status
+                </p>
+                <div className="mt-2">
+                  <StatusBadge
+                    variant={statusMeta.variant}
+                    label={statusMeta.label}
+                    ariaLive="polite"
+                  />
+                </div>
+                <p className="mt-2 text-xs text-(--text-muted)">
+                  {gatewayQuery.data?.status === "connected"
+                    ? "Gateway is ready to send messages."
+                    : "Configure Gateway API to start sending SMS."}
+                </p>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-md bg-(--bg-surface-hover) text-(--text-primary)">
+                <Radio className="size-4" />
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-(--text-muted) uppercase">
+                  Setup Hint
+                </p>
+                <p className="mt-2 text-sm font-medium text-(--text-primary)">
+                  Keep templates and balance ready
+                </p>
+                <p className="mt-1 text-xs text-(--text-muted)">
+                  Use Gateway API for sender setup and review logs before bulk campaigns.
+                </p>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-md bg-(--bg-surface-hover) text-(--text-primary)">
+                <Info className="size-4" />
+              </span>
+            </div>
           </div>
         </div>
 
