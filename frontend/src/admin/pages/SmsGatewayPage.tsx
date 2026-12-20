@@ -37,6 +37,7 @@ import type {
   SmsGatewayAuthHeader,
   SmsGatewayRequestConfig,
   SmsGatewayStatus,
+  SmsGatewayTestResult,
 } from "../types/smsGateway"
 
 const STATUS_META: Record<
@@ -184,6 +185,16 @@ function endpointIsValid(url: string, allowHttp: boolean): boolean {
   return false
 }
 
+type LastTestDiagnostics = Pick<
+  SmsGatewayTestResult,
+  | "ok"
+  | "message"
+  | "httpStatus"
+  | "responsePreview"
+  | "errorCode"
+  | "unverifiedSuccessCheck"
+>
+
 type MethodFormatOption = "post-json" | "post-form" | "get-query"
 
 function methodFormatValue(
@@ -251,8 +262,11 @@ export default function SmsGatewayPage() {
 
   const [notice, setNotice] = useState<{
     variant: "success" | "error"
+    warning?: boolean
     message: string
   } | null>(null)
+  const [lastTestResult, setLastTestResult] =
+    useState<LastTestDiagnostics | null>(null)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [copiedWebhook, setCopiedWebhook] = useState(false)
   const [lockedNoticeHidden, setLockedNoticeHidden] = useState(false)
@@ -449,6 +463,7 @@ export default function SmsGatewayPage() {
           )
           setApiKey("")
           setSecretKey("")
+          setLastTestResult(null)
           setNotice({
             variant: "success",
             message: "SMS gateway credentials saved successfully.",
@@ -487,6 +502,7 @@ export default function SmsGatewayPage() {
   function handleSendTest() {
     if (!canUpdate) return
     setNotice(null)
+    setLastTestResult(null)
 
     testMutation.mutate(
       {
@@ -495,16 +511,35 @@ export default function SmsGatewayPage() {
       },
       {
         onSuccess: (result) => {
+          const unverified = result.ok && result.unverifiedSuccessCheck === true
+          setLastTestResult({
+            ok: result.ok,
+            message: result.message,
+            httpStatus: result.httpStatus ?? null,
+            responsePreview: result.responsePreview ?? null,
+            errorCode: result.errorCode ?? null,
+            unverifiedSuccessCheck: result.unverifiedSuccessCheck === true,
+          })
           setNotice({
-            variant: result.ok ? "success" : "error",
+            variant: !result.ok || unverified ? "error" : "success",
+            warning: unverified,
             message: result.message,
           })
         },
         onError: (error) => {
-          setNotice({
-            variant: "error",
-            message: getErrorMessage(error, "Could not send the test SMS."),
+          const message = getErrorMessage(
+            error,
+            "Could not send the test SMS."
+          )
+          setLastTestResult({
+            ok: false,
+            message,
+            httpStatus: null,
+            responsePreview: null,
+            errorCode: "REQUEST_FAILED",
+            unverifiedSuccessCheck: false,
           })
+          setNotice({ variant: "error", message })
         },
       }
     )
@@ -524,6 +559,7 @@ export default function SmsGatewayPage() {
         setAdvancedOpen(false)
         setMappingOpen(false)
         setEndpointError(null)
+        setLastTestResult(null)
         setNotice({
           variant: "success",
           message: "SMS gateway credentials disconnected.",
@@ -600,7 +636,9 @@ export default function SmsGatewayPage() {
           variant={notice.variant}
           message={notice.message}
           dismissLabel="Dismiss notice"
-          className={noticeClass(notice.variant)}
+          className={
+            notice.warning ? warningNoticeClass : noticeClass(notice.variant)
+          }
           onDismiss={() => setNotice(null)}
         />
       )}
@@ -1378,6 +1416,71 @@ export default function SmsGatewayPage() {
                       Save Endpoint URL &amp; API Key first to send a test SMS.
                     </p>
                   ) : null}
+
+                  {lastTestResult && (
+                    <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
+                      <p className="text-xs font-semibold text-(--text-primary)">
+                        Last Test Diagnostics
+                      </p>
+                      <dl className="mt-2 space-y-1.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <dt className="shrink-0 text-(--text-muted)">
+                            Result
+                          </dt>
+                          <dd className="text-right font-medium text-(--text-primary)">
+                            {!lastTestResult.ok
+                              ? "Failed"
+                              : lastTestResult.unverifiedSuccessCheck === true
+                                ? "Unverified HTTP 200"
+                                : "Accepted"}
+                          </dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <dt className="shrink-0 text-(--text-muted)">
+                            HTTP Status
+                          </dt>
+                          <dd className="text-right font-mono tabular-nums text-(--text-primary)">
+                            {lastTestResult.httpStatus !== null
+                              ? lastTestResult.httpStatus
+                              : "Network Error"}
+                          </dd>
+                        </div>
+                        {lastTestResult.errorCode &&
+                          lastTestResult.errorCode.trim() !== "" && (
+                            <div className="flex items-start justify-between gap-2">
+                              <dt className="shrink-0 text-(--text-muted)">
+                                Error Code
+                              </dt>
+                              <dd className="max-w-[220px] break-all text-right font-mono text-(--text-primary)">
+                                {lastTestResult.errorCode}
+                              </dd>
+                            </div>
+                          )}
+                        <div className="flex items-start justify-between gap-2">
+                          <dt className="shrink-0 text-(--text-muted)">
+                            Message
+                          </dt>
+                          <dd className="max-w-[220px] break-words text-right text-(--text-primary)">
+                            {lastTestResult.message}
+                          </dd>
+                        </div>
+                      </dl>
+                      {(lastTestResult.responsePreview ||
+                        lastTestResult.httpStatus !== null) && (
+                        <div className="mt-3 border-t border-(--border-light) pt-2">
+                          <p className="text-xs font-semibold text-(--text-muted)">
+                            Provider Response
+                          </p>
+                          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded border border-(--border-light) bg-(--bg-app) p-2 font-mono text-xs text-(--text-primary)">
+                            {lastTestResult.responsePreview &&
+                            lastTestResult.responsePreview.trim() !== ""
+                              ? lastTestResult.responsePreview
+                              : "Empty response body"}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -42,7 +42,18 @@ export type SmsGatewayTestResult = {
   ok: boolean;
   status: "connected" | "error";
   message: string;
+  httpStatus: number | null;
+  responsePreview: string | null;
+  errorCode: string | null;
+  unverifiedSuccessCheck?: boolean;
 };
+
+type TestDiagnostics = Partial<
+  Pick<
+    SmsGatewayTestResult,
+    "httpStatus" | "responsePreview" | "errorCode"
+  >
+>;
 
 function normalizeHostname(hostname: string): string {
   return hostname.replace(/^\[/, "").replace(/\]$/, "").toLowerCase();
@@ -208,12 +219,141 @@ export function assertSafeSmsEndpointUrl(
 function errorResult(
   message: string,
   secrets: readonly string[] = [],
+  diagnostics: TestDiagnostics = {},
 ): SmsGatewayTestResult {
   return {
     ok: false,
     status: "error",
     message: sanitizeMessage(message, secrets) || "SMS gateway test failed.",
+    httpStatus: diagnostics.httpStatus ?? null,
+    responsePreview: diagnostics.responsePreview ?? null,
+    errorCode: diagnostics.errorCode ?? null,
   };
+}
+
+/** Secret-redacted, bounded excerpt of an upstream response body. */
+function buildResponsePreview(
+  text: string,
+  secrets: readonly string[],
+): string | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const sanitized = sanitizeMessage(trimmed, secrets);
+  if (!sanitized) return null;
+  return sanitized.length > 400 ? `${sanitized.slice(0, 399)}…` : sanitized;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
+function readField(value: unknown, key: string): string | null {
+  const field = asRecord(value)?.[key];
+  return typeof field === "string" && field.trim() ? field.trim() : null;
+}
+
+const TLS_ERROR_CODES = new Set([
+  "CERT_HAS_EXPIRED",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+]);
+
+/**
+ * Turns a raw fetch rejection into a clear, actionable, secret-safe message.
+ * Node/Undici hide the real cause behind a generic `TypeError("fetch failed")`,
+ * so walk the `cause` chain and classify the underlying code.
+ */
+function describeFetchError(
+  error: unknown,
+  secrets: readonly string[],
+): { message: string; errorCode: string | null } {
+  const names: string[] = [];
+  const messages: string[] = [];
+  const codes: string[] = [];
+  const seen = new Set<object>();
+
+  let current: unknown = error;
+  for (
+    let depth = 0;
+    depth < 5 && current !== null && typeof current === "object";
+    depth += 1
+  ) {
+    if (seen.has(current)) break;
+    seen.add(current);
+
+    const name = readField(current, "name");
+    const message = readField(current, "message");
+    const code = readField(current, "code");
+    const errno = readField(current, "errno");
+    if (name) names.push(name);
+    if (message) messages.push(message);
+    if (code) codes.push(code);
+    if (errno) codes.push(errno);
+
+    current = asRecord(current)?.cause;
+  }
+
+  const hasName = (...values: string[]): boolean =>
+    values.some((value) => names.includes(value));
+  const hasCode = (...values: string[]): boolean =>
+    values.some((value) => codes.includes(value));
+  const mentions = (pattern: RegExp): boolean =>
+    messages.some((message) => pattern.test(message));
+
+  let errorCode: string | null = null;
+  let detail: string;
+
+  if (
+    hasName("TimeoutError", "AbortError") ||
+    hasCode("UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT") ||
+    mentions(/timed?\s*out|timeout|aborted/i)
+  ) {
+    errorCode = "TIMEOUT";
+    detail =
+      "Connection to SMS gateway timed out. Check the host, port, or firewall.";
+  } else if (hasCode("ENOTFOUND", "EAI_AGAIN")) {
+    errorCode = "DNS_ERROR";
+    detail =
+      "Could not resolve SMS gateway domain (DNS lookup failed). Check the Endpoint URL.";
+  } else if (hasCode("ECONNREFUSED")) {
+    errorCode = "CONNECTION_REFUSED";
+    detail =
+      "Connection refused by SMS gateway host/port. Verify the URL port and whether outbound access is allowed.";
+  } else if (hasCode("ECONNRESET", "UND_ERR_SOCKET")) {
+    errorCode = "CONNECTION_RESET";
+    detail = "Connection reset by SMS gateway before a response was received.";
+  } else if (codes.some((code) => TLS_ERROR_CODES.has(code))) {
+    errorCode = codes.find((code) => TLS_ERROR_CODES.has(code)) ?? null;
+    detail = `SSL/TLS certificate error connecting to SMS gateway (${errorCode ?? "unknown"}).`;
+  } else if (hasName("RedirectError") || mentions(/redirect/i)) {
+    errorCode = "REDIRECT_BLOCKED";
+    detail =
+      "SMS gateway attempted a redirect (blocked for security). Enter the final direct endpoint URL.";
+  } else {
+    const causeCode = codes[0];
+    const causeMessage = messages.find(
+      (message) => message.toLowerCase() !== "fetch failed",
+    );
+    if (causeCode && causeMessage) {
+      detail = `SMS gateway request failed (${causeCode}): ${causeMessage}`;
+    } else if (causeCode) {
+      detail = `SMS gateway request failed (${causeCode}).`;
+    } else if (causeMessage) {
+      detail = `SMS gateway request failed: ${causeMessage}`;
+    } else {
+      detail = "Could not reach the SMS gateway. Please try again.";
+    }
+  }
+
+  const message =
+    sanitizeMessage(detail, secrets) ||
+    "Could not reach the SMS gateway. Please try again.";
+  return { message, errorCode };
 }
 
 export function formatSmsMobile(
@@ -430,11 +570,21 @@ export async function sendTestSms(
       }
     }
 
+    const httpStatus = response.status;
+    const responsePreview = buildResponsePreview(text, secrets);
+
     if (!response.ok) {
       const detail = responseDetail(text, json, config.successCheck.errorField);
       return errorResult(
-        detail || `SMS gateway responded with HTTP ${response.status}.`,
+        detail
+          ? `HTTP ${httpStatus}: ${detail}`
+          : `SMS gateway responded with HTTP ${httpStatus}.`,
         secrets,
+        {
+          httpStatus,
+          responsePreview,
+          errorCode: `HTTP_${httpStatus}`,
+        },
       );
     }
 
@@ -445,6 +595,7 @@ export async function sendTestSms(
         return errorResult(
           "SMS gateway response was not valid JSON, so the configured success check could not be evaluated.",
           secrets,
+          { httpStatus, responsePreview, errorCode: "INVALID_JSON" },
         );
       }
       const actual = scalarString(readJsonPath(json, statusField));
@@ -452,28 +603,32 @@ export async function sendTestSms(
         const detail =
           responseDetail(text, json, config.successCheck.errorField) ||
           `Provider reported ${statusField}=${actual ?? "missing"} (expected ${successValue}).`;
-        return errorResult(detail, secrets);
+        return errorResult(detail, secrets, {
+          httpStatus,
+          responsePreview,
+          errorCode: "SUCCESS_CHECK_MISMATCH",
+        });
       }
     }
+
+    const message =
+      statusField && successValue
+        ? "Test SMS accepted by the SMS gateway."
+        : `HTTP ${httpStatus} received from gateway (no Success Check configured). Verify the SMS arrived on your phone and inspect the response below.`;
 
     return {
       ok: true,
       status: "connected",
-      message: sanitizeMessage("Test SMS accepted by the SMS gateway.", secrets),
+      message: sanitizeMessage(message, secrets),
+      httpStatus,
+      responsePreview,
+      errorCode: null,
+      unverifiedSuccessCheck: !(statusField && successValue),
     };
   } catch (error) {
-    const name = error instanceof Error ? error.name : "";
-    if (name === "TimeoutError" || name === "AbortError") {
-      return errorResult(
-        "SMS gateway request timed out. Please try again.",
-        secrets,
-      );
-    }
-    return errorResult(
-      error instanceof Error
-        ? error.message
-        : "Could not reach the SMS gateway. Please try again.",
-      secrets,
-    );
+    const described = describeFetchError(error, secrets);
+    return errorResult(described.message, secrets, {
+      errorCode: described.errorCode,
+    });
   }
 }

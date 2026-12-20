@@ -6,6 +6,7 @@ import { encryptSecret, maskSecret } from "../lib/crypto.js";
 import {
   assertSafeSmsEndpointUrl,
   sendTestSms,
+  type SmsGatewayTestResult,
 } from "../lib/smsGatewayTester.js";
 import { prisma } from "../lib/prisma.js";
 import { sendValidationError } from "../lib/validation.js";
@@ -102,6 +103,27 @@ function isConfigured(row: {
   apiKey: string | null;
 }): boolean {
   return hasValue(row.endpointUrl) && hasValue(row.apiKey);
+}
+
+/** Compact, secret-safe status text for the account row and SMS log. */
+function compactTestStatusMessage(result: SmsGatewayTestResult): string | null {
+  if (result.ok) return null;
+
+  const base = result.message.trim() || "SMS gateway test failed.";
+  const code = result.errorCode ?? "";
+  const alreadyHasStatus =
+    result.httpStatus !== null && base.includes(`HTTP ${result.httpStatus}`);
+
+  let prefix = "";
+  if (code && !alreadyHasStatus && !base.includes(code)) {
+    if (code.startsWith("HTTP_") && result.httpStatus !== null) {
+      prefix = `[HTTP ${result.httpStatus}] `;
+    } else if (!code.startsWith("HTTP_")) {
+      prefix = `[${code}] `;
+    }
+  }
+
+  return `${prefix}${base}`.slice(0, 255);
 }
 
 export async function getSmsGateway(req: Request, res: Response) {
@@ -392,11 +414,13 @@ export async function testSmsGateway(req: Request, res: Response) {
       parsed.data.message,
     );
 
+    const statusMessage = compactTestStatusMessage(result);
+
     const updated = await prisma.smsGatewayAccount.update({
       where: { id: existing.id },
       data: {
         status: result.status,
-        statusMessage: result.ok ? null : result.message,
+        statusMessage,
         testedAt: new Date(),
       },
     });
@@ -411,7 +435,7 @@ export async function testSmsGateway(req: Request, res: Response) {
           mobile: parsed.data.mobile,
           message: parsed.data.message,
           status: result.ok ? "sent" : "failed",
-          errorMessage: result.ok ? null : result.message.slice(0, 255),
+          errorMessage: statusMessage,
         },
       });
     } catch (logError) {
@@ -433,6 +457,10 @@ export async function testSmsGateway(req: Request, res: Response) {
       data: {
         ok: result.ok,
         message: result.message,
+        httpStatus: result.httpStatus,
+        responsePreview: result.responsePreview,
+        errorCode: result.errorCode,
+        unverifiedSuccessCheck: result.unverifiedSuccessCheck === true,
         account: toSafeSmsGatewayAccount(updated),
       },
     });

@@ -23,6 +23,7 @@ vi.mock("node:dns/promises", () => ({ lookup: dnsMock.lookup }));
 const { app } = await import("../src/app.js");
 const { JWT_SECRET } = await import("../src/config/env.js");
 const { encryptSecret } = await import("../src/lib/crypto.js");
+const { sendTestSms } = await import("../src/lib/smsGatewayTester.js");
 
 type GatewayRow = {
   id: number;
@@ -117,6 +118,7 @@ const superAdmin = {
 };
 
 const RAW_API_KEY = "super-secret-live-key-1234";
+const RAW_SECRET_KEY = "provider-secret-9999";
 const shopBase = "/api/shop/settings/sms/gateway";
 const superBase = "/api/admin/super/shops/5/sms-gateway";
 
@@ -662,6 +664,161 @@ describe("Custom HTTP REST SMS gateway", () => {
       );
       expect(JSON.stringify(res.body)).not.toContain(RAW_API_KEY);
     }
+  });
+
+  it("explains a raw fetch ECONNREFUSED instead of returning bare fetch failed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(
+        new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }),
+      ),
+    );
+
+    const result = await sendTestSms(configuredRow(), "01712345678", "Hello");
+
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe("error");
+    expect(result.message).toContain("Connection refused");
+    expect(result.errorCode).toBe("CONNECTION_REFUSED");
+    expect(result.message).not.toBe("fetch failed");
+    expect(result.httpStatus).toBeNull();
+    expect(result.responsePreview).toBeNull();
+  });
+
+  it("reports a blocked redirect with an actionable message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(
+        new TypeError("fetch failed", { cause: new TypeError("redirect") }),
+      ),
+    );
+
+    const result = await sendTestSms(configuredRow(), "01712345678", "Hello");
+
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe("REDIRECT_BLOCKED");
+    expect(result.message).toContain("redirect");
+    expect(result.message).toContain("final direct endpoint URL");
+  });
+
+  it("flags HTTP 200 without success check as unverified and redacts secrets in the preview", async () => {
+    const body = JSON.stringify({
+      status: "failed",
+      message: `Invalid ${RAW_API_KEY} / ${RAW_SECRET_KEY}`,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(body, { status: 200 })),
+    );
+
+    const result = await sendTestSms(
+      configuredRow({
+        authHeader: "payload",
+        secretKey: encryptSecret(RAW_SECRET_KEY),
+        requestConfig: {
+          allowHttp: false,
+          httpMethod: "POST",
+          contentType: "json",
+          phoneFormat: "local",
+          fieldMap: {
+            to: "to",
+            message: "message",
+            senderId: "sender_id",
+            apiKey: "api_key",
+            secretKey: "secret_key",
+          },
+          extraParams: [],
+          successCheck: { statusField: "", successValue: "", errorField: "" },
+        },
+      }),
+      "01712345678",
+      "Hello",
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.status).toBe("connected");
+    expect(result.unverifiedSuccessCheck).toBe(true);
+    expect(result.httpStatus).toBe(200);
+    expect(result.errorCode).toBeNull();
+    expect(result.message).toContain("no Success Check configured");
+    expect(result.responsePreview).toContain("Invalid");
+    expect(result.responsePreview).not.toContain(RAW_API_KEY);
+    expect(result.responsePreview).not.toContain(RAW_SECRET_KEY);
+  });
+
+  it("rejects a failing success check on HTTP 200 with a redacted preview", async () => {
+    const body = JSON.stringify({
+      Status: "-1",
+      Text: `Invalid key ${RAW_API_KEY} ${RAW_SECRET_KEY}`,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(body, { status: 200 })),
+    );
+
+    const result = await sendTestSms(
+      configuredRow({
+        authHeader: "payload",
+        secretKey: encryptSecret(RAW_SECRET_KEY),
+        requestConfig: {
+          allowHttp: false,
+          httpMethod: "POST",
+          contentType: "json",
+          phoneFormat: "local",
+          fieldMap: {
+            to: "to",
+            message: "message",
+            senderId: "sender_id",
+            apiKey: "api_key",
+            secretKey: "secret_key",
+          },
+          extraParams: [],
+          successCheck: {
+            statusField: "Status",
+            successValue: "0",
+            errorField: "Text",
+          },
+        },
+      }),
+      "01712345678",
+      "Hello",
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.httpStatus).toBe(200);
+    expect(result.errorCode).toBe("SUCCESS_CHECK_MISMATCH");
+    expect(result.message).toContain("Invalid key");
+    expect(result.responsePreview).toContain("Invalid key");
+    expect(result.responsePreview).not.toContain(RAW_API_KEY);
+    expect(result.responsePreview).not.toContain(RAW_SECRET_KEY);
+  });
+
+  it("exposes diagnostics from the test endpoint", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
+    prismaMock.smsGatewayAccount.upsert.mockResolvedValue(configuredRow());
+    prismaMock.smsGatewayAccount.update.mockImplementation(
+      mergedUpdate(configuredRow({ status: "connected" })),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      ),
+    );
+
+    const res = await request(app)
+      .post(`${shopBase}/test`)
+      .set("Cookie", cookieFor(shopAdmin.id))
+      .send({ mobile: "01712345678" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      ok: true,
+      httpStatus: 200,
+      responsePreview: '{"ok":true}',
+      errorCode: null,
+      unverifiedSuccessCheck: true,
+    });
   });
 });
 

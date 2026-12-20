@@ -79,6 +79,10 @@ export type TestSmsGatewayInput = {
 export type SmsGatewayTestResult = {
   ok: boolean
   message: string
+  httpStatus?: number | null
+  responsePreview?: string | null
+  errorCode?: string | null
+  unverifiedSuccessCheck?: boolean
   account: SmsGatewayAccount
 }
 
