@@ -30,6 +30,7 @@ import type { CompanyInfo } from "@/lib/companyInfo"
 import { ApiError } from "../../api/client"
 import { getErrorMessage } from "../../lib/errors"
 import { invalidateCompanyInfo } from "@/lib/companyInfo"
+import PlatformSmsTab from "../../components/super-admin/PlatformSmsTab"
 
 const SUPER_COMPANY_INFO_KEY = ["admin", "super", "company-info"] as const
 
@@ -157,6 +158,9 @@ function toPayload(values: FormValues): CompanyInfo {
 
 export default function PlatformSettingsPage() {
   const queryClient = useQueryClient()
+  const [activeTab, setActiveTab] = useState<"general" | "platform-sms">(
+    "general"
+  )
   const [notice, setNotice] = useState<{
     variant: "success" | "error"
     message: string
@@ -253,28 +257,68 @@ export default function PlatformSettingsPage() {
             admin footer.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {isDirty && (
+        {activeTab === "general" && (
+          <div className="flex items-center gap-2">
+            {isDirty && (
+              <button
+                type="button"
+                onClick={() => data && reset(toFormValues(data))}
+                disabled={updateMutation.isPending}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Discard
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => data && reset(toFormValues(data))}
-              disabled={updateMutation.isPending}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={handleSubmit(onSubmit)}
+              disabled={!isDirty || updateMutation.isPending || isLoading}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-white hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Discard
+              {updateMutation.isPending ? "Saving…" : "Save changes"}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={handleSubmit(onSubmit)}
-            disabled={!isDirty || updateMutation.isPending || isLoading}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-white hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {updateMutation.isPending ? "Saving…" : "Save changes"}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
+      <div
+        role="tablist"
+        aria-label="Platform settings sections"
+        className="flex gap-1 overflow-x-auto border-b border-(--border-light)"
+      >
+        {(
+          [
+            ["general", "General"],
+            ["platform-sms", "Platform SMS"],
+          ] as const
+        ).map(([id, label]) => {
+          const selected = activeTab === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`platform-settings-panel-${id}`}
+              onClick={() => setActiveTab(id)}
+              className={`border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                selected
+                  ? "border-(--primary) text-(--primary)"
+                  : "border-transparent text-(--text-muted) hover:text-(--text-primary)"
+              }`}
+            >
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div
+        id={`platform-settings-panel-${activeTab}`}
+        role="tabpanel"
+      >
+        {activeTab === "general" ? (
+          <>
       {notice && (
         <InlineNotice
           message={notice.message}
@@ -466,8 +510,13 @@ export default function PlatformSettingsPage() {
               />
             </FormRow>
           </SettingsCard>
+          </>
+        )}
         </>
-      )}
+        ) : (
+          <PlatformSmsTab />
+        )}
+      </div>
     </div>
   )
 }

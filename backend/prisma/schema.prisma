@@ -437,6 +437,7 @@ model News {
 model MobileVerification {
   id                    Int       @id @default(autoincrement())
   mobile                String    @db.VarChar(20)
+  purpose               String    @default("register") @db.VarChar(20)
   codeHash              String    @map("code_hash") @db.Char(64)
   verificationTokenHash String?   @map("verification_token_hash") @db.Char(64)
   attempts              Int       @default(0)
@@ -446,6 +447,7 @@ model MobileVerification {
   createdAt             DateTime  @default(now()) @map("created_at")
 
   @@index([mobile, createdAt])
+  @@index([mobile, purpose, createdAt])
   @@index([expiresAt])
   @@map("mobile_verifications")
 }
@@ -474,6 +476,32 @@ model PlatformSettings {
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@map("platform_settings")
+}
+
+// ==================================================================
+// Platform-wide SMS gateway — singleton row (id = 1), managed by
+// Super Admin. Credential columns hold AES-256-GCM ciphertext only.
+// OTP policy toggles are gated by this gateway's enabled/configured state.
+// ==================================================================
+
+model PlatformSmsConfig {
+  id                 Int       @id @default(1)
+  enabled            Boolean   @default(false)
+  endpointUrl        String?   @map("endpoint_url") @db.VarChar(500)
+  apiKey             String?   @map("api_key") @db.Text
+  secretKey          String?   @map("secret_key") @db.Text
+  senderId           String?   @map("sender_id") @db.VarChar(120)
+  authHeader         String    @default("bearer") @map("auth_header") @db.VarChar(30)
+  requestConfig      Json?     @map("request_config")
+  status             String    @default("not_connected") @db.VarChar(20)
+  statusMessage      String?   @map("status_message") @db.VarChar(255)
+  testedAt           DateTime? @map("tested_at")
+  registerOtpEnabled Boolean   @default(false) @map("register_otp_enabled")
+  loginOtpEnabled    Boolean   @default(false) @map("login_otp_enabled")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@map("platform_sms_config")
 }
 
 // ==================================================================

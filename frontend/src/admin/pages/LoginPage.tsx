@@ -10,6 +10,11 @@ import {
 } from "react-router"
 import { z } from "zod"
 import { Layers, Loader2, AlertCircle, AlertTriangle } from "lucide-react"
+import {
+  fetchOtpPolicy,
+  requestLoginOtp,
+  verifyLoginOtp,
+} from "../api/authApi"
 import { ApiError } from "../api/client"
 import { useAuth } from "../auth/AuthProvider"
 import { InlineNotice } from "../components/common/InlineNotice"
@@ -27,8 +32,13 @@ type LoginNavigationState = {
   from?: Pick<Location, "pathname" | "search" | "hash">
 }
 
+type LoginMode = "password" | "otp"
+
+const BD_MOBILE_PATTERN = /^01[3-9]\d{8}$/
+const LOGIN_OTP_RESEND_SECONDS = 60
+
 export function LoginPage() {
-  const { state, login } = useAuth()
+  const { state, login, loginWithOtp } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -36,6 +46,15 @@ export function LoginPage() {
   const [errorMessage, setErrorMessage] = useState("")
   const [isRateLimited, setIsRateLimited] = useState(false)
   const [showIdleNotice, setShowIdleNotice] = useState(false)
+  const [loginOtpEnabled, setLoginOtpEnabled] = useState(false)
+  const [loginMode, setLoginMode] = useState<LoginMode>("password")
+  const [otpMobile, setOtpMobile] = useState("")
+  const [otpCode, setOtpCode] = useState("")
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpNotice, setOtpNotice] = useState("")
+  const [otpResendSeconds, setOtpResendSeconds] = useState(0)
+  const [otpSubmitting, setOtpSubmitting] = useState(false)
+  const cooldownActive = otpResendSeconds > 0
 
   useEffect(() => {
     try {
@@ -47,6 +66,26 @@ export function LoginPage() {
       // Storage may be unavailable — simply skip the notice.
     }
   }, [])
+
+  // Policy failures silently keep the password-only experience.
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchOtpPolicy({ signal: controller.signal })
+      .then((policy) => {
+        if (controller.signal.aborted) return
+        setLoginOtpEnabled(policy.loginOtpEnabled === true)
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (!cooldownActive) return
+    const timer = window.setInterval(() => {
+      setOtpResendSeconds((seconds) => (seconds <= 1 ? 0 : seconds - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [cooldownActive])
 
   const {
     register,
@@ -81,6 +120,41 @@ export function LoginPage() {
     )
   }
 
+  function navigateAfterLogin() {
+    const from = (location.state as LoginNavigationState | null)?.from
+    // Only honor `from` if it points into /shop/*. A stale /admin/*
+    // path from a previous session would redirect into the super admin
+    // area — and then bounce to /shop/dashboard on a second redirect.
+    const safeFrom = from?.pathname?.startsWith("/shop/") ? from : null
+    navigate(
+      safeFrom
+        ? {
+            pathname: safeFrom.pathname,
+            search: safeFrom.search,
+            hash: safeFrom.hash,
+          }
+        : "/shop/dashboard",
+      { replace: true }
+    )
+  }
+
+  function reportAuthError(error: unknown, invalidMessage: string) {
+    if (error instanceof ApiError) {
+      if (error.status === 429) {
+        setIsRateLimited(true)
+        setErrorMessage(error.message)
+      } else if (error.status === 401) {
+        setErrorMessage(invalidMessage)
+      } else if (error.status === 0) {
+        setErrorMessage("Cannot reach the server. Check your connection.")
+      } else {
+        setErrorMessage(error.message || "Something went wrong.")
+      }
+    } else {
+      setErrorMessage("Something went wrong. Please try again.")
+    }
+  }
+
   async function submitLogin(values: LoginFormValues) {
     setErrorMessage("")
     setIsRateLimited(false)
@@ -88,36 +162,78 @@ export function LoginPage() {
 
     try {
       await login(values.email, values.password)
-      const from = (location.state as LoginNavigationState | null)?.from
-      // Only honor `from` if it points into /shop/*. A stale /admin/*
-      // path from a previous session would redirect into the super admin
-      // area — and then bounce to /shop/dashboard on a second redirect.
-      const safeFrom = from?.pathname?.startsWith("/shop/") ? from : null
-      navigate(
-        safeFrom
-          ? {
-              pathname: safeFrom.pathname,
-              search: safeFrom.search,
-              hash: safeFrom.hash,
-            }
-          : "/shop/dashboard",
-        { replace: true }
+      navigateAfterLogin()
+    } catch (error: unknown) {
+      reportAuthError(error, "Invalid email or password")
+    }
+  }
+
+  function switchMode(mode: LoginMode) {
+    setLoginMode(mode)
+    setErrorMessage("")
+    setIsRateLimited(false)
+    setOtpNotice("")
+  }
+
+  function changeOtpMobile(value: string) {
+    setOtpMobile(value)
+    setOtpSent(false)
+    setOtpCode("")
+    setOtpNotice("")
+    setOtpResendSeconds(0)
+    setErrorMessage("")
+    setIsRateLimited(false)
+  }
+
+  async function sendLoginCode() {
+    setErrorMessage("")
+    setIsRateLimited(false)
+    setOtpNotice("")
+    setOtpCode("")
+
+    if (!BD_MOBILE_PATTERN.test(otpMobile.trim())) {
+      setErrorMessage("Enter a valid BD mobile number.")
+      return
+    }
+
+    setOtpSubmitting(true)
+    try {
+      const response = await requestLoginOtp({ mobile: otpMobile.trim() })
+      setOtpSent(true)
+      setOtpResendSeconds(LOGIN_OTP_RESEND_SECONDS)
+      setOtpNotice(
+        response.message ||
+          "If an active shop account uses this mobile number, a login code has been sent."
       )
     } catch (error: unknown) {
-      if (error instanceof ApiError) {
-        if (error.status === 429) {
-          setIsRateLimited(true)
-          setErrorMessage(error.message)
-        } else if (error.status === 401) {
-          setErrorMessage("Invalid email or password")
-        } else if (error.status === 0) {
-          setErrorMessage("Cannot reach the server. Check your connection.")
-        } else {
-          setErrorMessage(error.message || "Something went wrong.")
-        }
-      } else {
-        setErrorMessage("Something went wrong. Please try again.")
-      }
+      reportAuthError(error, "Invalid mobile number or verification code")
+    } finally {
+      setOtpSubmitting(false)
+    }
+  }
+
+  async function verifyOtpLogin() {
+    setErrorMessage("")
+    setIsRateLimited(false)
+    setOtpNotice("")
+
+    if (!/^\d{6}$/.test(otpCode)) {
+      setErrorMessage("Enter the 6-digit login code.")
+      return
+    }
+
+    setOtpSubmitting(true)
+    try {
+      const user = await verifyLoginOtp({
+        mobile: otpMobile.trim(),
+        code: otpCode,
+      })
+      loginWithOtp(user)
+      navigateAfterLogin()
+    } catch (error: unknown) {
+      reportAuthError(error, "Invalid mobile number or verification code")
+    } finally {
+      setOtpSubmitting(false)
     }
   }
 
@@ -130,7 +246,7 @@ export function LoginPage() {
   return (
     <div className="admin-root flex min-h-screen bg-(--bg-app)">
       {/* Left Panel - Dark Brand Section */}
-      <div className="relative hidden w-1/2 max-w-2xl flex-col justify-between bg-[#0F172A] p-12 text-white lg:flex xl:p-16">
+      <div className="relative hidden w-1/2 max-w-2xl flex-col justify-between bg-(--text-primary) p-12 text-white lg:flex xl:p-16">
         {/* Top: Logo & Badge */}
         <div>
           <div className="flex items-center gap-3">
@@ -266,6 +382,42 @@ export function LoginPage() {
               </div>
             )}
 
+            {loginOtpEnabled && (
+              <div
+                className="mb-6 flex rounded-md border border-(--border-light) bg-(--bg-surface-hover) p-1"
+                role="tablist"
+                aria-label="Sign-in method"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMode === "password"}
+                  onClick={() => switchMode("password")}
+                  className={`flex-1 rounded-sm px-3 py-2 text-sm font-medium transition-colors focus:ring-2 focus:ring-(--primary) focus:outline-none ${
+                    loginMode === "password"
+                      ? "bg-(--bg-surface) text-(--text-primary) shadow-sm"
+                      : "text-(--text-muted) hover:text-(--text-primary)"
+                  }`}
+                >
+                  Email &amp; Password
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMode === "otp"}
+                  onClick={() => switchMode("otp")}
+                  className={`flex-1 rounded-sm px-3 py-2 text-sm font-medium transition-colors focus:ring-2 focus:ring-(--primary) focus:outline-none ${
+                    loginMode === "otp"
+                      ? "bg-(--bg-surface) text-(--text-primary) shadow-sm"
+                      : "text-(--text-muted) hover:text-(--text-primary)"
+                  }`}
+                >
+                  Mobile OTP
+                </button>
+              </div>
+            )}
+
+            {loginMode === "password" ? (
             <form
               onSubmit={handleSubmit(submitLogin)}
               noValidate
@@ -366,6 +518,123 @@ export function LoginPage() {
                 )}
               </button>
             </form>
+            ) : (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (otpSent) void verifyOtpLogin()
+                  else void sendLoginCode()
+                }}
+                noValidate
+                className="space-y-5"
+              >
+                <div>
+                  <label
+                    htmlFor="login-otp-mobile"
+                    className="mb-1.5 block text-sm font-medium text-(--text-primary)"
+                  >
+                    Mobile number
+                  </label>
+                  <input
+                    id="login-otp-mobile"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={11}
+                    autoComplete="tel"
+                    placeholder="01XXXXXXXXX"
+                    value={otpMobile}
+                    onChange={(event) => changeOtpMobile(event.target.value)}
+                    disabled={otpSubmitting || isRateLimited || otpSent}
+                    aria-invalid={Boolean(errorMessage && !isRateLimited)}
+                    className={`block w-full rounded-md border bg-(--bg-surface) px-3 py-2 text-sm text-(--text-primary) shadow-sm transition-all outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-70 ${inputErrorClass}`}
+                  />
+                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                    Use the mobile number registered to your shop account.
+                  </p>
+                </div>
+
+                {otpSent && (
+                  <div>
+                    <label
+                      htmlFor="login-otp-code"
+                      className="mb-1.5 block text-sm font-medium text-(--text-primary)"
+                    >
+                      Login code
+                    </label>
+                    <input
+                      id="login-otp-code"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      autoComplete="one-time-code"
+                      placeholder="6-digit code"
+                      value={otpCode}
+                      onChange={(event) =>
+                        setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      disabled={otpSubmitting || isRateLimited}
+                      className={`block w-full rounded-md border bg-(--bg-surface) px-3 py-2 text-sm text-(--text-primary) shadow-sm transition-all outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-70 ${inputErrorClass}`}
+                    />
+                  </div>
+                )}
+
+                {otpNotice && (
+                  <InlineNotice
+                    message={otpNotice}
+                    variant="success"
+                    onDismiss={() => setOtpNotice("")}
+                    dismissLabel="Dismiss login code confirmation"
+                    className="flex items-start justify-between gap-3 rounded-md border border-(--status-delivered-bg) bg-(--status-delivered-bg) p-3 text-sm text-(--status-delivered-text)"
+                    dismissClassName="shrink-0 text-(--status-delivered-text) hover:opacity-70"
+                  />
+                )}
+
+                <button
+                  type="submit"
+                  disabled={otpSubmitting || isRateLimited}
+                  className={`flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold text-(--primary-foreground) transition-all focus:ring-2 focus:ring-(--primary) focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed ${
+                    isRateLimited
+                      ? "bg-(--border-hover)"
+                      : "bg-primary hover:bg-(--primary-hover)"
+                  }`}
+                >
+                  {otpSubmitting ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      {otpSent ? "Verifying..." : "Sending code..."}
+                    </>
+                  ) : otpSent ? (
+                    "Verify & Sign In"
+                  ) : (
+                    "Send Login Code"
+                  )}
+                </button>
+
+                {otpSent && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <button
+                      type="button"
+                      onClick={() => void sendLoginCode()}
+                      disabled={otpSubmitting || isRateLimited || cooldownActive}
+                      className="font-medium text-(--primary) hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {cooldownActive
+                        ? `Resend code in ${otpResendSeconds}s`
+                        : "Resend code"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => changeOtpMobile("")}
+                      disabled={otpSubmitting || isRateLimited}
+                      className="text-(--text-muted) hover:underline"
+                    >
+                      Use a different number
+                    </button>
+                  </div>
+                )}
+              </form>
+            )}
             <p className="mt-5 text-center text-sm text-(--text-muted)">
               New to {APP_NAME}?{" "}
               <Link

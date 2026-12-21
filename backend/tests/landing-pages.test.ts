@@ -44,6 +44,7 @@ const prismaMock = {
   user: { findUnique: vi.fn(), findFirst: vi.fn() },
   role: { findUnique: vi.fn() },
   shop: { create: vi.fn(), update: vi.fn() },
+  platformSmsConfig: { findUnique: vi.fn().mockResolvedValue(null) },
   landingPage: {
     create: vi.fn(),
     findMany: vi.fn(),

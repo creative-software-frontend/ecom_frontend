@@ -53,6 +53,14 @@ import {
   updateSuperCompanyInfo,
 } from "../controllers/platformSettings.controller.js";
 import {
+  disconnectPlatformSmsGateway,
+  getPlatformSmsGateway,
+  testPlatformSmsGateway,
+  togglePlatformSmsGateway,
+  updatePlatformOtpSettings,
+  upsertPlatformSmsGateway,
+} from "../controllers/adminSuperSmsGateway.controller.js";
+import {
   deleteSuperDemoRequest,
   listSuperDemoRequests,
   updateSuperDemoRequest,
@@ -143,5 +151,13 @@ router.get("/audit", listAuditLogs);
 // Platform settings — company information (public read via /api/public/company-info)
 router.get("/company-info", getSuperCompanyInfo);
 router.put("/company-info", updateSuperCompanyInfo);
+
+// Platform SMS gateway — singleton, Super Admin only (never shop-scoped)
+router.get("/sms-gateway", getPlatformSmsGateway);
+router.put("/sms-gateway", upsertPlatformSmsGateway);
+router.patch("/sms-gateway/toggle", togglePlatformSmsGateway);
+router.patch("/sms-gateway/otp-settings", updatePlatformOtpSettings);
+router.post("/sms-gateway/test", testPlatformSmsGateway);
+router.delete("/sms-gateway", disconnectPlatformSmsGateway);
 
 export default router;

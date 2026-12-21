@@ -18,3 +18,20 @@ export const registrationOtpVerifyRateLimit = createRateLimiter({
   message: verificationRateLimitMessage,
   includeRetryAfter: true,
 });
+
+/** Login OTPs have their own budgets so registration traffic can't starve them. */
+const LOGIN_OTP_WINDOW_MS = 15 * 60 * 1000;
+
+export const loginOtpRequestRateLimit = createRateLimiter({
+  windowMs: LOGIN_OTP_WINDOW_MS,
+  limit: 5,
+  message: verificationRateLimitMessage,
+  includeRetryAfter: true,
+});
+
+export const loginOtpVerifyRateLimit = createRateLimiter({
+  windowMs: LOGIN_OTP_WINDOW_MS,
+  limit: 10,
+  message: verificationRateLimitMessage,
+  includeRetryAfter: true,
+});

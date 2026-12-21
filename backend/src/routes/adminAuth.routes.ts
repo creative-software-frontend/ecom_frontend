@@ -1,8 +1,11 @@
 import { Router } from "express";
 import {
+  getOtpPolicy,
   login,
   register,
+  requestLoginOtp,
   requestRegistrationMobileVerification,
+  verifyLoginOtp,
   verifyRegistrationMobile,
   refresh,
   logout,
@@ -16,6 +19,8 @@ import {
   registrationRateLimit,
 } from "../middleware/loginRateLimit.js";
 import {
+  loginOtpRequestRateLimit,
+  loginOtpVerifyRateLimit,
   registrationOtpRequestRateLimit,
   registrationOtpVerifyRateLimit,
 } from "../middleware/mobileVerificationRateLimit.js";
@@ -29,9 +34,22 @@ const refreshRateLimit = createRateLimiter({
   message: "Too many refresh requests. Please try again later.",
 });
 
+const otpPolicyRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  limit: 60,
+  message: "Too many requests. Please try again later.",
+});
+
 // Public — no auth required
 router.post("/login", loginRateLimit, login);
+router.post(
+  "/login/otp/request-code",
+  loginOtpRequestRateLimit,
+  requestLoginOtp,
+);
+router.post("/login/otp/verify-code", loginOtpVerifyRateLimit, verifyLoginOtp);
 router.post("/refresh", refreshRateLimit, refresh);
+router.get("/otp-policy", otpPolicyRateLimit, getOtpPolicy);
 router.post(
   "/register/mobile/request-code",
   registrationOtpRequestRateLimit,

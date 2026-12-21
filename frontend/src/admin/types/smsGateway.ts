@@ -86,6 +86,31 @@ export type SmsGatewayTestResult = {
   account: SmsGatewayAccount
 }
 
+/* ================================================================
+   Platform-wide SMS gateway (Super Admin singleton).
+   Secrets are write-only here too — the API returns presence and a
+   masked preview only. The request config shape is shared with shops.
+   ================================================================ */
+
+export type PlatformSmsConfig = Omit<
+  SmsGatewayAccount,
+  "shopId" | "isLocked"
+> & {
+  registerOtpEnabled: boolean
+  loginOtpEnabled: boolean
+}
+
+export type UpdatePlatformSmsInput = UpdateSmsGatewayInput
+
+export type PlatformOtpSettingsInput = {
+  registerOtpEnabled?: boolean
+  loginOtpEnabled?: boolean
+}
+
+export type PlatformSmsTestResult = Omit<SmsGatewayTestResult, "account"> & {
+  account: PlatformSmsConfig
+}
+
 export type SmsAudienceSourceFilter = "all" | "website" | "manual"
 export type SmsAudienceDaysFilter = "7" | "30" | "90" | "all"
 

@@ -60,6 +60,8 @@ export type AuthState =
 type AuthContextValue = {
   state: AuthState
   login: (email: string, password: string) => Promise<void>
+  /** Enters the same authenticated session path as password login after OTP verification. */
+  loginWithOtp: (user: AdminUser) => void
   requestRegistrationOtp: (
     email: string,
     mobile: string
@@ -378,6 +380,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [startSession]
   )
 
+  const loginWithOtp = useCallback(
+    (user: AdminUser) => {
+      startSession(user)
+    },
+    [startSession]
+  )
+
   const requestRegistrationOtp = useCallback(
     (email: string, mobile: string) =>
       apiRequest<RegistrationOtpRequest>("/auth/register/mobile/request-code", {
@@ -425,6 +434,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       login,
+      loginWithOtp,
       requestRegistrationOtp,
       verifyRegistrationOtp,
       registerShop,
@@ -434,6 +444,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       state,
       login,
+      loginWithOtp,
       requestRegistrationOtp,
       verifyRegistrationOtp,
       registerShop,

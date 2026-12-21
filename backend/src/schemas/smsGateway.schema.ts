@@ -292,5 +292,21 @@ export const lockSmsGatewaySchema = z.object({
   isLocked: z.boolean({ error: "isLocked must be a boolean" }),
 });
 
+/** Super Admin OTP policy toggles. At least one field must be supplied. */
+export const platformOtpSettingsSchema = z
+  .object({
+    registerOtpEnabled: z.boolean().optional(),
+    loginOtpEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.registerOtpEnabled !== undefined ||
+      value.loginOtpEnabled !== undefined,
+    {
+      message: "Provide at least one OTP policy toggle.",
+      path: ["form"],
+    },
+  );
+
 export type UpsertSmsGatewayInput = z.infer<typeof upsertSmsGatewaySchema>;
 export type TestSmsGatewayInput = z.infer<typeof testSmsGatewaySchema>;
