@@ -15,6 +15,7 @@ const ORDER_STATUS_SMS_STATUSES = [
   "shipped",
   "delivered",
   "cancelled",
+  "returned",
 ] as const;
 
 export type OrderStatusSmsStatus = (typeof ORDER_STATUS_SMS_STATUSES)[number];
@@ -34,7 +35,10 @@ export type DispatchOrderStatusSmsInput = {
 type BuiltInTemplateName =
   | "Pending Orders"
   | "Confirmed Orders"
-  | "Delivery Update";
+  | "Delivery Update"
+  | "Delivered Orders"
+  | "Cancelled Orders"
+  | "Returned Orders";
 
 type StatusSmsEntry = { enabled: boolean; template: string };
 
@@ -42,12 +46,18 @@ type StatusSmsConfig = Partial<Record<OrderStatusSmsStatus, StatusSmsEntry>>;
 
 /** Built-ins mirror the defaults in SmsCampaignCard.tsx. */
 const BUILT_IN_TEMPLATES: Record<BuiltInTemplateName, string> = {
-  "Confirmed Orders":
-    "প্রিয় {name}, আপনার অর্ডারটি কনফার্ম হয়েছে। অর্ডারের ট্র্যাকিং কোড {tracking_code}। শীঘ্রই আপনার কাছে পৌঁছাবে।",
   "Pending Orders":
     "প্রিয় {name}, আপনার অর্ডার #{order_id} পেন্ডিং অবস্থায় আছে। দ্রুত নিশ্চিত করতে আমাদের সাথে যোগাযোগ করুন।",
+  "Confirmed Orders":
+    "প্রিয় {name}, আপনার অর্ডার #{order_id} কনফার্ম হয়েছে।",
   "Delivery Update":
-    "প্রিয় {name}, আপনার {product_name} পাঠানো হয়েছে। ট্র্যাকিং কোড: {tracking_code}।",
+    "প্রিয় {name}, আপনার {product_name} পাঠানো হয়েছে।",
+  "Delivered Orders":
+    "প্রিয় {name}, আপনার অর্ডার #{order_id} সফলভাবে ডেলিভারি হয়েছে। ধন্যবাদ।",
+  "Cancelled Orders":
+    "প্রিয় {name}, আপনার অর্ডার #{order_id} বাতিল করা হয়েছে। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন।",
+  "Returned Orders":
+    "প্রিয় {name}, আপনার অর্ডার #{order_id} রিটার্ন করা হয়েছে। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন।",
 };
 
 const DEFAULT_TEMPLATE_NAME: Record<OrderStatusSmsStatus, BuiltInTemplateName> =
@@ -55,8 +65,9 @@ const DEFAULT_TEMPLATE_NAME: Record<OrderStatusSmsStatus, BuiltInTemplateName> =
     pending: "Pending Orders",
     confirmed: "Confirmed Orders",
     shipped: "Delivery Update",
-    delivered: "Delivery Update",
-    cancelled: "Pending Orders",
+    delivered: "Delivered Orders",
+    cancelled: "Cancelled Orders",
+    returned: "Returned Orders",
   };
 
 const MAX_ERROR_LENGTH = 255;
@@ -106,14 +117,27 @@ export function renderSmsTemplate(
     .map((name) => name.trim())
     .filter((name) => name.length > 0)
     .join(", ");
+  const trackingCode = input.trackingCode?.trim() ?? "";
 
-  return template
+  let rendered = template
     .replaceAll("{name}", input.customerName.trim() || "Customer")
     .replaceAll("{shop_name}", shopName)
     .replaceAll("{order_id}", input.orderNumber)
     .replaceAll("{product_name}", productNames || "your product")
-    .replaceAll("{tracking_code}", input.trackingCode?.trim() ?? "")
     .replaceAll("{total}", String(input.total));
+
+  if (trackingCode) {
+    rendered = rendered.replaceAll("{tracking_code}", trackingCode);
+  } else {
+    rendered = rendered
+      .replace(
+        /(?:[।.!?,]?\s*)?(?:অর্ডারের\s*)?ট্র্যাকিং\s*কোড[:：]?\s*\{tracking_code\}\s*[।.!?]?/gi,
+        "",
+      )
+      .replaceAll("{tracking_code}", "");
+  }
+
+  return rendered.replace(/\s{2,}/g, " ").replace(/\s+([।.!?,])/g, "$1").trim();
 }
 
 async function writeSmsLog(args: {
@@ -167,8 +191,13 @@ export async function dispatchOrderStatusSms(
     });
 
     const fallbackName = DEFAULT_TEMPLATE_NAME[input.status];
+    const builtInByName = (BUILT_IN_TEMPLATES as Record<string, string>)[
+      templateName
+    ];
     const template =
-      customTemplate?.message.trim() || BUILT_IN_TEMPLATES[fallbackName];
+      customTemplate?.message.trim() ||
+      builtInByName ||
+      BUILT_IN_TEMPLATES[fallbackName];
 
     let shopName = "";
     try {

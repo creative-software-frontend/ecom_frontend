@@ -3,7 +3,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { renderSmsTemplate } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
-import { sendTestSms } from "../lib/smsGatewayTester.js";
+import { formatSmsMobile, sendTestSms } from "../lib/smsGatewayTester.js";
 import { sendValidationError } from "../lib/validation.js";
 import {
   smsAudienceQuerySchema,
@@ -14,6 +14,15 @@ import { ensureShopSmsGatewayAccount } from "./adminSmsGateway.controller.js";
 
 const MAX_BROADCAST_RECIPIENTS = 100;
 const CONCURRENCY = 5;
+const inFlightBroadcastShops = new Set<number>();
+
+function normalizeCampaignPhone(phone: string): string {
+  const trimmed = phone.trim();
+  if (!trimmed) return "";
+  const normalizedBd = formatSmsMobile(trimmed, "plus880");
+  if (/^\+8801[3-9]\d{8}$/.test(normalizedBd)) return normalizedBd;
+  return trimmed;
+}
 
 type AudienceRecipient = {
   orderId: number;
@@ -111,8 +120,9 @@ async function resolveShopAudience(
 
   for (const order of orders) {
     const phone = order.customerPhone.trim();
-    if (!phone || seenPhones.has(phone)) continue;
-    seenPhones.add(phone);
+    const dedupeKey = normalizeCampaignPhone(phone);
+    if (!phone || !dedupeKey || seenPhones.has(dedupeKey)) continue;
+    seenPhones.add(dedupeKey);
 
     recipients.push({
       orderId: order.id,
@@ -171,7 +181,8 @@ export async function getSmsAudience(req: Request, res: Response) {
 type BroadcastJobResult = {
   recipient: AudienceRecipient;
   ok: boolean;
-  message: string;
+  renderedMessage: string;
+  errorMessage: string | null;
 };
 
 async function runWithConcurrency(
@@ -200,8 +211,20 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
   const shopId = getShopIdOrForbid(req, res);
   if (shopId === null) return;
 
+  if (inFlightBroadcastShops.has(shopId)) {
+    return res.status(409).json({
+      success: false,
+      message: "A bulk SMS broadcast is already running for this shop. Please wait for it to finish.",
+    });
+  }
+
+  inFlightBroadcastShops.add(shopId);
+
   const parsed = smsBroadcastSchema.safeParse(req.body);
-  if (!parsed.success) return sendValidationError(res, parsed.error);
+  if (!parsed.success) {
+    inFlightBroadcastShops.delete(shopId);
+    return sendValidationError(res, parsed.error);
+  }
 
   const input = parsed.data;
 
@@ -257,26 +280,32 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
         recipient.customerPhone,
         message,
       );
-      return { recipient, ok: result.ok, message: result.message };
-    });
 
-    const logRows: Prisma.SmsLogCreateManyInput[] = results.map((result) => {
-      const message = renderSmsTemplate(input.message, result.recipient, shopName);
+      const errorMessage = result.ok ? null : result.message.slice(0, 255);
+      try {
+        await prisma.smsLog.create({
+          data: {
+            shopId,
+            orderId: recipient.orderId,
+            event: "campaign",
+            title,
+            mobile: recipient.customerPhone,
+            message,
+            status: result.ok ? "sent" : "failed",
+            errorMessage,
+          },
+        });
+      } catch (logError) {
+        console.error("Failed to write SMS campaign log:", logError);
+      }
+
       return {
-        shopId,
-        orderId: result.recipient.orderId,
-        event: "campaign",
-        title,
-        mobile: result.recipient.customerPhone,
-        message,
-        status: result.ok ? "sent" : "failed",
-        errorMessage: result.ok ? null : result.message.slice(0, 255),
+        recipient,
+        ok: result.ok,
+        renderedMessage: message,
+        errorMessage,
       };
     });
-
-    if (logRows.length > 0) {
-      await prisma.smsLog.createMany({ data: logRows });
-    }
 
     const sentCount = results.filter((r) => r.ok).length;
     const failedCount = results.length - sentCount;
@@ -307,5 +336,7 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
+  } finally {
+    inFlightBroadcastShops.delete(shopId);
   }
 }

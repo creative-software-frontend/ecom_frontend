@@ -28,7 +28,8 @@ type OrderStatusSmsKey =
   | "confirmed"
   | "shipped"
   | "delivered"
-  | "cancelled";
+  | "cancelled"
+  | "returned";
 
 type StatusSmsEntry = { enabled: boolean; template: string };
 
@@ -38,8 +39,9 @@ const STATUS_SMS_DEFAULTS: StatusSmsConfig = {
   pending: { enabled: false, template: "Pending Orders" },
   confirmed: { enabled: false, template: "Confirmed Orders" },
   shipped: { enabled: false, template: "Delivery Update" },
-  delivered: { enabled: false, template: "Delivery Update" },
-  cancelled: { enabled: false, template: "Pending Orders" },
+  delivered: { enabled: false, template: "Delivered Orders" },
+  cancelled: { enabled: false, template: "Cancelled Orders" },
+  returned: { enabled: false, template: "Returned Orders" },
 };
 
 const ORDER_STATUS_SMS_KEYS: readonly OrderStatusSmsKey[] = [
@@ -48,6 +50,7 @@ const ORDER_STATUS_SMS_KEYS: readonly OrderStatusSmsKey[] = [
   "shipped",
   "delivered",
   "cancelled",
+  "returned",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -83,6 +83,7 @@ export type OrderStatusSmsKey =
   | "shipped"
   | "delivered"
   | "cancelled"
+  | "returned"
 
 export type OrderStatusSmsEntry = {
   enabled: boolean

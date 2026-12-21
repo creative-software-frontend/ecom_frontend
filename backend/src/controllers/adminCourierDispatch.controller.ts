@@ -12,6 +12,7 @@ import {
   type DispatchResult,
 } from "../lib/courierDispatcher.js";
 import { sanitizeMessage } from "../lib/courierTester.js";
+import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
 import { sendValidationError } from "../lib/validation.js";
@@ -194,6 +195,21 @@ async function confirmPendingOrder(
     },
     targetShopId: shopId,
   });
+
+  void dispatchOrderStatusSms({
+    shopId,
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    status: "confirmed",
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    total: order.total,
+    productNames: order.items
+      .map((item) => item.product.name)
+      .filter((name): name is string => typeof name === "string"),
+    trackingCode: order.shipments[0]?.trackingCode ?? null,
+  });
+
   return true;
 }
 

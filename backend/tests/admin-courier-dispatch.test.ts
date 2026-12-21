@@ -17,6 +17,8 @@ const prismaMock = {
   },
 };
 
+const dispatchOrderStatusSmsMock = vi.fn();
+
 const auditLogMock = vi.fn();
 const dispatchToCourierMock = vi.fn();
 const dispatchSteadfastBulkMock = vi.fn();
@@ -38,6 +40,10 @@ vi.mock("../src/lib/courierDispatcher.js", () => ({
 }));
 vi.mock("../src/controllers/adminOrder.controller.js", () => ({
   fetchOrderDetail: fetchOrderDetailMock,
+}));
+
+vi.mock("../src/lib/orderSms.js", () => ({
+  dispatchOrderStatusSms: dispatchOrderStatusSmsMock,
 }));
 
 const { dispatchSingleOrder, bulkDispatchOrders } = await import(
@@ -186,7 +192,7 @@ describe("adminCourierDispatch.controller", () => {
     expect(mock.json.mock.calls[0][0].message).toMatch(/active courier shipment/);
   });
 
-  it("returns 422 for pending order without confirmFirst, confirms when confirmFirst true", async () => {
+  it("returns 422 for pending order without confirmFirst, confirms when confirmFirst true and triggers confirmed SMS", async () => {
     prismaMock.order.findFirst.mockResolvedValue(makeOrder({ status: "pending" }));
     prismaMock.courierAccount.findUnique.mockResolvedValue(makeAccount());
 
@@ -225,7 +231,30 @@ describe("adminCourierDispatch.controller", () => {
       where: { id: 101, shopId: 10, status: "pending" },
       data: { status: "confirmed" },
     });
+    expect(dispatchOrderStatusSmsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shopId: 10,
+        orderId: 101,
+        orderNumber: "ORD-101",
+        status: "confirmed",
+      })
+    );
     expect(mock2.status).toHaveBeenCalledWith(201);
+  });
+
+  it("does not trigger confirmed SMS when pending->confirmed update does not apply", async () => {
+    prismaMock.order.findFirst.mockResolvedValue(makeOrder({ status: "pending" }));
+    prismaMock.courierAccount.findUnique.mockResolvedValue(makeAccount());
+    prismaMock.order.updateMany.mockResolvedValue({ count: 0 });
+
+    const { res, mock } = makeRes();
+    await dispatchSingleOrder(
+      makeReq({ params: { id: "101" }, body: { courierSlug: "steadfast", confirmFirst: true } }),
+      res,
+    );
+
+    expect(mock.status).toHaveBeenCalledWith(409);
+    expect(dispatchOrderStatusSmsMock).not.toHaveBeenCalled();
   });
 
   it("prevents concurrent double-dispatch on same order and releases lock after completion", async () => {

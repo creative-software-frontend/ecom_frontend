@@ -58,6 +58,10 @@ const orderSettings = {
   statusSms: {
     pending: { enabled: true, template: "Pending Orders" },
     confirmed: { enabled: true, template: "Confirmed Orders" },
+    shipped: { enabled: true, template: "Delivery Update" },
+    delivered: { enabled: true, template: "Delivered Orders" },
+    cancelled: { enabled: true, template: "Cancelled Orders" },
+    returned: { enabled: true, template: "Returned Orders" },
   },
 };
 
@@ -390,6 +394,75 @@ describe("Order status auto-SMS", () => {
     expect(logArgs.data.errorMessage).toContain("gateway exploded");
     expect(String(logArgs.data.errorMessage).length).toBeLessThanOrEqual(255);
     expect(JSON.stringify(logArgs.data)).not.toContain(RAW_API_KEY);
+  });
+
+  it("sends delivered/cancelled/returned SMS with distinct templates and no tracking-code sentence when empty", async () => {
+    const cases = [
+      { from: "confirmed", status: "shipped", title: "Delivery Update", fragment: "পাঠানো হয়েছে" },
+      { from: "shipped", status: "delivered", title: "Delivered Orders", fragment: "ডেলিভারি হয়েছে" },
+      { from: "pending", status: "cancelled", title: "Cancelled Orders", fragment: "বাতিল করা হয়েছে" },
+      { from: "shipped", status: "returned", title: "Returned Orders", fragment: "রিটার্ন করা হয়েছে" },
+    ] as const;
+
+    for (const c of cases) {
+      prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
+      prismaMock.orderSettings.findUnique.mockResolvedValue(orderSettings);
+      prismaMock.smsGatewayAccount.findUnique.mockResolvedValue(configuredGateway());
+      prismaMock.smsTemplate.findFirst.mockResolvedValue(null);
+      prismaMock.smsLog.create.mockResolvedValue({ id: 1 });
+      prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
+      prismaMock.shop.findUnique.mockResolvedValue({ id: 7, name: "Shop 7" });
+      const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      prismaMock.order.findFirst
+        .mockResolvedValueOnce({ id: 55, status: c.from, paymentStatus: "unpaid", shopId: 7 })
+        .mockResolvedValueOnce(detailOrder({ status: c.status, shipments: [] }));
+      txMock.order.updateMany.mockResolvedValue({ count: 1 });
+      txMock.orderItem.findMany.mockResolvedValue([]);
+
+      const res = await request(app)
+        .patch("/api/shop/orders/55/status")
+        .set("Cookie", cookieFor(shopAdmin.id))
+        .send({ orderStatus: c.status });
+
+      expect(res.status).toBe(200);
+      await vi.waitFor(() => { expect(prismaMock.smsLog.create).toHaveBeenCalled(); });
+      const logArgs = prismaMock.smsLog.create.mock.calls.at(-1)?.[0] as any;
+      expect(logArgs.data).toMatchObject({ event: c.status, title: c.title, status: "sent" });
+      expect(String(logArgs.data.message)).toContain(c.fragment);
+      expect(String(logArgs.data.message)).not.toContain("{tracking_code}");
+      expect(String(logArgs.data.message)).not.toContain("ট্র্যাকিং কোড");
+    }
+  });
+
+  it("uses matching built-in template when custom name is a built-in name but no custom row exists, and omits empty tracking code for confirmed", async () => {
+    prismaMock.smsGatewayAccount.findUnique.mockResolvedValue(configuredGateway());
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    prismaMock.orderSettings.findUnique.mockResolvedValue({
+      ...orderSettings,
+      statusSms: { ...orderSettings.statusSms, confirmed: { enabled: true, template: "Confirmed Orders" } },
+    });
+    prismaMock.smsTemplate.findFirst.mockResolvedValue(null);
+    prismaMock.order.findFirst
+      .mockResolvedValueOnce({ id: 55, status: "pending", paymentStatus: "unpaid", shopId: 7 })
+      .mockResolvedValueOnce(detailOrder({ status: "confirmed", shipments: [] }));
+    txMock.order.updateMany.mockResolvedValue({ count: 1 });
+
+    const res = await request(app)
+      .patch("/api/shop/orders/55/status")
+      .set("Cookie", cookieFor(shopAdmin.id))
+      .send({ orderStatus: "confirmed" });
+
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => { expect(prismaMock.smsLog.create).toHaveBeenCalled(); });
+    const logArgs = prismaMock.smsLog.create.mock.calls.at(-1)?.[0] as any;
+    expect(logArgs.data.title).toBe("Confirmed Orders");
+    expect(String(logArgs.data.message)).toContain("কনফার্ম হয়েছে");
+    expect(String(logArgs.data.message)).not.toContain("ট্র্যাকিং কোড");
+    expect(String(logArgs.data.message)).not.toContain("{tracking_code}");
   });
 });
 
