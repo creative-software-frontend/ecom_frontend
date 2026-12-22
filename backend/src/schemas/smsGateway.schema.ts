@@ -292,21 +292,38 @@ export const lockSmsGatewaySchema = z.object({
   isLocked: z.boolean({ error: "isLocked must be a boolean" }),
 });
 
-/** Super Admin OTP policy toggles. At least one field must be supplied. */
+/** Super Admin OTP policy toggles + shop platform SMS billing controls. */
 export const platformOtpSettingsSchema = z
   .object({
     registerOtpEnabled: z.boolean().optional(),
     loginOtpEnabled: z.boolean().optional(),
+    shopSmsEnabled: z.boolean().optional(),
+    smsRatePerPart: z
+      .number()
+      .finite()
+      .min(0.01, "Rate must be at least 0.01")
+      .max(50, "Rate must be 50.00 or less")
+      .refine(
+        (value) => Number.isInteger(Math.round(value * 100)),
+        "Rate must have at most 2 decimal places",
+      )
+      .optional(),
   })
   .refine(
     (value) =>
       value.registerOtpEnabled !== undefined ||
-      value.loginOtpEnabled !== undefined,
+      value.loginOtpEnabled !== undefined ||
+      value.shopSmsEnabled !== undefined ||
+      value.smsRatePerPart !== undefined,
     {
-      message: "Provide at least one OTP policy toggle.",
+      message: "Provide at least one setting to update.",
       path: ["form"],
     },
   );
+
+export const smsModeSchema = z.object({
+  smsMode: z.enum(["own_gateway", "platform_sms"]),
+});
 
 export type UpsertSmsGatewayInput = z.infer<typeof upsertSmsGatewaySchema>;
 export type TestSmsGatewayInput = z.infer<typeof testSmsGatewaySchema>;

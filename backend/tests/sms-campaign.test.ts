@@ -10,6 +10,7 @@ const prismaMock = {
     findUnique: vi.fn(),
     upsert: vi.fn(),
   },
+  platformSmsConfig: { findUnique: vi.fn() },
   smsLog: { create: vi.fn(), createMany: vi.fn() },
   auditLog: { create: vi.fn() },
 };
@@ -32,10 +33,12 @@ type GatewayRow = {
   shopId: number;
   enabled: boolean;
   isLocked: boolean;
+  smsMode: string;
   endpointUrl: string | null;
   apiKey: string | null;
   senderId: string | null;
   authHeader: string;
+  requestConfig: unknown;
   status: string;
   statusMessage: string | null;
   testedAt: Date | null;
@@ -49,10 +52,12 @@ function gatewayRow(overrides: Partial<GatewayRow> = {}): GatewayRow {
     shopId: 7,
     enabled: true,
     isLocked: false,
+    smsMode: "own_gateway",
     endpointUrl: "https://sms.provider.com/send",
     apiKey: encryptSecret(RAW_API_KEY),
     senderId: "PowerZenox",
     authHeader: "bearer",
+    requestConfig: null,
     status: "connected",
     statusMessage: null,
     testedAt: null,
@@ -129,9 +134,22 @@ describe("SMS campaign audience and broadcast", () => {
     vi.clearAllMocks();
     dnsMock.lookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
     prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
-    prismaMock.shop.findUnique.mockResolvedValue({ id: 7, name: "Shop 7" });
+    prismaMock.shop.findUnique.mockResolvedValue({ id: 7, name: "Shop 7", smsBalance: 0 });
     prismaMock.smsGatewayAccount.upsert.mockResolvedValue(gatewayRow());
+    prismaMock.smsGatewayAccount.findUnique = vi.fn();
+    prismaMock.platformSmsConfig.findUnique.mockResolvedValue({
+      enabled: false,
+      endpointUrl: null,
+      apiKey: null,
+      secretKey: null,
+      senderId: null,
+      authHeader: "bearer",
+      requestConfig: null,
+      shopSmsEnabled: false,
+      smsRatePerPart: 0.5,
+    });
     prismaMock.smsLog.createMany.mockResolvedValue({ count: 0 });
+    prismaMock.smsLog.create.mockResolvedValue({ id: 1 });
     prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
   });
 
@@ -315,6 +333,9 @@ describe("SMS campaign audience and broadcast", () => {
       totalRecipients: 2,
       sentCount: 2,
       failedCount: 0,
+      smsMode: "own_gateway",
+      chargedAmount: 0,
+      remainingSmsBalance: 0,
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);

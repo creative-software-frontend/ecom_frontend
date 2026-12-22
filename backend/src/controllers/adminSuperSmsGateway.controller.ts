@@ -78,6 +78,8 @@ export function toSafePlatformSmsConfig(row: PlatformSmsRow) {
     requestConfig: normalizeSmsRequestConfig(row.requestConfig),
     registerOtpEnabled: row.registerOtpEnabled,
     loginOtpEnabled: row.loginOtpEnabled,
+    shopSmsEnabled: row.shopSmsEnabled,
+    smsRatePerPart: Number(row.smsRatePerPart),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -223,6 +225,7 @@ export async function upsertPlatformSmsGateway(req: Request, res: Response) {
       ...(resetOtpPolicies && {
         registerOtpEnabled: false,
         loginOtpEnabled: false,
+        shopSmsEnabled: false,
       }),
       ...(apiKeyEncrypted !== undefined && { apiKey: apiKeyEncrypted }),
       ...(secretKeyEncrypted !== undefined && { secretKey: secretKeyEncrypted }),
@@ -287,6 +290,7 @@ export async function togglePlatformSmsGateway(req: Request, res: Response) {
         ...(!parsed.data.enabled && {
           registerOtpEnabled: false,
           loginOtpEnabled: false,
+          shopSmsEnabled: false,
         }),
       },
     });
@@ -327,6 +331,9 @@ export async function updatePlatformOtpSettings(req: Request, res: Response) {
       if (parsed.data.loginOtpEnabled === true) {
         errors.loginOtpEnabled = OTP_BLOCKED_MESSAGE;
       }
+      if (parsed.data.shopSmsEnabled === true) {
+        errors.shopSmsEnabled = OTP_BLOCKED_MESSAGE;
+      }
       if (Object.keys(errors).length > 0) {
         return res.status(422).json({
           success: false,
@@ -336,9 +343,23 @@ export async function updatePlatformOtpSettings(req: Request, res: Response) {
       }
     }
 
+    const data: Prisma.PlatformSmsConfigUpdateInput = {};
+    if (parsed.data.registerOtpEnabled !== undefined) {
+      data.registerOtpEnabled = parsed.data.registerOtpEnabled;
+    }
+    if (parsed.data.loginOtpEnabled !== undefined) {
+      data.loginOtpEnabled = parsed.data.loginOtpEnabled;
+    }
+    if (parsed.data.shopSmsEnabled !== undefined) {
+      data.shopSmsEnabled = parsed.data.shopSmsEnabled;
+    }
+    if (parsed.data.smsRatePerPart !== undefined) {
+      data.smsRatePerPart = new Prisma.Decimal(parsed.data.smsRatePerPart).toDecimalPlaces(2);
+    }
+
     const updated = await prisma.platformSmsConfig.update({
       where: { id: existing.id },
-      data: parsed.data,
+      data,
     });
 
     void logAudit({
@@ -351,6 +372,8 @@ export async function updatePlatformOtpSettings(req: Request, res: Response) {
         source: "platform_otp_settings",
         registerOtpEnabled: updated.registerOtpEnabled,
         loginOtpEnabled: updated.loginOtpEnabled,
+        shopSmsEnabled: updated.shopSmsEnabled,
+        smsRatePerPart: Number(updated.smsRatePerPart),
       },
     });
 
@@ -455,6 +478,7 @@ export async function disconnectPlatformSmsGateway(
         testedAt: null,
         registerOtpEnabled: false,
         loginOtpEnabled: false,
+        shopSmsEnabled: false,
       },
     });
 

@@ -110,6 +110,7 @@ const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
   "sms.gateway_disconnect": "shop",
   "sms.gateway_lock": "shop",
   "sms.gateway_unlock": "shop",
+  "sms.mode_update": "shop",
   "sms.campaign_broadcast": "shop",
   "recharge.submit": "shop",
   "recharge.amount_update": "shop",
@@ -226,6 +227,7 @@ export type AuditAction =
   | "sms.gateway_disconnect"
   | "sms.gateway_lock"
   | "sms.gateway_unlock"
+  | "sms.mode_update"
   | "sms.campaign_broadcast"
   | "recharge.submit"
   | "recharge.amount_update"

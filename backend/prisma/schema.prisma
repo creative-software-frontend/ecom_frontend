@@ -498,6 +498,8 @@ model PlatformSmsConfig {
   testedAt           DateTime? @map("tested_at")
   registerOtpEnabled Boolean   @default(false) @map("register_otp_enabled")
   loginOtpEnabled    Boolean   @default(false) @map("login_otp_enabled")
+  shopSmsEnabled     Boolean   @default(false) @map("shop_sms_enabled")
+  smsRatePerPart     Decimal   @default(0.50) @map("sms_rate_per_part") @db.Decimal(10, 2)
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
@@ -756,6 +758,7 @@ model SmsGatewayAccount {
   shopId        Int       @unique @map("shop_id")
   enabled       Boolean   @default(false)
   isLocked      Boolean   @default(false) @map("is_locked")
+  smsMode       String    @default("own_gateway") @map("sms_mode") @db.VarChar(20)
   endpointUrl   String?   @map("endpoint_url") @db.VarChar(500)
   apiKey        String?   @map("api_key") @db.Text
   secretKey     String?   @map("secret_key") @db.Text
@@ -793,6 +796,9 @@ model SmsLog {
   message      String  @db.Text
   status       String  @db.VarChar(20) // "sent" | "failed"
   errorMessage String? @map("error_message") @db.VarChar(255)
+  providerMode String  @default("own_gateway") @map("provider_mode") @db.VarChar(20)
+  smsParts     Int     @default(1) @map("sms_parts")
+  cost         Decimal @default(0.00) @db.Decimal(10, 2)
 
   shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)

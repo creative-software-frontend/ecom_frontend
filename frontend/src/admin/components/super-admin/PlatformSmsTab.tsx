@@ -225,6 +225,8 @@ export default function PlatformSmsTab() {
   )
   const [endpointError, setEndpointError] = useState<string | null>(null)
   const [mappingOpen, setMappingOpen] = useState(false)
+  const [shopSmsEnabled, setShopSmsEnabled] = useState(false)
+  const [smsRatePerPart, setSmsRatePerPart] = useState("0.50")
 
   const [testMobile, setTestMobile] = useState("")
   const [testMessage, setTestMessage] = useState(
@@ -246,6 +248,8 @@ export default function PlatformSmsTab() {
     setSenderId(account.senderId ?? "")
     setAuthHeader(account.authHeader)
     setRequestConfig(cloneConfig(account.requestConfig))
+    setShopSmsEnabled(account.shopSmsEnabled)
+    setSmsRatePerPart(account.smsRatePerPart.toFixed(2))
     setPreset(
       detectPreset(
         account.endpointUrl,
@@ -477,6 +481,36 @@ export default function PlatformSmsTab() {
     })
   }
 
+  function handleSaveShopSmsBilling() {
+    const rate = Number(smsRatePerPart)
+    if (!Number.isFinite(rate) || rate < 0.01 || rate > 50) {
+      setNotice({ variant: "error", message: "Rate must be between 0.01 and 50.00." })
+      return
+    }
+    const rounded = Math.round(rate * 100) / 100
+    if (Math.abs(rounded - rate) > 0.000001) {
+      setNotice({ variant: "error", message: "Rate must have at most 2 decimal places." })
+      return
+    }
+
+    otpMutation.mutate(
+      { shopSmsEnabled, smsRatePerPart: rounded },
+      {
+        onSuccess: (saved) => {
+          setShopSmsEnabled(saved.shopSmsEnabled)
+          setSmsRatePerPart(saved.smsRatePerPart.toFixed(2))
+          setNotice({ variant: "success", message: "Shop platform SMS billing settings saved." })
+        },
+        onError: (error) => {
+          setNotice({
+            variant: "error",
+            message: getErrorMessage(error, "Could not update shop platform SMS settings."),
+          })
+        },
+      }
+    )
+  }
+
   function handleSendTest() {
     setNotice(null)
     setLastTestResult(null)
@@ -637,6 +671,62 @@ export default function PlatformSmsTab() {
             on mobile OTP. Toggles are disabled until then.
           </p>
         )}
+      </SettingsCard>
+
+      <SettingsCard
+        title="Shop Platform SMS (Wallet Billing)"
+        description="Allow shops to send SMS via the platform gateway and deduct from each shop's SMS balance."
+      >
+        <div className="space-y-3">
+          <div className="flex items-start justify-between gap-3 rounded-md border border-(--border-light) bg-(--bg-app) p-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-(--text-primary)">
+                Enable Platform SMS for Shops
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-(--text-muted)">
+                Shops can switch to Platform SMS mode only when this is enabled and the platform gateway is ready.
+              </p>
+            </div>
+            <FormToggle
+              checked={shopSmsEnabled}
+              disabled={!otpAvailable && !shopSmsEnabled}
+              onChange={(next) => setShopSmsEnabled(next)}
+              aria-label="Enable platform SMS for shops"
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,220px)_auto] sm:items-end">
+            <div>
+              <label
+                htmlFor="platform-sms-rate"
+                className="mb-1.5 block text-xs font-semibold text-(--text-primary)"
+              >
+                Rate per SMS part (BDT)
+              </label>
+              <input
+                id="platform-sms-rate"
+                type="number"
+                min="0.01"
+                max="50"
+                step="0.01"
+                value={smsRatePerPart}
+                onChange={(event) => setSmsRatePerPart(event.target.value)}
+                className={`${inputClass} tabular-nums`}
+              />
+              <p className="mt-1 text-xs text-(--text-muted)">
+                Charged per SMS part when shops use Platform SMS mode.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveShopSmsBilling}
+              disabled={otpMutation.isPending}
+              className="inline-flex h-9 items-center justify-center rounded-md bg-(--primary) px-4 text-xs font-medium text-white transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {otpMutation.isPending ? "Saving…" : "Save Billing Settings"}
+            </button>
+          </div>
+        </div>
       </SettingsCard>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">

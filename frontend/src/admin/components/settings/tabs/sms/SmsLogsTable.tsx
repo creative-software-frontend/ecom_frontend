@@ -34,6 +34,9 @@ function downloadLogsCsv(items: SmsLog[]) {
     "Order",
     "Mobile",
     "Message",
+    "Mode",
+    "Parts",
+    "Cost",
     "Status",
     "Error",
     "Created At",
@@ -44,6 +47,9 @@ function downloadLogsCsv(items: SmsLog[]) {
     item.orderId === null ? "" : item.orderId,
     item.mobile,
     item.message,
+    item.providerMode,
+    item.smsParts,
+    item.cost.toFixed(2),
     item.status,
     item.errorMessage ?? "",
     item.createdAt,
@@ -58,6 +64,10 @@ function downloadLogsCsv(items: SmsLog[]) {
   link.download = `sms-logs-${new Date().toISOString().slice(0, 10)}.csv`
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+function modeLabel(mode: SmsLog["providerMode"]): string {
+  return mode === "platform_sms" ? "Platform" : "Own"
 }
 
 export function SmsLogsTable() {
@@ -100,7 +110,7 @@ export function SmsLogsTable() {
     },
     {
       name: "MESSAGE",
-      minWidth: "280px",
+      minWidth: "260px",
       cell: (row) => (
         <div className="py-2">
           <p className="line-clamp-2 max-w-md text-xs text-(--text-primary)">
@@ -111,6 +121,18 @@ export function SmsLogsTable() {
               {row.errorMessage}
             </p>
           )}
+        </div>
+      ),
+    },
+    {
+      name: "MODE / COST",
+      minWidth: "140px",
+      cell: (row) => (
+        <div className="text-xs text-(--text-primary)">
+          <p className="font-medium">{modeLabel(row.providerMode)}</p>
+          <p className="mt-0.5 text-(--text-muted) tabular-nums">
+            {row.smsParts}p · ৳{row.cost.toFixed(2)}
+          </p>
         </div>
       ),
     },

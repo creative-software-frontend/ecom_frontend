@@ -1,5 +1,5 @@
 import { prisma } from "./prisma.js";
-import { sendTestSms } from "./smsGatewayTester.js";
+import { sendShopSms } from "./smsDispatch.js";
 
 /* ================================================================
    Non-blocking order-status SMS dispatcher.
@@ -70,8 +70,6 @@ const DEFAULT_TEMPLATE_NAME: Record<OrderStatusSmsStatus, BuiltInTemplateName> =
     returned: "Returned Orders",
   };
 
-const MAX_ERROR_LENGTH = 255;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -140,29 +138,6 @@ export function renderSmsTemplate(
   return rendered.replace(/\s{2,}/g, " ").replace(/\s+([।.!?,])/g, "$1").trim();
 }
 
-async function writeSmsLog(args: {
-  input: DispatchOrderStatusSmsInput;
-  title: string;
-  status: "sent" | "failed";
-  message: string;
-  errorMessage: string | null;
-}): Promise<void> {
-  await prisma.smsLog.create({
-    data: {
-      shopId: args.input.shopId,
-      orderId: args.input.orderId,
-      event: args.input.status,
-      title: args.title,
-      mobile: args.input.customerPhone,
-      message: args.message,
-      status: args.status,
-      errorMessage: args.errorMessage
-        ? args.errorMessage.slice(0, MAX_ERROR_LENGTH)
-        : null,
-    },
-  });
-}
-
 /**
  * Sends the configured SMS for an order status change and records the outcome.
  * Fire-and-forget callers must use `void dispatchOrderStatusSms(...)`.
@@ -212,53 +187,13 @@ export async function dispatchOrderStatusSms(
 
     const message = renderSmsTemplate(template, input, shopName);
 
-    const gateway = await prisma.smsGatewayAccount.findUnique({
-      where: { shopId: input.shopId },
-      select: {
-        enabled: true,
-        endpointUrl: true,
-        apiKey: true,
-        secretKey: true,
-        senderId: true,
-        authHeader: true,
-        requestConfig: true,
-      },
-    });
-
-    if (
-      !gateway?.enabled ||
-      !gateway.endpointUrl?.trim() ||
-      !gateway.apiKey
-    ) {
-      await writeSmsLog({
-        input,
-        title: templateName,
-        status: "failed",
-        message,
-        errorMessage: "SMS gateway is not enabled or configured.",
-      });
-      return;
-    }
-
-    const result = await sendTestSms(
-      {
-        endpointUrl: gateway.endpointUrl,
-        apiKey: gateway.apiKey,
-        secretKey: gateway.secretKey ?? null,
-        senderId: gateway.senderId,
-        authHeader: gateway.authHeader,
-        requestConfig: gateway.requestConfig ?? null,
-      },
-      input.customerPhone,
+    await sendShopSms({
+      shopId: input.shopId,
+      mobile: input.customerPhone,
       message,
-    );
-
-    await writeSmsLog({
-      input,
+      orderId: input.orderId,
+      event: input.status,
       title: templateName,
-      status: result.ok ? "sent" : "failed",
-      message,
-      errorMessage: result.ok ? null : result.message,
     });
   } catch (error) {
     // Never let SMS failures affect checkout or order status updates.

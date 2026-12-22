@@ -9,6 +9,7 @@ export type SmsGatewayAuthHeader = "bearer" | "x-api-key" | "payload"
 export type SmsGatewayHttpMethod = "POST" | "GET"
 export type SmsGatewayContentType = "json" | "form"
 export type SmsGatewayPhoneFormat = "local" | "880" | "plus880"
+export type SmsProviderMode = "own_gateway" | "platform_sms"
 
 export type SmsGatewayFieldMap = {
   to: string
@@ -44,6 +45,7 @@ export type SmsGatewayAccount = {
   shopId: number
   enabled: boolean
   isLocked: boolean
+  smsMode: SmsProviderMode
   endpointUrl: string | null
   senderId: string | null
   authHeader: SmsGatewayAuthHeader
@@ -56,6 +58,9 @@ export type SmsGatewayAccount = {
   hasSecretKey: boolean
   secretKeyPreview: string | null
   requestConfig: SmsGatewayRequestConfig
+  platformSmsAvailable: boolean
+  platformSmsRatePerPart: number
+  smsBalance: number
   createdAt: string
   updatedAt: string
 }
@@ -94,10 +99,12 @@ export type SmsGatewayTestResult = {
 
 export type PlatformSmsConfig = Omit<
   SmsGatewayAccount,
-  "shopId" | "isLocked"
+  "shopId" | "isLocked" | "smsMode" | "platformSmsAvailable" | "platformSmsRatePerPart" | "smsBalance"
 > & {
   registerOtpEnabled: boolean
   loginOtpEnabled: boolean
+  shopSmsEnabled: boolean
+  smsRatePerPart: number
 }
 
 export type UpdatePlatformSmsInput = UpdateSmsGatewayInput
@@ -105,6 +112,8 @@ export type UpdatePlatformSmsInput = UpdateSmsGatewayInput
 export type PlatformOtpSettingsInput = {
   registerOtpEnabled?: boolean
   loginOtpEnabled?: boolean
+  shopSmsEnabled?: boolean
+  smsRatePerPart?: number
 }
 
 export type PlatformSmsTestResult = Omit<SmsGatewayTestResult, "account"> & {
@@ -140,4 +149,7 @@ export type SmsBroadcastResult = {
   totalRecipients: number
   sentCount: number
   failedCount: number
+  smsMode?: SmsProviderMode
+  chargedAmount?: number
+  remainingSmsBalance?: number | null
 }

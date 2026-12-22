@@ -36,6 +36,7 @@ import {
   listSmsLogs,
   testSmsGateway,
   toggleSmsGateway,
+  updateSmsMode,
   upsertSmsGateway,
 } from "../controllers/adminSmsGateway.controller.js";
 import {
@@ -159,6 +160,11 @@ router.patch(
   "/sms/gateway/toggle",
   requirePermission("settings", "update"),
   toggleSmsGateway
+);
+router.patch(
+  "/sms/gateway/mode",
+  requirePermission("settings", "update"),
+  updateSmsMode
 );
 router.post(
   "/sms/gateway/test",

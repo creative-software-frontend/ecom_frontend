@@ -20,6 +20,7 @@ const prismaMock = {
   order: { findFirst: vi.fn() },
   smsTemplate: { findFirst: vi.fn() },
   smsGatewayAccount: { findUnique: vi.fn() },
+  platformSmsConfig: { findUnique: vi.fn() },
   smsLog: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
   auditLog: { create: vi.fn() },
   $transaction: vi.fn(),
@@ -124,6 +125,8 @@ function configuredGateway(overrides: Record<string, unknown> = {}) {
     apiKey: encryptSecret(RAW_API_KEY),
     senderId: "PowerZenox",
     authHeader: "bearer",
+    requestConfig: null,
+    smsMode: "own_gateway",
     ...overrides,
   };
 }
@@ -201,12 +204,23 @@ beforeEach(() => {
 
   dnsMock.lookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
   prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
-  prismaMock.shop.findUnique.mockResolvedValue({ id: 7, name: "Shop 7" });
+  prismaMock.shop.findUnique.mockResolvedValue({ id: 7, name: "Shop 7", smsBalance: 0 });
   prismaMock.smsTemplate.findFirst.mockResolvedValue(null);
   prismaMock.smsLog.create.mockResolvedValue({ id: 1 });
   prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
   prismaMock.smsLog.findMany.mockResolvedValue([]);
   prismaMock.smsLog.count.mockResolvedValue(0);
+  prismaMock.platformSmsConfig.findUnique.mockResolvedValue({
+    enabled: false,
+    endpointUrl: null,
+    apiKey: null,
+    secretKey: null,
+    senderId: null,
+    authHeader: "bearer",
+    requestConfig: null,
+    shopSmsEnabled: false,
+    smsRatePerPart: 0.5,
+  });
   mockSuccessfulCheckout();
 
   txMock.order.create.mockImplementation(

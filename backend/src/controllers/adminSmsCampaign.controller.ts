@@ -1,9 +1,11 @@
 import type { Request, Response } from "express";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { renderSmsTemplate } from "../lib/orderSms.js";
+import { sendShopSms } from "../lib/smsDispatch.js";
+import { calculateSmsParts, computeSmsCost } from "../lib/smsParts.js";
 import { prisma } from "../lib/prisma.js";
-import { formatSmsMobile, sendTestSms } from "../lib/smsGatewayTester.js";
+import { formatSmsMobile } from "../lib/smsGatewayTester.js";
 import { sendValidationError } from "../lib/validation.js";
 import {
   smsAudienceQuerySchema,
@@ -183,6 +185,7 @@ type BroadcastJobResult = {
   ok: boolean;
   renderedMessage: string;
   errorMessage: string | null;
+  cost: Prisma.Decimal;
 };
 
 async function runWithConcurrency(
@@ -214,7 +217,8 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
   if (inFlightBroadcastShops.has(shopId)) {
     return res.status(409).json({
       success: false,
-      message: "A bulk SMS broadcast is already running for this shop. Please wait for it to finish.",
+      message:
+        "A bulk SMS broadcast is already running for this shop. Please wait for it to finish.",
     });
   }
 
@@ -230,11 +234,42 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
 
   try {
     const gateway = await ensureShopSmsGatewayAccount(shopId);
-    if (!gateway.enabled || !gateway.endpointUrl?.trim() || !gateway.apiKey) {
-      return res.status(422).json({
-        success: false,
-        message: "Configure and enable your SMS gateway before broadcasting.",
-      });
+    const smsMode = gateway.smsMode === "platform_sms" ? "platform_sms" : "own_gateway";
+
+    const platform = await prisma.platformSmsConfig.findUnique({
+      where: { id: 1 },
+      select: {
+        enabled: true,
+        endpointUrl: true,
+        apiKey: true,
+        secretKey: true,
+        senderId: true,
+        authHeader: true,
+        requestConfig: true,
+        shopSmsEnabled: true,
+        smsRatePerPart: true,
+      },
+    });
+
+    if (smsMode === "own_gateway") {
+      if (!gateway.enabled || !gateway.endpointUrl?.trim() || !gateway.apiKey) {
+        return res.status(422).json({
+          success: false,
+          message: "Configure and enable your SMS gateway before broadcasting.",
+        });
+      }
+    } else {
+      const platformReady =
+        platform?.enabled === true &&
+        platform.shopSmsEnabled === true &&
+        !!platform.endpointUrl?.trim() &&
+        !!platform.apiKey;
+      if (!platformReady) {
+        return res.status(422).json({
+          success: false,
+          message: "Platform SMS service is currently unavailable.",
+        });
+      }
     }
 
     const recipients = await resolveShopAudience(shopId, {
@@ -258,57 +293,86 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
       });
     }
 
-    const shop = await prisma.shop.findUnique({
-      where: { id: shopId },
-      select: { name: true },
-    });
+    const [shop, shopBalanceRow] = await Promise.all([
+      prisma.shop.findUnique({
+        where: { id: shopId },
+        select: { name: true },
+      }),
+      prisma.shop.findUnique({
+        where: { id: shopId },
+        select: { smsBalance: true },
+      }),
+    ]);
     const shopName = shop?.name.trim() ?? "";
-
     const title = input.title?.trim() || "Bulk SMS Campaign";
 
-    const results = await runWithConcurrency(recipients, async (recipient) => {
-      const message = renderSmsTemplate(input.message, recipient, shopName);
-      const result = await sendTestSms(
-        {
-          endpointUrl: gateway.endpointUrl,
-          apiKey: gateway.apiKey,
-          secretKey: gateway.secretKey ?? null,
-          senderId: gateway.senderId,
-          authHeader: gateway.authHeader,
-          requestConfig: gateway.requestConfig ?? null,
-        },
-        recipient.customerPhone,
-        message,
-      );
+    // Pre-render once so we don't render twice and so platform cost precheck is exact.
+    const prepared = recipients.map((recipient) => {
+      const renderedMessage = renderSmsTemplate(input.message, recipient, shopName);
+      const parts = calculateSmsParts(renderedMessage).parts;
+      return { recipient, renderedMessage, parts };
+    });
 
-      const errorMessage = result.ok ? null : result.message.slice(0, 255);
-      try {
-        await prisma.smsLog.create({
-          data: {
-            shopId,
-            orderId: recipient.orderId,
-            event: "campaign",
-            title,
-            mobile: recipient.customerPhone,
-            message,
-            status: result.ok ? "sent" : "failed",
-            errorMessage,
-          },
+    let estimatedTotalCost = new Prisma.Decimal(0);
+    if (smsMode === "platform_sms" && platform) {
+      estimatedTotalCost = prepared.reduce((sum, item) => {
+        return sum.add(computeSmsCost(item.parts, platform.smsRatePerPart));
+      }, new Prisma.Decimal(0));
+
+      const available = shopBalanceRow?.smsBalance ?? new Prisma.Decimal(0);
+      if (available.lessThan(estimatedTotalCost)) {
+        return res.status(422).json({
+          success: false,
+          message: `Insufficient SMS balance for this campaign. Required: ৳${estimatedTotalCost.toFixed(2)}, available: ৳${available.toFixed(2)}.`,
         });
-      } catch (logError) {
-        console.error("Failed to write SMS campaign log:", logError);
       }
+    }
+
+    const results = await runWithConcurrency(recipients, async (recipient) => {
+      const preparedItem = prepared.find((p) => p.recipient.orderId === recipient.orderId && p.recipient.customerPhone === recipient.customerPhone);
+      const renderedMessage = preparedItem?.renderedMessage ?? renderSmsTemplate(input.message, recipient, shopName);
+
+      const result = await sendShopSms({
+        shopId,
+        mobile: recipient.customerPhone,
+        message: renderedMessage,
+        orderId: recipient.orderId,
+        event: "campaign",
+        title,
+        preloadedShopGateway: gateway,
+        preloadedPlatformConfig: platform,
+      });
 
       return {
         recipient,
         ok: result.ok,
-        renderedMessage: message,
-        errorMessage,
+        renderedMessage,
+        errorMessage: result.ok ? null : result.message.slice(0, 255),
+        cost: result.cost,
       };
     });
 
     const sentCount = results.filter((r) => r.ok).length;
     const failedCount = results.length - sentCount;
+    const chargedAmount = results.reduce(
+      (sum, r) => sum.add(r.ok ? r.cost : new Prisma.Decimal(0)),
+      new Prisma.Decimal(0),
+    );
+
+    let remainingSmsBalance: number | null = null;
+    if (smsMode === "platform_sms") {
+      const freshShop = await prisma.shop.findUnique({
+        where: { id: shopId },
+        select: { smsBalance: true },
+      });
+      remainingSmsBalance = freshShop ? Number(freshShop.smsBalance) : null;
+    } else {
+      const freshShop = await prisma.shop.findUnique({
+        where: { id: shopId },
+        select: { smsBalance: true },
+      });
+      remainingSmsBalance = freshShop ? Number(freshShop.smsBalance) : null;
+    }
 
     void logAudit({
       req,
@@ -320,6 +384,8 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
         totalRecipients: recipients.length,
         sentCount,
         failedCount,
+        smsMode,
+        chargedAmount: Number(chargedAmount.toFixed(2)),
       },
     });
 
@@ -329,6 +395,9 @@ export async function broadcastSmsCampaign(req: Request, res: Response) {
         totalRecipients: recipients.length,
         sentCount,
         failedCount,
+        smsMode,
+        chargedAmount: Number(chargedAmount.toFixed(2)),
+        remainingSmsBalance,
       },
     });
   } catch (error) {

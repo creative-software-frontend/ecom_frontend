@@ -10,6 +10,8 @@ const prismaMock = {
     upsert: vi.fn(),
     update: vi.fn(),
   },
+  platformSmsConfig: { findUnique: vi.fn() },
+  smsLog: { create: vi.fn() },
   auditLog: { create: vi.fn() },
 };
 
@@ -30,6 +32,7 @@ type GatewayRow = {
   shopId: number;
   enabled: boolean;
   isLocked: boolean;
+  smsMode: string;
   endpointUrl: string | null;
   apiKey: string | null;
   secretKey: string | null;
@@ -49,6 +52,7 @@ function gatewayRow(overrides: Partial<GatewayRow> = {}): GatewayRow {
     shopId: 7,
     enabled: false,
     isLocked: false,
+    smsMode: "own_gateway",
     endpointUrl: null,
     apiKey: null,
     secretKey: null,
@@ -139,7 +143,14 @@ describe("Custom HTTP REST SMS gateway", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
-    prismaMock.shop.findUnique.mockResolvedValue({ id: 5 });
+    prismaMock.shop.findUnique.mockResolvedValue({ id: 5, smsBalance: 0 });
+    prismaMock.platformSmsConfig.findUnique.mockResolvedValue({
+      enabled: false,
+      endpointUrl: null,
+      apiKey: null,
+      shopSmsEnabled: false,
+      smsRatePerPart: 0.5,
+    });
     prismaMock.smsGatewayAccount.upsert.mockResolvedValue(gatewayRow());
     prismaMock.smsGatewayAccount.update.mockImplementation(
       mergedUpdate(gatewayRow()),

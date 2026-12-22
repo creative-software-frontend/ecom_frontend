@@ -36,6 +36,8 @@ type PlatformSmsRow = {
   testedAt: Date | null;
   registerOtpEnabled: boolean;
   loginOtpEnabled: boolean;
+  shopSmsEnabled: boolean;
+  smsRatePerPart: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -55,6 +57,8 @@ function platformRow(overrides: Partial<PlatformSmsRow> = {}): PlatformSmsRow {
     testedAt: null,
     registerOtpEnabled: false,
     loginOtpEnabled: false,
+    shopSmsEnabled: false,
+    smsRatePerPart: 0.5,
     createdAt: new Date("2026-12-21T00:00:00.000Z"),
     updatedAt: new Date("2026-12-21T00:00:00.000Z"),
     ...overrides,
