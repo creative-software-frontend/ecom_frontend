@@ -18,29 +18,37 @@ import { InlineNotice } from "../components/common/InlineNotice"
 import { APP_NAME } from "@/lib/appConfig"
 import { getErrorMessage } from "../lib/errors"
 
-const registrationSchema = z
-  .object({
-    shopName: z.string().trim().min(1, "Shop name is required").max(150),
-    name: z.string().trim().min(1, "Your name is required").max(120),
-    email: z.string().trim().email("Enter a valid email address"),
-    mobile: z
-      .string()
-      .trim()
-      .min(1, "Mobile number is required")
-      .refine((value) => /^01[3-9]\d{8}$/.test(value), {
-        message: "Enter a valid BD mobile number",
-      }),
-    address: z
-      .string()
-      .trim()
-      .max(500, "Address must be 500 characters or fewer"),
-    password: z.string().min(8, "Password must be at least 8 characters"),
-    confirmPassword: z.string().min(1, "Confirm your password"),
-  })
-  .refine((values) => values.password === values.confirmPassword, {
+const registrationBaseSchema = z.object({
+  shopName: z.string().trim().min(1, "Shop name is required").max(150),
+  name: z.string().trim().min(1, "Your name is required").max(120),
+  email: z.string().trim().email("Enter a valid email address"),
+  mobile: z
+    .string()
+    .trim()
+    .min(1, "Mobile number is required")
+    .refine((value) => /^01[3-9]\d{8}$/.test(value), {
+      message: "Enter a valid BD mobile number",
+    }),
+  address: z
+    .string()
+    .trim()
+    .max(500, "Address must be 500 characters or fewer"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
+  confirmPassword: z.string().min(1, "Confirm your password"),
+})
+
+const registrationOtpRequestSchema = registrationBaseSchema.pick({
+  email: true,
+  mobile: true,
+})
+
+const registrationSchema = registrationBaseSchema.refine(
+  (values) => values.password === values.confirmPassword,
+  {
     message: "Passwords do not match",
     path: ["confirmPassword"],
-  })
+  }
+)
 
 type RegistrationFormValues = z.input<typeof registrationSchema>
 
@@ -106,14 +114,19 @@ export default function ShopRegistrationPage() {
   const [otpRequested, setOtpRequested] = useState(false)
   const [otpSending, setOtpSending] = useState(false)
   const [otpVerifying, setOtpVerifying] = useState(false)
-  const [otpVerifiedMobile, setOtpVerifiedMobile] = useState<string | null>(null)
-  const [verificationToken, setVerificationToken] = useState<string | null>(null)
+  const [otpVerifiedMobile, setOtpVerifiedMobile] = useState<string | null>(
+    null
+  )
+  const [verificationToken, setVerificationToken] = useState<string | null>(
+    null
+  )
   const [otpNotice, setOtpNotice] = useState<{
     variant: "success" | "error"
     message: string
   } | null>(null)
   const [otpResendSeconds, setOtpResendSeconds] = useState(0)
   const lastVerifiedMobileRef = useRef<string | null>(null)
+  const lastOtpMobileRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (secondsLeft <= 0) {
@@ -136,7 +149,9 @@ export default function ShopRegistrationPage() {
       })
       .catch((error: unknown) => {
         if (!active) return
-        setOtpPolicyError(getErrorMessage(error, "Unable to load verification settings."))
+        setOtpPolicyError(
+          getErrorMessage(error, "Unable to load verification settings.")
+        )
       })
     return () => {
       active = false
@@ -181,8 +196,11 @@ export default function ShopRegistrationPage() {
   useEffect(() => {
     if (!otpPolicy.registerOtpEnabled) return
     const normalizedMobile = mobileValue.trim()
-    if (lastVerifiedMobileRef.current && normalizedMobile !== lastVerifiedMobileRef.current) {
+    const trackedMobile =
+      lastVerifiedMobileRef.current ?? lastOtpMobileRef.current
+    if (trackedMobile && normalizedMobile !== trackedMobile) {
       lastVerifiedMobileRef.current = null
+      lastOtpMobileRef.current = null
       setOtpVerifiedMobile(null)
       setVerificationToken(null)
       setOtpRequested(false)
@@ -219,8 +237,7 @@ export default function ShopRegistrationPage() {
   async function handleSendOtp() {
     const email = getValues("email").trim()
     const mobile = getValues("mobile").trim()
-    const parsed = registrationSchema.pick({ email: true, mobile: true }).safeParse({ email, mobile })
-
+    const parsed = registrationOtpRequestSchema.safeParse({ email, mobile })
     clearErrors(["email", "mobile"])
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -237,6 +254,7 @@ export default function ShopRegistrationPage() {
       setOtpNotice(null)
       const result = await requestRegistrationOtp({ email, mobile })
       setOtpRequested(true)
+      lastOtpMobileRef.current = mobile
       setOtpCode("")
       setVerificationToken(null)
       setOtpVerifiedMobile(null)
@@ -260,16 +278,25 @@ export default function ShopRegistrationPage() {
     const mobile = getValues("mobile").trim()
     const code = otpCode.trim()
     if (!/^01[3-9]\d{8}$/.test(mobile)) {
-      setError("mobile", { type: "manual", message: "Enter a valid BD mobile number" })
+      setError("mobile", {
+        type: "manual",
+        message: "Enter a valid BD mobile number",
+      })
       return
     }
+
     if (!/^\d{6}$/.test(code)) {
-      setOtpNotice({ variant: "error", message: "Enter the 6-digit verification code." })
+      setOtpNotice({
+        variant: "error",
+        message: "Enter the 6-digit verification code.",
+      })
       return
     }
 
     try {
       setOtpVerifying(true)
+      setOtpResendSeconds(0)
+      lastOtpMobileRef.current = mobile
       setOtpNotice(null)
       const result = await verifyRegistrationOtp({ mobile, code })
       setVerificationToken(result.verificationToken)
@@ -497,7 +524,7 @@ export default function ShopRegistrationPage() {
                       className={inputClass}
                       aria-invalid={Boolean(errors.mobile)}
                     />
-                    {otpPolicy.registerOtpEnabled ? (
+                    {otpPolicy.registerOtpEnabled && !otpVerifiedMobile ? (
                       <button
                         type="button"
                         onClick={() => void handleSendOtp()}
@@ -528,9 +555,11 @@ export default function ShopRegistrationPage() {
                   )}
                   {otpPolicy.registerOtpEnabled ? (
                     <div className="mt-3 space-y-2">
-                      <p className="text-xs text-(--text-muted)">
-                        Verify this mobile number to continue registration.
-                      </p>
+                      {!otpVerifiedMobile ? (
+                        <p className="text-xs text-(--text-muted)">
+                          Verify this mobile number to continue registration.
+                        </p>
+                      ) : null}
                       {otpRequested && !otpVerifiedMobile ? (
                         <div className="flex gap-2">
                           <input
@@ -540,7 +569,11 @@ export default function ShopRegistrationPage() {
                             maxLength={6}
                             value={otpCode}
                             onChange={(event) =>
-                              setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                              setOtpCode(
+                                event.target.value
+                                  .replace(/\D/g, "")
+                                  .slice(0, 6)
+                              )
                             }
                             placeholder="6-digit code"
                             className={inputClass}
@@ -549,7 +582,11 @@ export default function ShopRegistrationPage() {
                           <button
                             type="button"
                             onClick={() => void handleVerifyOtp()}
-                            disabled={otpVerifying || isSubmitting || otpCode.length !== 6}
+                            disabled={
+                              otpVerifying ||
+                              isSubmitting ||
+                              otpCode.length !== 6
+                            }
                             className="inline-flex h-10 shrink-0 items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {otpVerifying ? "Verifying..." : "Verify"}

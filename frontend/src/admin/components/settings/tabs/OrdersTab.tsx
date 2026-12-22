@@ -153,12 +153,7 @@ function ComingSoonCard({
 }
 
 type OrderSmsStatus =
-  | "pending"
-  | "confirmed"
-  | "shipped"
-  | "delivered"
-  | "cancelled"
-  | "returned"
+  "pending" | "confirmed" | "shipped" | "delivered" | "cancelled" | "returned"
 
 const ORDER_SMS_STATUS_OPTIONS: {
   id: OrderSmsStatus
@@ -552,9 +547,6 @@ export default function OrdersTab() {
                 <h2 className="text-sm font-semibold text-(--text-primary)">
                   Fraud & Verification Shields
                 </h2>
-                <span className="rounded bg-(--bg-table-header) px-2 py-0.5 text-xs font-semibold tracking-wider text-(--text-muted)">
-                  BETA ROADMAP
-                </span>
               </div>
               <span className="text-xs text-(--text-muted)">
                 Upcoming automated courier safeguards
