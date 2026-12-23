@@ -2,6 +2,7 @@ import { useMemo } from "react"
 import { ArrowUpRight, Info } from "lucide-react"
 import { StatusBadge } from "../../../../components/common/StatusBadge"
 import type { StatusBadgeVariant } from "../../../../components/common/StatusBadge"
+import { formatFixed } from "../../../../lib/formatNumber"
 import {
   calcDeliveryRate,
   calcRealCpaBdt,
@@ -148,7 +149,7 @@ export function SummaryTab({
         <KpiCard label="Delivered Orders" primary={String(metrics.delivered)} />
         <KpiCard
           label="Delivery Rate"
-          primary={`${metrics.deliveryRate.toFixed(1)}%`}
+          primary={`${formatFixed(metrics.deliveryRate, 1)}%`}
           secondary={`${metrics.delivered} of ${metrics.orders} orders`}
         />
         <KpiCard
@@ -160,7 +161,7 @@ export function SummaryTab({
         />
         <KpiCard
           label="Ad ROAS"
-          primary={metrics.roas === null ? "—" : `${metrics.roas.toFixed(2)}x`}
+          primary={metrics.roas === null ? "—" : `${formatFixed(metrics.roas, 2)}x`}
           secondary={formatBdt(metrics.spendBdt)}
         />
       </section>
@@ -244,7 +245,7 @@ export function SummaryTab({
               </div>
               <p className="mt-1 text-xs text-(--text-muted)">
                 {alerts.topScale
-                  ? `${alerts.topScale.name} is at ${alerts.topScaleRoas?.toFixed(2)}x ROAS. Increase spend gradually.`
+                  ? `${alerts.topScale.name} is at ${formatFixed(alerts.topScaleRoas, 2)}x ROAS. Increase spend gradually.`
                   : "No campaign is ready to scale yet."}
               </p>
               <button
@@ -271,7 +272,7 @@ export function SummaryTab({
               </div>
               <p className="mt-1 text-xs text-(--text-muted)">
                 {alerts.highReturn
-                  ? `${alerts.highReturn.name} has ${alerts.highReturnRate.toFixed(1)}% returned orders. Check COD notes before scaling.`
+                  ? `${alerts.highReturn.name} has ${formatFixed(alerts.highReturnRate, 1)}% returned orders. Check COD notes before scaling.`
                   : "No return-rate data available yet."}
               </p>
               <button

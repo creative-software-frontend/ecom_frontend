@@ -19,11 +19,11 @@ import {
 } from "../../../hooks/useSmsGatewayQuery"
 import { formatTaka } from "../../../lib/orderStatus"
 import { getErrorMessage } from "../../../lib/errors"
+import { formatFixed } from "../../../lib/formatNumber"
 import type { SmsGatewayStatus, SmsProviderMode } from "../../../types/smsGateway"
 
 function formatCost(value: unknown): string {
-  const amount = Number(value ?? 0)
-  return (Number.isFinite(amount) ? amount : 0).toFixed(2)
+  return formatFixed(value, 2, 0)
 }
 
 const STATUS_META: Record<

@@ -10,6 +10,7 @@ import {
 import { EmptyState } from "../../../../components/common/EmptyState"
 import { StatusBadge } from "../../../../components/common/StatusBadge"
 import type { StatusBadgeVariant } from "../../../../components/common/StatusBadge"
+import { formatFixed } from "../../../../lib/formatNumber"
 import {
   calcRealCpaBdt,
   formatBdt,
@@ -197,7 +198,7 @@ export function AdCreativesTab({ creatives, usdRate }: AdCreativesTabProps) {
                     />
                     <MiniStat
                       label="CTR"
-                      value={`${creative.ctr.toFixed(2)}%`}
+                      value={`${formatFixed(creative.ctr, 2)}%`}
                     />
                     <MiniStat
                       label="Delivered"

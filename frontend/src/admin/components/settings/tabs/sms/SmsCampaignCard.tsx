@@ -26,10 +26,10 @@ import type {
 } from "../../../../types/smsGateway"
 import { ConfirmationDialog } from "../../../common/ConfirmationDialog"
 import { InlineNotice } from "../../../common/InlineNotice"
+import { formatFixed } from "../../../../lib/formatNumber"
 
 function formatCost(value: unknown): string {
-  const amount = Number(value ?? 0)
-  return (Number.isFinite(amount) ? amount : 0).toFixed(2)
+  return formatFixed(value, 2, 0)
 }
 
 const VARIABLES = [

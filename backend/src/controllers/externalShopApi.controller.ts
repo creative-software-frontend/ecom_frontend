@@ -229,8 +229,7 @@ export async function createExternalOrder(req: Request, res: Response) {
         });
       }
 
-      const unitPrice =
-        variant.price > 0 ? variant.price : product.currentPrice;
+      let unitPrice = product.currentPrice;
       let variantId: number | null = null;
       let variantSize: string | null = null;
       let variantColor: string | null = null;
@@ -254,7 +253,7 @@ export async function createExternalOrder(req: Request, res: Response) {
             errors: { items: message },
           });
         }
-        unitPrice = variant.price;
+        unitPrice = variant.price > 0 ? variant.price : product.currentPrice;
         variantId = variant.id;
         variantSize = variant.size;
         variantColor = variant.color;

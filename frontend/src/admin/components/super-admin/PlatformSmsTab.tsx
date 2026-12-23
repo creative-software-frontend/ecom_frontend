@@ -20,6 +20,7 @@ import {
   useUpdatePlatformSmsMutation,
 } from "../../hooks/usePlatformSmsQuery"
 import { getErrorMessage } from "../../lib/errors"
+import { formatFixed } from "../../lib/formatNumber"
 import type {
   PlatformOtpSettingsInput,
   PlatformSmsConfig,
@@ -249,7 +250,7 @@ export default function PlatformSmsTab() {
     setAuthHeader(account.authHeader)
     setRequestConfig(cloneConfig(account.requestConfig))
     setShopSmsEnabled(account.shopSmsEnabled)
-    setSmsRatePerPart(account.smsRatePerPart.toFixed(2))
+    setSmsRatePerPart(formatFixed(account.smsRatePerPart, 2, 0.5))
     setPreset(
       detectPreset(
         account.endpointUrl,
@@ -498,7 +499,7 @@ export default function PlatformSmsTab() {
       {
         onSuccess: (saved) => {
           setShopSmsEnabled(saved.shopSmsEnabled)
-          setSmsRatePerPart(saved.smsRatePerPart.toFixed(2))
+          setSmsRatePerPart(formatFixed(saved.smsRatePerPart, 2, 0.5))
           setNotice({ variant: "success", message: "Shop platform SMS billing settings saved." })
         },
         onError: (error) => {

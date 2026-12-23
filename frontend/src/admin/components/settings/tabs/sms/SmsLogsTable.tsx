@@ -13,6 +13,7 @@ import type {
   SmsLogsFilter,
   SmsLogsQueryParams,
 } from "../../../../api/smsGatewayApi"
+import { formatFixed } from "../../../../lib/formatNumber"
 
 const PAGE_SIZE = 10
 
@@ -28,8 +29,7 @@ function csvCell(value: string | number | null | undefined): string {
 }
 
 function formatCost(value: unknown): string {
-  const amount = Number(value ?? 0)
-  return (Number.isFinite(amount) ? amount : 0).toFixed(2)
+  return formatFixed(value, 2, 0)
 }
 
 function downloadLogsCsv(items: SmsLog[]) {

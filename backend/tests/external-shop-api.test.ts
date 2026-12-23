@@ -1015,7 +1015,7 @@ describe("External shop order API", () => {
     expect(overMax.body.errors.items).toMatch(/Only 3 units/i);
   });
 
-  it("keeps two distinct variants of the same product as separate lines priced from variant.price", async () => {
+  it("keeps two distinct variants of the same product as separate lines; variant price 0 falls back to parent currentPrice", async () => {
     const res = await postExternalOrder(
       orderRequestBody({
         items: [
@@ -1026,11 +1026,11 @@ describe("External shop order API", () => {
     );
 
     expect(res.status).toBe(201);
-    // Variant 1 price is 0 and variant 2 price is 550 — never parent 500.
+    // Variant 1 price is 0 -> falls back to parent product.currentPrice (500). Variant 2 uses its own 550.
     expect(res.body.data).toMatchObject({
-      subtotal: 1100,
+      subtotal: 1600,
       deliveryCharge: 60,
-      total: 1160,
+      total: 1660,
     });
     expect(res.body.data.items).toHaveLength(2);
     expect(res.body.data.items).toEqual([
@@ -1038,8 +1038,8 @@ describe("External shop order API", () => {
         id: 1,
         productId: 101,
         quantity: 1,
-        unitPrice: 0,
-        lineTotal: 0,
+        unitPrice: 500,
+        lineTotal: 500,
         variantId: 1,
         variantSize: "M",
         variantColor: "Red",
@@ -1095,8 +1095,8 @@ describe("External shop order API", () => {
       {
         productId: 101,
         quantity: 1,
-        unitPrice: 0,
-        lineTotal: 0,
+        unitPrice: 500,
+        lineTotal: 500,
         variantId: 1,
         variantSize: "M",
         variantColor: "Red",

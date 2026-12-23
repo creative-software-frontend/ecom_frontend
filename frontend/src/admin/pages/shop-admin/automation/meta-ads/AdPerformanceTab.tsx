@@ -4,6 +4,7 @@ import { ConfirmationDialog } from "../../../../components/common/ConfirmationDi
 import { EmptyState } from "../../../../components/common/EmptyState"
 import { StatusBadge } from "../../../../components/common/StatusBadge"
 import type { StatusBadgeVariant } from "../../../../components/common/StatusBadge"
+import { formatFixed } from "../../../../lib/formatNumber"
 import {
   calcRealCpaBdt,
   calcReturnRate,
@@ -232,7 +233,7 @@ export function AdPerformanceTab({
                     <td className="px-3 py-2.5 align-top tabular-nums text-(--text-primary)">
                       <span className="font-medium">{campaign.clicks}</span>
                       <span className="mt-0.5 block text-(--text-muted)">
-                        {campaign.ctr.toFixed(2)}% CTR
+                        {formatFixed(campaign.ctr, 2)}% CTR
                       </span>
                     </td>
                     <td className="px-3 py-2.5 align-top tabular-nums text-(--text-primary)">
@@ -240,7 +241,7 @@ export function AdPerformanceTab({
                         {campaign.orders} / {campaign.delivered}
                       </span>
                       <span className="mt-0.5 block text-(--text-muted)">
-                        {returnRate.toFixed(1)}% returned
+                        {formatFixed(returnRate, 1)}% returned
                       </span>
                     </td>
                     <td className="px-3 py-2.5 align-top font-medium tabular-nums text-(--text-primary)">
