@@ -82,6 +82,17 @@ const externalOrderProductSelect = {
   stockQuantity: true,
   maxOrderQty: true,
   isFreeShipping: true,
+  productType: true,
+  variants: {
+    select: {
+      id: true,
+      size: true,
+      color: true,
+      sku: true,
+      price: true,
+      stock: true,
+    },
+  },
 } satisfies Prisma.ProductSelect;
 
 function noExternalShop(res: Response) {
@@ -149,7 +160,9 @@ export async function createExternalOrder(req: Request, res: Response) {
 
   try {
     const mergedItems = mergeCheckoutItems(data.items);
-    const productIds = mergedItems.map((item) => item.productId);
+    const productIds = Array.from(
+      new Set(mergedItems.map((item) => item.productId)),
+    );
 
     const products = await prisma.product.findMany({
       where: {
@@ -170,13 +183,26 @@ export async function createExternalOrder(req: Request, res: Response) {
       });
     }
 
-    const productById = new Map(products.map((product) => [product.id, product]));
+    const productById = new Map(
+      products.map((product) => [product.id, product]),
+    );
+    const quantityByProductId = new Map<number, number>();
+    for (const item of mergedItems) {
+      quantityByProductId.set(
+        item.productId,
+        (quantityByProductId.get(item.productId) ?? 0) + item.quantity,
+      );
+    }
     const pricedItems: Array<{
       productId: number;
       quantity: number;
       unitPrice: number;
       lineTotal: number;
       name: string;
+      variantId: number | null;
+      variantSize: string | null;
+      variantColor: string | null;
+      variantSku: string | null;
     }> = [];
 
     for (const item of mergedItems) {
@@ -189,7 +215,12 @@ export async function createExternalOrder(req: Request, res: Response) {
           errors: { items: message },
         });
       }
-      if (product.maxOrderQty !== null && item.quantity > product.maxOrderQty) {
+      const totalQuantityForProduct =
+        quantityByProductId.get(item.productId) ?? item.quantity;
+      if (
+        product.maxOrderQty !== null &&
+        totalQuantityForProduct > product.maxOrderQty
+      ) {
         const message = `Only ${product.maxOrderQty} units of ${product.name} can be ordered at once.`;
         return res.status(422).json({
           success: false,
@@ -197,19 +228,60 @@ export async function createExternalOrder(req: Request, res: Response) {
           errors: { items: message },
         });
       }
+
+      const unitPrice =
+        variant.price > 0 ? variant.price : product.currentPrice;
+      let variantId: number | null = null;
+      let variantSize: string | null = null;
+      let variantColor: string | null = null;
+      let variantSku: string | null = null;
+
+      if (product.productType === "variant") {
+        if (item.variantId === undefined) {
+          const message = `Select a variant for ${product.name}.`;
+          return res.status(422).json({
+            success: false,
+            message: "Validation failed",
+            errors: { items: message },
+          });
+        }
+        const variant = product.variants.find((v) => v.id === item.variantId);
+        if (!variant) {
+          const message = `Selected variant is unavailable for ${product.name}.`;
+          return res.status(422).json({
+            success: false,
+            message: "Validation failed",
+            errors: { items: message },
+          });
+        }
+        unitPrice = variant.price;
+        variantId = variant.id;
+        variantSize = variant.size;
+        variantColor = variant.color;
+        variantSku = variant.sku;
+      } else if (item.variantId !== undefined) {
+        const message = `${product.name} does not have variants.`;
+        return res.status(422).json({
+          success: false,
+          message: "Validation failed",
+          errors: { items: message },
+        });
+      }
+
       pricedItems.push({
         productId: item.productId,
         quantity: item.quantity,
-        unitPrice: product.currentPrice,
-        lineTotal: product.currentPrice * item.quantity,
+        unitPrice,
+        lineTotal: unitPrice * item.quantity,
         name: product.name,
+        variantId,
+        variantSize,
+        variantColor,
+        variantSku,
       });
     }
 
-    const subtotal = pricedItems.reduce(
-      (sum, item) => sum + item.lineTotal,
-      0,
-    );
+    const subtotal = pricedItems.reduce((sum, item) => sum + item.lineTotal, 0);
 
     let deliveryCharge: number;
     if (data.deliveryCharge !== undefined) {
@@ -254,6 +326,24 @@ export async function createExternalOrder(req: Request, res: Response) {
 
     const order = await prisma.$transaction(async (tx) => {
       for (const item of pricedItems) {
+        if (item.variantId !== null) {
+          // Product.stockQuantity is NOT derived from variant stocks; only
+          // ProductVariant.stock is reserved for variant items.
+          const reserved = await tx.productVariant.updateMany({
+            where: {
+              id: item.variantId,
+              productId: item.productId,
+              stock: { gte: item.quantity },
+            },
+            data: { stock: { decrement: item.quantity } },
+          });
+          if (reserved.count === 0) {
+            const message = `Insufficient stock for ${item.name}.`;
+            throw new CheckoutError(422, message, { items: message });
+          }
+          continue;
+        }
+
         const reserved = await tx.product.updateMany({
           where: {
             id: item.productId,
@@ -270,15 +360,24 @@ export async function createExternalOrder(req: Request, res: Response) {
         }
       }
 
-      await tx.product.updateMany({
-        where: {
-          id: { in: productIds },
-          shopId: shop.id,
-          stockQuantity: 0,
-          inStock: true,
-        },
-        data: { inStock: false },
-      });
+      const singleProductIds = Array.from(
+        new Set(
+          pricedItems
+            .filter((item) => item.variantId === null)
+            .map((item) => item.productId),
+        ),
+      );
+      if (singleProductIds.length > 0) {
+        await tx.product.updateMany({
+          where: {
+            id: { in: singleProductIds },
+            shopId: shop.id,
+            stockQuantity: 0,
+            inStock: true,
+          },
+          data: { inStock: false },
+        });
+      }
 
       const orderFee = await chargeShopOrderFeeInTx(tx, shop.id);
       const orderNumber = await generateShopOrderNumber(tx, shop.id);
@@ -310,6 +409,10 @@ export async function createExternalOrder(req: Request, res: Response) {
               quantity: item.quantity,
               unitPrice: item.unitPrice,
               lineTotal: item.lineTotal,
+              variantId: item.variantId,
+              variantSize: item.variantSize,
+              variantColor: item.variantColor,
+              variantSku: item.variantSku,
             })),
           },
         },
@@ -334,6 +437,10 @@ export async function createExternalOrder(req: Request, res: Response) {
               quantity: true,
               unitPrice: true,
               lineTotal: true,
+              variantId: true,
+              variantSize: true,
+              variantColor: true,
+              variantSku: true,
             },
           },
         },

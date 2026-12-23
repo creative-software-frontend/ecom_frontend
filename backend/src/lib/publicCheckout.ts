@@ -16,7 +16,11 @@ export class CheckoutError extends Error {
   }
 }
 
-export type CheckoutItemInput = { productId: number; quantity: number };
+export type CheckoutItemInput = {
+  productId: number;
+  quantity: number;
+  variantId?: number;
+};
 
 export type CheckoutProduct = {
   id: number;
@@ -77,21 +81,28 @@ export type CouponEvaluation =
   | { ok: true; coupon: CheckoutCoupon; discount: number }
   | { ok: false; error: CheckoutError };
 
-/** Merge repeated product IDs so stock is reserved exactly once per product. */
+/**
+ * Merge repeated (productId, variantId) pairs so stock is reserved exactly
+ * once per line while distinct variants of the same product stay separate.
+ */
 export function mergeCheckoutItems(
   items: readonly CheckoutItemInput[],
 ): CheckoutItemInput[] {
-  const quantities = new Map<number, number>();
+  const merged = new Map<string, CheckoutItemInput>();
   for (const item of items) {
-    quantities.set(
-      item.productId,
-      (quantities.get(item.productId) ?? 0) + item.quantity,
-    );
+    const key = `${item.productId}:${item.variantId ?? "none"}`;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      merged.set(key, {
+        productId: item.productId,
+        quantity: item.quantity,
+        ...(item.variantId !== undefined ? { variantId: item.variantId } : {}),
+      });
+    }
   }
-  return Array.from(quantities, ([productId, quantity]) => ({
-    productId,
-    quantity,
-  }));
+  return Array.from(merged.values());
 }
 
 /**

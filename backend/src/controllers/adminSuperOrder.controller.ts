@@ -476,9 +476,16 @@ export async function superUpdateOrderStatus(req: Request, res: Response) {
       if (updated.count === 1 && restoresStock) {
         const lines = await tx.orderItem.findMany({
           where: { orderId: id },
-          select: { productId: true, quantity: true },
+          select: { productId: true, quantity: true, variantId: true },
         });
         for (const line of lines) {
+          if (typeof line.variantId === "number") {
+            await tx.productVariant.updateMany({
+              where: { id: line.variantId, productId: line.productId },
+              data: { stock: { increment: line.quantity } },
+            });
+            continue;
+          }
           await tx.product.updateMany({
             where: { id: line.productId, shopId: currentOrder.shopId },
             data: {

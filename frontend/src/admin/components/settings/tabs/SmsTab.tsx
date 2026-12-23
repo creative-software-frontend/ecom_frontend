@@ -21,6 +21,11 @@ import { formatTaka } from "../../../lib/orderStatus"
 import { getErrorMessage } from "../../../lib/errors"
 import type { SmsGatewayStatus, SmsProviderMode } from "../../../types/smsGateway"
 
+function formatCost(value: unknown): string {
+  const amount = Number(value ?? 0)
+  return (Number.isFinite(amount) ? amount : 0).toFixed(2)
+}
+
 const STATUS_META: Record<
   SmsGatewayStatus,
   { label: string; variant: StatusBadgeVariant }
@@ -42,10 +47,12 @@ export default function SmsTab() {
   const modeMutation = useUpdateSmsModeMutation()
 
   const gateway = gatewayQuery.data
-  const smsBalance = gateway?.smsBalance ?? 0
+  const rawSmsBalance = Number(gateway?.smsBalance ?? 0)
+  const smsBalance = Number.isFinite(rawSmsBalance) ? rawSmsBalance : 0
   const smsMode: SmsProviderMode = gateway?.smsMode ?? "own_gateway"
   const platformSmsAvailable = gateway?.platformSmsAvailable === true
-  const platformRate = gateway?.platformSmsRatePerPart ?? 0
+  const rawPlatformRate = Number(gateway?.platformSmsRatePerPart ?? 0)
+  const platformRate = Number.isFinite(rawPlatformRate) ? rawPlatformRate : 0
 
   const statusMeta = gatewayQuery.isError
     ? { label: "Unavailable", variant: "warning" as const }
@@ -246,7 +253,7 @@ export default function SmsTab() {
               SMS Balance: <span className="font-medium text-(--text-primary)">{formatTaka(smsBalance)}</span>
             </span>
             <span className="rounded-md border border-(--border-light) bg-(--bg-app) px-2 py-1 tabular-nums">
-              Rate: <span className="font-medium text-(--text-primary)">৳{platformRate.toFixed(2)} / SMS part</span>
+              Rate: <span className="font-medium text-(--text-primary)">৳{formatCost(platformRate)} / SMS part</span>
             </span>
             {gateway?.isLocked ? (
               <span className="text-(--status-pending-text)">

@@ -54,6 +54,7 @@ const prismaMock = {
 vi.mock("../src/lib/prisma.js", () => ({ prisma: prismaMock }));
 
 const { app } = await import("../src/app.js");
+const { mergeCheckoutItems } = await import("../src/lib/publicCheckout.js");
 
 app.set("trust proxy", true);
 let ipCounter = 10;
@@ -447,6 +448,33 @@ describe("POST /api/orders — pay-per-order fee", () => {
       where: { id: 7, status: "active" },
       data: { status: "inactive" },
     });
+  });
+});
+
+describe("mergeCheckoutItems", () => {
+  it("keeps distinct variantIds separate and sums identical (productId, variantId) pairs", () => {
+    expect(
+      mergeCheckoutItems([
+        { productId: 101, quantity: 1, variantId: 1 },
+        { productId: 101, quantity: 2, variantId: 2 },
+        { productId: 101, quantity: 3, variantId: 1 },
+        { productId: 102, quantity: 1 },
+        { productId: 102, quantity: 4 },
+      ]),
+    ).toEqual([
+      { productId: 101, quantity: 4, variantId: 1 },
+      { productId: 101, quantity: 2, variantId: 2 },
+      { productId: 102, quantity: 5 },
+    ]);
+  });
+
+  it("stays backward-compatible for callers without variantId", () => {
+    expect(
+      mergeCheckoutItems([
+        { productId: 101, quantity: 2 },
+        { productId: 101, quantity: 3 },
+      ]),
+    ).toEqual([{ productId: 101, quantity: 5 }]);
   });
 });
 

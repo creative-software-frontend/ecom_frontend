@@ -27,6 +27,11 @@ import type {
 import { ConfirmationDialog } from "../../../common/ConfirmationDialog"
 import { InlineNotice } from "../../../common/InlineNotice"
 
+function formatCost(value: unknown): string {
+  const amount = Number(value ?? 0)
+  return (Number.isFinite(amount) ? amount : 0).toFixed(2)
+}
+
 const VARIABLES = [
   "{name}",
   "{shop_name}",
@@ -316,9 +321,11 @@ export function SmsCampaignCard() {
   const exceedsLimit = audience?.exceedsLimit ?? false
   const isPlatformMode = gateway?.smsMode === "platform_sms"
   const platformSmsAvailable = gateway?.platformSmsAvailable === true
-  const smsBalance = gateway?.smsBalance ?? 0
-  const platformRate = gateway?.platformSmsRatePerPart ?? 0
-  const estimatedCost = Number((totalRecipients * smsCount * platformRate).toFixed(2))
+  const rawSmsBalance = Number(gateway?.smsBalance ?? 0)
+  const smsBalance = Number.isFinite(rawSmsBalance) ? rawSmsBalance : 0
+  const rawPlatformRate = Number(gateway?.platformSmsRatePerPart ?? 0)
+  const platformRate = Number.isFinite(rawPlatformRate) ? rawPlatformRate : 0
+  const estimatedCost = Number(formatCost(totalRecipients * smsCount * platformRate))
   const insufficientBalance = isPlatformMode && estimatedCost > smsBalance
   const senderLabel = isPlatformMode
     ? shopName || "Platform SMS"
@@ -389,8 +396,10 @@ export function SmsCampaignCard() {
         days,
       })
       const chargedText =
-        typeof result.chargedAmount === "number" && result.chargedAmount > 0
-          ? ` Charged: ৳${result.chargedAmount.toFixed(2)}.`
+        typeof result.chargedAmount === "number" &&
+        Number.isFinite(result.chargedAmount) &&
+        result.chargedAmount > 0
+          ? ` Charged: ৳${formatCost(result.chargedAmount)}.`
           : ""
       setBroadcastNotice({
         variant: result.failedCount > 0 ? "error" : "success",
@@ -524,7 +533,7 @@ export function SmsCampaignCard() {
         {isPlatformMode && insufficientBalance ? (
           <InlineNotice
             variant="error"
-            message={`Insufficient SMS balance for this campaign. Estimated cost: ৳${estimatedCost.toFixed(2)} · Available: ৳${smsBalance.toFixed(2)}.`}
+            message={`Insufficient SMS balance for this campaign. Estimated cost: ৳${formatCost(estimatedCost)} · Available: ৳${formatCost(smsBalance)}.`}
             onDismiss={() => undefined}
             dismissLabel="Dismiss insufficient balance warning"
             className="flex items-start justify-between gap-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/40 px-3 py-2 text-xs text-(--status-cancelled-text)"
@@ -591,7 +600,7 @@ export function SmsCampaignCard() {
               </span>
               {isPlatformMode ? (
                 <span className="rounded border border-(--border-light) bg-(--bg-surface) px-2 py-0.5 font-medium text-(--text-primary) tabular-nums">
-                  Est. cost: ৳{estimatedCost.toFixed(2)} · Balance: ৳{smsBalance.toFixed(2)}
+                  Est. cost: ৳{formatCost(estimatedCost)} · Balance: ৳{formatCost(smsBalance)}
                 </span>
               ) : null}
             </div>
@@ -796,7 +805,7 @@ export function SmsCampaignCard() {
             </p>
             {isPlatformMode ? (
               <p className="text-xs text-(--text-muted) tabular-nums">
-                Estimated max cost: <strong className="text-(--text-primary)">৳{estimatedCost.toFixed(2)}</strong> (charged only for delivered sends; failed sends are refunded).
+                Estimated max cost: <strong className="text-(--text-primary)">৳{formatCost(estimatedCost)}</strong> (charged only for delivered sends; failed sends are refunded).
               </p>
             ) : null}
             <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-2 text-xs text-(--text-primary)">

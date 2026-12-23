@@ -50,6 +50,10 @@ export const externalCreateOrderSchema = z.object({
       z.object({
         productId: z.coerce.number().int().positive(),
         quantity: z.coerce.number().int().min(1).max(1000),
+        variantId: z.preprocess(
+          (value) => (value === null || value === "" ? undefined : value),
+          z.coerce.number().int().positive().optional(),
+        ),
       }),
     )
     .min(1, "Add at least one product")

@@ -27,6 +27,11 @@ function csvCell(value: string | number | null | undefined): string {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
+function formatCost(value: unknown): string {
+  const amount = Number(value ?? 0)
+  return (Number.isFinite(amount) ? amount : 0).toFixed(2)
+}
+
 function downloadLogsCsv(items: SmsLog[]) {
   const headers = [
     "Title",
@@ -44,12 +49,12 @@ function downloadLogsCsv(items: SmsLog[]) {
   const rows = items.map((item) => [
     item.title,
     item.event,
-    item.orderId === null ? "" : item.orderId,
+    item.orderId == null ? "" : item.orderId,
     item.mobile,
     item.message,
-    item.providerMode,
-    item.smsParts,
-    item.cost.toFixed(2),
+    item.providerMode ?? "own_gateway",
+    item.smsParts ?? 1,
+    formatCost(item.cost),
     item.status,
     item.errorMessage ?? "",
     item.createdAt,
@@ -66,7 +71,7 @@ function downloadLogsCsv(items: SmsLog[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function modeLabel(mode: SmsLog["providerMode"]): string {
+function modeLabel(mode: SmsLog["providerMode"] | null | undefined): string {
   return mode === "platform_sms" ? "Platform" : "Own"
 }
 
@@ -94,7 +99,7 @@ export function SmsLogsTable() {
           </p>
           <p className="mt-0.5 text-xs text-(--text-muted)">
             {row.event}
-            {row.orderId !== null ? ` · Order #${row.orderId}` : ""}
+            {row.orderId != null ? ` · Order #${row.orderId}` : ""}
           </p>
         </div>
       ),
@@ -129,9 +134,9 @@ export function SmsLogsTable() {
       minWidth: "140px",
       cell: (row) => (
         <div className="text-xs text-(--text-primary)">
-          <p className="font-medium">{modeLabel(row.providerMode)}</p>
+          <p className="font-medium">{modeLabel(row.providerMode ?? "own_gateway")}</p>
           <p className="mt-0.5 text-(--text-muted) tabular-nums">
-            {row.smsParts}p · ৳{row.cost.toFixed(2)}
+            {row.smsParts ?? 1}p · ৳{formatCost(row.cost)}
           </p>
         </div>
       ),

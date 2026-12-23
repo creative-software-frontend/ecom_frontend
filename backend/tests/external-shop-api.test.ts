@@ -222,12 +222,15 @@ const products: ProductRow[] = [
     isActive: true,
     isBlocked: false,
     orderFormConfig: null,
-    variants: [],
+    variants: [
+      { id: 900, size: "M", color: "Red", sku: "X-M-R", price: 100, stock: 3 },
+    ],
   },
 ];
 
 const txMock = {
   product: { updateMany: vi.fn() },
+  productVariant: { updateMany: vi.fn() },
   shop: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   order: { findUnique: vi.fn(), create: vi.fn() },
 };
@@ -369,6 +372,10 @@ function createdOrderFromData(args: { data: Record<string, unknown> }) {
       quantity: number;
       unitPrice: number;
       lineTotal: number;
+      variantId?: number | null;
+      variantSize?: string | null;
+      variantColor?: string | null;
+      variantSku?: string | null;
     }>;
   };
   return {
@@ -413,6 +420,7 @@ function primeDefaults() {
   prismaMock.order.groupBy.mockResolvedValue([]);
 
   txMock.product.updateMany.mockResolvedValue({ count: 1 });
+  txMock.productVariant.updateMany.mockResolvedValue({ count: 1 });
   txMock.shop.findUnique.mockResolvedValue({ orderFee: "2.50" });
   txMock.shop.updateMany.mockResolvedValue({ count: 1 });
   let seq = 0;
@@ -442,7 +450,7 @@ function orderRequestBody(overrides: Record<string, unknown> = {}) {
     customerName: "Rahim Ahmed",
     customerPhone: "01712345678",
     customerAddress: "12 Main Road, Dhaka",
-    items: [{ productId: 101, quantity: 2 }],
+    items: [{ productId: 101, quantity: 2, variantId: 2 }],
     externalOrderId: "WP-1001",
     remark: "Call before delivery",
     ...overrides,
@@ -845,7 +853,7 @@ describe("External shop order API", () => {
   it("uses DB prices, computes CourierSettings delivery and ignores spoofed money fields", async () => {
     const res = await postExternalOrder(
       orderRequestBody({
-        items: [{ productId: 101, quantity: 2 }],
+        items: [{ productId: 101, quantity: 2, variantId: 2 }],
         unitPrice: 1,
         price: 1,
         subtotal: 1,
@@ -857,11 +865,11 @@ describe("External shop order API", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({
-      subtotal: 1000,
+      subtotal: 1100,
       deliveryCharge: 60,
       discount: 0,
       advance: 0,
-      total: 1060,
+      total: 1160,
       status: "pending",
       paymentStatus: "unpaid",
       source: "wordpress",
@@ -880,29 +888,24 @@ describe("External shop order API", () => {
       };
     };
     expect(createArg.data.shopId).toBe(SHOP_ID);
-    expect(createArg.data.subtotal).toBe(1000);
-    expect(createArg.data.total).toBe(1060);
+    expect(createArg.data.subtotal).toBe(1100);
+    expect(createArg.data.total).toBe(1160);
     expect(createArg.data.items.create[0]).toMatchObject({
-      unitPrice: 500,
+      unitPrice: 550,
       quantity: 2,
-      lineTotal: 1000,
+      lineTotal: 1100,
     });
   });
 
-  it("atomically decrements stock and charges the shop order fee", async () => {
+  it("atomically decrements variant stock and charges the shop order fee", async () => {
     const res = await postExternalOrder(orderRequestBody());
 
     expect(res.status).toBe(201);
-    expect(txMock.product.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          id: 101,
-          shopId: SHOP_ID,
-          stockQuantity: { gte: 2 },
-        }),
-        data: { stockQuantity: { decrement: 2 } },
-      }),
-    );
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledWith({
+      where: { id: 2, productId: 101, stock: { gte: 2 } },
+      data: { stock: { decrement: 2 } },
+    });
+    expect(txMock.product.updateMany).not.toHaveBeenCalled();
     expect(txMock.shop.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ id: SHOP_ID }),
@@ -1010,6 +1013,230 @@ describe("External shop order API", () => {
     );
     expect(overMax.status).toBe(422);
     expect(overMax.body.errors.items).toMatch(/Only 3 units/i);
+  });
+
+  it("keeps two distinct variants of the same product as separate lines priced from variant.price", async () => {
+    const res = await postExternalOrder(
+      orderRequestBody({
+        items: [
+          { productId: 101, quantity: 1, variantId: 1 },
+          { productId: 101, quantity: 2, variantId: 2 },
+        ],
+      }),
+    );
+
+    expect(res.status).toBe(201);
+    // Variant 1 price is 0 and variant 2 price is 550 — never parent 500.
+    expect(res.body.data).toMatchObject({
+      subtotal: 1100,
+      deliveryCharge: 60,
+      total: 1160,
+    });
+    expect(res.body.data.items).toHaveLength(2);
+    expect(res.body.data.items).toEqual([
+      {
+        id: 1,
+        productId: 101,
+        quantity: 1,
+        unitPrice: 0,
+        lineTotal: 0,
+        variantId: 1,
+        variantSize: "M",
+        variantColor: "Red",
+        variantSku: "A-M-R",
+      },
+      {
+        id: 2,
+        productId: 101,
+        quantity: 2,
+        unitPrice: 550,
+        lineTotal: 1100,
+        variantId: 2,
+        variantSize: "L",
+        variantColor: "Blue",
+        variantSku: "A-L-B",
+      },
+    ]);
+
+    const findManyArg = prismaMock.product.findMany.mock.calls.find(
+      (call) =>
+        (call[0] as { select?: SelectMap }).select?.variants !== undefined,
+    )?.[0] as { where: { id: { in: number[] } }; select: SelectMap };
+    expect(findManyArg.where.id.in).toEqual([101]);
+    expect(findManyArg.select).toMatchObject({
+      productType: true,
+      variants: {
+        select: {
+          id: true,
+          size: true,
+          color: true,
+          sku: true,
+          price: true,
+          stock: true,
+        },
+      },
+    });
+
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledTimes(2);
+    expect(txMock.productVariant.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 1, productId: 101, stock: { gte: 1 } },
+      data: { stock: { decrement: 1 } },
+    });
+    expect(txMock.productVariant.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: 2, productId: 101, stock: { gte: 2 } },
+      data: { stock: { decrement: 2 } },
+    });
+    expect(txMock.product.updateMany).not.toHaveBeenCalled();
+
+    const createArg = txMock.order.create.mock.calls[0]?.[0] as {
+      data: { items: { create: Array<Record<string, unknown>> } };
+    };
+    expect(createArg.data.items.create).toEqual([
+      {
+        productId: 101,
+        quantity: 1,
+        unitPrice: 0,
+        lineTotal: 0,
+        variantId: 1,
+        variantSize: "M",
+        variantColor: "Red",
+        variantSku: "A-M-R",
+      },
+      {
+        productId: 101,
+        quantity: 2,
+        unitPrice: 550,
+        lineTotal: 1100,
+        variantId: 2,
+        variantSize: "L",
+        variantColor: "Blue",
+        variantSku: "A-L-B",
+      },
+    ]);
+  });
+
+  it("merges duplicate (productId, variantId) lines into one stock reservation", async () => {
+    const res = await postExternalOrder(
+      orderRequestBody({
+        items: [
+          { productId: 101, quantity: 1, variantId: 2 },
+          { productId: 101, quantity: 2, variantId: 2 },
+        ],
+      }),
+    );
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.items).toHaveLength(1);
+    expect(res.body.data.items[0]).toMatchObject({
+      quantity: 3,
+      unitPrice: 550,
+      lineTotal: 1650,
+      variantId: 2,
+    });
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledTimes(1);
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledWith({
+      where: { id: 2, productId: 101, stock: { gte: 3 } },
+      data: { stock: { decrement: 3 } },
+    });
+  });
+
+  it("requires variantId for variant products (missing, null or empty)", async () => {
+    for (const variantId of [undefined, null, ""]) {
+      const item: Record<string, unknown> = { productId: 101, quantity: 1 };
+      if (variantId !== undefined) item.variantId = variantId;
+      const res = await postExternalOrder(orderRequestBody({ items: [item] }));
+      expect(res.status).toBe(422);
+      expect(res.body.errors.items).toBe("Select a variant for Product A.");
+    }
+    expect(txMock.order.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown, cross-product and cross-shop variantIds with 422", async () => {
+    for (const [productId, variantId, expectedMessage] of [
+      [101, 99, "Selected variant is unavailable for Product A."],
+      [102, 1, "Product B does not have variants."],
+      [101, 900, "Selected variant is unavailable for Product A."],
+    ] as const) {
+      const res = await postExternalOrder(
+        orderRequestBody({
+          items: [{ productId, quantity: 1, variantId }],
+        }),
+      );
+      expect(res.status).toBe(422);
+      expect(res.body.errors.items).toBe(expectedMessage);
+    }
+    expect(txMock.productVariant.updateMany).not.toHaveBeenCalled();
+    expect(txMock.order.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a variantId on a single product with 422", async () => {
+    const res = await postExternalOrder(
+      orderRequestBody({ items: [{ productId: 102, quantity: 1, variantId: 1 }] }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(res.body.errors.items).toBe("Product B does not have variants.");
+    expect(txMock.order.create).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 when variant stock is insufficient", async () => {
+    txMock.productVariant.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await postExternalOrder(
+      orderRequestBody({ items: [{ productId: 101, quantity: 5, variantId: 1 }] }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(res.body.errors.items).toBe("Insufficient stock for Product A.");
+    expect(txMock.order.create).not.toHaveBeenCalled();
+  });
+
+  it("enforces maxOrderQty across summed quantities of multiple variants", async () => {
+    products[0].maxOrderQty = 3;
+    try {
+      const res = await postExternalOrder(
+        orderRequestBody({
+          items: [
+            { productId: 101, quantity: 2, variantId: 1 },
+            { productId: 101, quantity: 2, variantId: 2 },
+          ],
+        }),
+      );
+
+      expect(res.status).toBe(422);
+      expect(res.body.errors.items).toMatch(/Only 3 units/i);
+      expect(txMock.order.create).not.toHaveBeenCalled();
+    } finally {
+      products[0].maxOrderQty = null;
+    }
+  });
+
+  it("keeps single-product orders reserving product.stockQuantity with null variant snapshot", async () => {
+    const res = await postExternalOrder(
+      orderRequestBody({ items: [{ productId: 102, quantity: 1 }] }),
+    );
+
+    expect(res.status).toBe(201);
+    expect(txMock.product.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 102,
+          shopId: SHOP_ID,
+          stockQuantity: { gte: 1 },
+        }),
+        data: { stockQuantity: { decrement: 1 } },
+      }),
+    );
+    expect(txMock.productVariant.updateMany).not.toHaveBeenCalled();
+    expect(res.body.data.items[0]).toMatchObject({
+      productId: 102,
+      unitPrice: 300,
+      lineTotal: 300,
+      variantId: null,
+      variantSize: null,
+      variantColor: null,
+      variantSku: null,
+    });
   });
 });
 

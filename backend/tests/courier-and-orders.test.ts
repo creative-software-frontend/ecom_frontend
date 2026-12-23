@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const txMock = {
   product: { findMany: vi.fn(), updateMany: vi.fn() },
+  productVariant: { updateMany: vi.fn() },
   order: {
     findUnique: vi.fn(),
     create: vi.fn(),
@@ -283,9 +284,10 @@ describe("Courier dispatch, manual shop orders & status invariants", () => {
       .mockResolvedValueOnce(detailRow("cancelled", "unpaid"));
     txMock.order.updateMany.mockResolvedValue({ count: 1 });
     txMock.orderItem.findMany.mockResolvedValue([
-      { productId: 101, quantity: 2 },
+      { productId: 101, quantity: 2, variantId: null },
     ]);
     txMock.product.updateMany.mockResolvedValue({ count: 1 });
+    txMock.productVariant.updateMany.mockResolvedValue({ count: 1 });
 
     const cancelRes = await request(app)
       .patch("/api/shop/orders/55/status")
@@ -313,6 +315,82 @@ describe("Courier dispatch, manual shop orders & status invariants", () => {
 
     expect(payRes.status).toBe(422);
     expect(payRes.body.errors?.paymentStatus).toMatch(/cancelled/i);
+  });
+
+  it("restores productVariant.stock on cancel when orderItem.variantId is set", async () => {
+    prismaMock.order.findFirst
+      .mockResolvedValueOnce({
+        id: 57,
+        status: "pending",
+        paymentStatus: "unpaid",
+        shopId: 7,
+      })
+      .mockResolvedValueOnce({
+        id: 57,
+        orderNumber: "700057",
+        customerName: "Rahim",
+        customerPhone: "01712345678",
+        customerAddress: "Dhaka",
+        notes: null,
+        deliveryArea: "Inside Dhaka",
+        deliveryCharge: 60,
+        subtotal: 500,
+        discount: 0,
+        advance: 0,
+        total: 560,
+        source: "wordpress",
+        externalOrderId: null,
+        externalRemark: null,
+        courier: null,
+        courierNote: null,
+        assignedToId: null,
+        assignedTo: null,
+        paymentMethod: "cod",
+        paymentStatus: "unpaid",
+        status: "cancelled",
+        shopId: 7,
+        shop: { id: 7, name: "Shop 7", slug: "shop-7" },
+        createdAt: new Date("2026-12-02T09:00:00.000Z"),
+        shipments: [],
+        items: [
+          {
+            id: 1,
+            productId: 101,
+            quantity: 2,
+            unitPrice: 250,
+            lineTotal: 500,
+            product: { name: "Item A", slug: "item-a", images: [] },
+          },
+        ],
+      });
+    txMock.order.updateMany.mockResolvedValue({ count: 1 });
+    txMock.orderItem.findMany.mockResolvedValue([
+      { productId: 101, quantity: 2, variantId: 44 },
+      { productId: 102, quantity: 1, variantId: null },
+    ]);
+    txMock.product.updateMany.mockResolvedValue({ count: 1 });
+    txMock.productVariant.updateMany.mockResolvedValue({ count: 1 });
+
+    const cancelRes = await request(app)
+      .patch("/api/shop/orders/57/status")
+      .set("Cookie", shopAdminCookie())
+      .send({ orderStatus: "cancelled" });
+
+    expect(cancelRes.status).toBe(200);
+    expect(txMock.orderItem.findMany).toHaveBeenCalledWith({
+      where: { orderId: 57 },
+      select: { productId: true, quantity: true, variantId: true },
+    });
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledTimes(1);
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledWith({
+      where: { id: 44, productId: 101 },
+      data: { stock: { increment: 2 } },
+    });
+    expect(txMock.product.updateMany).toHaveBeenCalledTimes(1);
+    expect(txMock.product.updateMany).toHaveBeenCalledWith({
+      where: { id: 102, shopId: 7 },
+      data: { stockQuantity: { increment: 1 }, inStock: true },
+    });
   });
 
   it("allows paymentStatus toggle on returned orders (unlike cancelled)", async () => {

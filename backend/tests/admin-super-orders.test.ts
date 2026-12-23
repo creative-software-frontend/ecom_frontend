@@ -5,6 +5,7 @@ const txMock = {
   order: { updateMany: vi.fn() },
   orderItem: { findMany: vi.fn() },
   product: { updateMany: vi.fn() },
+  productVariant: { updateMany: vi.fn() },
 };
 
 const prismaMock = {
@@ -64,9 +65,10 @@ describe("Super admin order guards", () => {
     prismaMock.order.findUnique.mockResolvedValue(currentOrder);
     txMock.order.updateMany.mockResolvedValue({ count: 1 });
     txMock.orderItem.findMany.mockResolvedValue([
-      { productId: 10, quantity: 2 },
+      { productId: 10, quantity: 2, variantId: null },
     ]);
     txMock.product.updateMany.mockResolvedValue({ count: 1 });
+    txMock.productVariant.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.$transaction.mockImplementation(
       async (callback: (tx: typeof txMock) => unknown) => callback(txMock),
     );
@@ -104,7 +106,50 @@ describe("Super admin order guards", () => {
       data: { stockQuantity: { increment: 2 }, inStock: true },
     });
     expect(dispatchOrderStatusSmsMock).not.toHaveBeenCalled();
+    expect(txMock.productVariant.updateMany).not.toHaveBeenCalled();
     expect(mock.json).toHaveBeenCalled();
+  });
+
+  it("restores productVariant.stock when variantId is set, without touching product.stockQuantity", async () => {
+    txMock.orderItem.findMany.mockResolvedValue([
+      { productId: 10, quantity: 3, variantId: 44 },
+    ]);
+    const { res } = makeRes();
+
+    await superUpdateOrderStatus(
+      makeReq({ orderStatus: "cancelled" }),
+      res,
+    );
+
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledWith({
+      where: { id: 44, productId: 10 },
+      data: { stock: { increment: 3 } },
+    });
+    expect(txMock.product.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("restores both variant and single lines in the same cancelled order", async () => {
+    txMock.orderItem.findMany.mockResolvedValue([
+      { productId: 10, quantity: 3, variantId: 44 },
+      { productId: 11, quantity: 2, variantId: null },
+    ]);
+    const { res } = makeRes();
+
+    await superUpdateOrderStatus(
+      makeReq({ orderStatus: "cancelled" }),
+      res,
+    );
+
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledTimes(1);
+    expect(txMock.productVariant.updateMany).toHaveBeenCalledWith({
+      where: { id: 44, productId: 10 },
+      data: { stock: { increment: 3 } },
+    });
+    expect(txMock.product.updateMany).toHaveBeenCalledTimes(1);
+    expect(txMock.product.updateMany).toHaveBeenCalledWith({
+      where: { id: 11, shopId: 3 },
+      data: { stockQuantity: { increment: 2 }, inStock: true },
+    });
   });
 
   it("returns 409 without restoring stock when the atomic claim fails", async () => {
@@ -126,6 +171,7 @@ describe("Super admin order guards", () => {
     });
     expect(txMock.orderItem.findMany).not.toHaveBeenCalled();
     expect(txMock.product.updateMany).not.toHaveBeenCalled();
+    expect(txMock.productVariant.updateMany).not.toHaveBeenCalled();
     expect(mock.status).toHaveBeenCalledWith(409);
     expect(mock.json).toHaveBeenCalledWith({
       success: false,
