@@ -55,11 +55,12 @@ model Product {
   seo            Json? // { metaTitle, metaDescription, keywords }
   specifications Json? // { key: string, value: string }[]
 
-  orders       OrderItem[]
-  reviews      Review[]
-  landingPages LandingPage[]
-  createdAt    DateTime      @default(now()) @map("created_at")
-  updatedAt    DateTime      @updatedAt @map("updated_at")
+  orders         OrderItem[]
+  reviews        Review[]
+  landingPages   LandingPage[]
+  aiContentItems AiContentItem[]
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
 
   @@unique([shopId, slug])
   @@index([slug])
@@ -196,6 +197,7 @@ model ExpenseVoucher {
   shop      Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
   head      ExpenseHead @relation(fields: [headId], references: [id], onDelete: Restrict)
   createdBy User?       @relation("ExpenseVoucherCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  metaAdExpense MetaAdExpense?
 
   @@index([shopId, expenseDate])
   @@index([shopId, headId])
@@ -894,6 +896,15 @@ model Shop {
   orderSettings      OrderSettings?
   marketingSettings  MarketingSettings?
   banners            Banner[]
+  aiStudioSettings   AiStudioSettings?
+  aiContentItems     AiContentItem[]
+  aiGenerationUsages AiGenerationUsage[]
+  aiIdeaDismissals   AiIdeaDismissal[]
+  metaAdsSettings      MetaAdsSettings?
+  metaAdsAccountLimits MetaAdsAccountLimits?
+  metaAdCampaigns      MetaAdCampaign[]
+  metaAdCreatives      MetaAdCreative[]
+  metaAdExpenses       MetaAdExpense[]
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
@@ -1027,4 +1038,196 @@ model SupportMessage {
 
   @@index([ticketId, createdAt])
   @@map("support_messages")
+}
+
+// ==================================================================
+// AI Studio — shop-scoped settings, saved content library, daily
+// generation quota counter, and dismissed idea keys.
+// ==================================================================
+
+model AiStudioSettings {
+  id                  Int      @id @default(autoincrement())
+  shopId              Int      @unique @map("shop_id")
+  voiceDescription    String   @default("Polite, short sentences, friendly tone for COD shoppers.") @map("voice_description") @db.Text
+  avoidWords          String   @default("") @map("avoid_words") @db.VarChar(500)
+  defaultLanguage     String   @default("bangla_english") @map("default_language") @db.VarChar(20)
+  defaultTone         String   @default("friendly") @map("default_tone") @db.VarChar(20)
+  prepareIdeasNightly Boolean  @default(true) @map("prepare_ideas_nightly")
+  notifyIdeasReady    Boolean  @default(true) @map("notify_ideas_ready")
+  autoWriteTopCopies  Boolean  @default(false) @map("auto_write_top_copies")
+  dailyLimit          Int      @default(40) @map("daily_limit")
+  shop                Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_studio_settings")
+}
+
+model AiContentItem {
+  id          Int      @id @default(autoincrement())
+  shopId      Int      @map("shop_id")
+  productId   Int?     @map("product_id")
+  productName String   @map("product_name") @db.VarChar(200)
+  mode        String   @db.VarChar(20) // "ad_copy" | "video_script" | "hooks"
+  angle       String   @db.VarChar(30) // "offer" | "problem_solution" | "social_proof" | "urgency" | "story"
+  language    String   @db.VarChar(20) // "bangla_english" | "bangla" | "english"
+  tone        String   @db.VarChar(20) // "friendly" | "premium" | "funny" | "urgent"
+  title       String   @db.VarChar(200)
+  body        String   @db.Text
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([shopId, mode, createdAt])
+  @@index([productId])
+  @@map("ai_content_items")
+}
+
+model AiGenerationUsage {
+  id        Int      @id @default(autoincrement())
+  shopId    Int      @map("shop_id")
+  usageDate String   @map("usage_date") @db.VarChar(10) // UTC YYYY-MM-DD
+  usedCount Int      @default(0) @map("used_count")
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([shopId, usageDate])
+  @@map("ai_generation_usages")
+}
+
+model AiIdeaDismissal {
+  id            Int      @id @default(autoincrement())
+  shopId        Int      @map("shop_id")
+  ideaKey       String   @map("idea_key") @db.VarChar(120)
+  dismissedDate String   @map("dismissed_date") @db.VarChar(10) // UTC YYYY-MM-DD
+  shop          Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([shopId, ideaKey, dismissedDate])
+  @@index([shopId, dismissedDate])
+  @@map("ai_idea_dismissals")
+}
+
+// ==================================================================
+// Meta Ads — shop-scoped preview/sync ledger (NO Pixel/CAPI tokens
+// and NO OAuth secrets). All USD figures use exact Decimal columns.
+// ==================================================================
+
+model MetaAdsSettings {
+  id                Int       @id @default(autoincrement())
+  shopId            Int       @unique @map("shop_id")
+  connected         Boolean   @default(false)
+  accountName       String    @default("") @map("account_name") @db.VarChar(150)
+  adAccountId       String    @default("") @map("ad_account_id") @db.VarChar(80)
+  usdRate           Decimal   @default(122.0000) @map("usd_rate") @db.Decimal(10, 4)
+  targetRealCpaBdt  Int       @default(350) @map("target_real_cpa_bdt")
+  syncFrequency     String    @default("hourly") @map("sync_frequency") @db.VarChar(30) // "hourly" | "every_6_hours" | "manual"
+  attributionWindow String    @default("7d_click_1d_view") @map("attribution_window") @db.VarChar(30) // "7d_click_1d_view" | "1d_click"
+  lastSyncedAt      DateTime? @map("last_synced_at")
+  shop              Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@map("meta_ads_settings")
+}
+
+model MetaAdsAccountLimits {
+  id                         Int      @id @default(autoincrement())
+  shopId                     Int      @unique @map("shop_id")
+  accountName                String   @default("") @map("account_name") @db.VarChar(150)
+  adAccountId                String   @default("") @map("ad_account_id") @db.VarChar(80)
+  accountHealth              String   @default("healthy") @map("account_health") @db.VarChar(20) // "healthy" | "warning" | "restricted"
+  paymentCardLast4           String   @default("") @map("payment_card_last4") @db.VarChar(4)
+  dailySpendLimitUsd         Decimal  @default(0.00) @map("daily_spend_limit_usd") @db.Decimal(12, 2)
+  monthlySpendLimitUsd       Decimal  @default(0.00) @map("monthly_spend_limit_usd") @db.Decimal(12, 2)
+  currentDailySpendUsd       Decimal  @default(0.00) @map("current_daily_spend_usd") @db.Decimal(12, 2)
+  currentMonthlySpendUsd     Decimal  @default(0.00) @map("current_monthly_spend_usd") @db.Decimal(12, 2)
+  maxActiveCampaigns         Int      @default(10) @map("max_active_campaigns")
+  activeCampaigns            Int      @default(0) @map("active_campaigns")
+  alertsEnabled              Boolean  @default(true) @map("alerts_enabled")
+  spendCapWarningEnabled     Boolean  @default(true) @map("spend_cap_warning_enabled")
+  spendCapWarningPercent     Int      @default(80) @map("spend_cap_warning_percent")
+  highReturnEnabled          Boolean  @default(true) @map("high_return_enabled")
+  highReturnRateAlertPercent Int      @default(35) @map("high_return_rate_alert_percent")
+  highCpaEnabled             Boolean  @default(true) @map("high_cpa_enabled")
+  highRealCpaAlertBdt        Int      @default(280) @map("high_real_cpa_alert_bdt")
+  shop                       Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  @@map("meta_ads_account_limits")
+}
+
+model MetaAdCampaign {
+  id                 Int              @id @default(autoincrement())
+  shopId             Int              @map("shop_id")
+  externalCampaignId String?          @map("external_campaign_id") @db.VarChar(100)
+  name               String           @db.VarChar(200)
+  objective          String           @default("Sales conversions") @db.VarChar(100)
+  status             String           @default("active") @db.VarChar(20) // "active" | "paused"
+  verdict            String           @default("watch") @db.VarChar(20) // "scale" | "watch" | "pause"
+  spendUsd           Decimal          @default(0.00) @map("spend_usd") @db.Decimal(12, 2)
+  clicks             Int              @default(0)
+  ctr                Decimal          @default(0.00) @db.Decimal(6, 2)
+  orders             Int              @default(0)
+  delivered          Int              @default(0)
+  returned           Int              @default(0)
+  revenueBdt         Int              @default(0) @map("revenue_bdt")
+  recommendation     String           @default("") @db.VarChar(500)
+  shop               Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  creatives          MetaAdCreative[]
+  expenses           MetaAdExpense[]
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  @@index([shopId, status])
+  @@index([shopId, verdict])
+  @@map("meta_ad_campaigns")
+}
+
+model MetaAdCreative {
+  id           Int             @id @default(autoincrement())
+  shopId       Int             @map("shop_id")
+  campaignId   Int?            @map("campaign_id")
+  title        String          @db.VarChar(200)
+  format       String          @db.VarChar(30) // "Image 1:1" | "Reel 9:16" | "Carousel"
+  campaignName String          @default("") @map("campaign_name") @db.VarChar(200)
+  hook         String          @default("") @db.VarChar(500)
+  spendUsd     Decimal         @default(0.00) @map("spend_usd") @db.Decimal(12, 2)
+  ctr          Decimal         @default(0.00) @db.Decimal(6, 2)
+  orders       Int             @default(0)
+  delivered    Int             @default(0)
+  status       String          @default("fresh") @db.VarChar(20) // "winner" | "fresh" | "fatigue"
+  shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  campaign     MetaAdCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  @@index([shopId, format])
+  @@index([shopId, status])
+  @@index([campaignId])
+  @@map("meta_ad_creatives")
+}
+
+model MetaAdExpense {
+  id               Int             @id @default(autoincrement())
+  shopId           Int             @map("shop_id")
+  campaignId       Int?            @map("campaign_id")
+  expenseDate      DateTime        @map("expense_date") @db.Date
+  campaignName     String          @map("campaign_name") @db.VarChar(200)
+  description      String          @default("") @db.VarChar(300)
+  amountUsd        Decimal         @map("amount_usd") @db.Decimal(12, 2)
+  category         String          @default("ads_spend") @db.VarChar(20) // "ads_spend" | "boost" | "creative"
+  status           String          @default("pending") @db.VarChar(20) // "pending" | "synced"
+  expenseVoucherId Int?            @unique @map("expense_voucher_id")
+  syncedAt         DateTime?       @map("synced_at")
+  shop             Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  campaign         MetaAdCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  expenseVoucher   ExpenseVoucher? @relation(fields: [expenseVoucherId], references: [id], onDelete: SetNull)
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  @@index([shopId, status, expenseDate])
+  @@index([campaignId])
+  @@map("meta_ad_expenses")
 }
