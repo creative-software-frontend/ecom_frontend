@@ -324,6 +324,9 @@ model User {
   submittedOwnerships    ShopOwnership[]   @relation("OwnershipSubmittedBy")
   reviewedOwnerships     ShopOwnership[]   @relation("OwnershipReviewedBy")
   refreshTokens         RefreshToken[]
+  assignedInboxConversations InboxConversation[] @relation("InboxConversationAssignee")
+  sentInboxMessages          InboxMessage[]      @relation("InboxMessageSender")
+  inboxTeamMemberships       InboxTeamMember[]
   createdAt             DateTime          @default(now()) @map("created_at")
   updatedAt             DateTime          @updatedAt @map("updated_at")
 
@@ -905,6 +908,13 @@ model Shop {
   metaAdCampaigns      MetaAdCampaign[]
   metaAdCreatives      MetaAdCreative[]
   metaAdExpenses       MetaAdExpense[]
+  inboxChannels      InboxChannel[]
+  inboxConversations InboxConversation[]
+  inboxMessages      InboxMessage[]
+  inboxAiAgents      InboxAiAgent[]
+  inboxTeams         InboxTeam[]
+  inboxTeamMembers   InboxTeamMember[]
+  inboxTeamChannels  InboxTeamChannel[]
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
@@ -1230,4 +1240,140 @@ model MetaAdExpense {
   @@index([shopId, status, expenseDate])
   @@index([campaignId])
   @@map("meta_ad_expenses")
+}
+
+// ==================================================================
+// Automation Inbox — shop-scoped channels, conversations, messages,
+// AI agents, and teams. `accessTokenEncrypted` stores AES-256-GCM
+// ciphertext only and is never returned in API responses.
+// ==================================================================
+
+model InboxChannel {
+  id                   Int                 @id @default(autoincrement())
+  shopId               Int                 @map("shop_id")
+  type                 String              @db.VarChar(20) // "messenger" | "instagram" | "whatsapp" | "tiktok" | "website" | "telegram"
+  name                 String              @db.VarChar(120)
+  handle               String              @db.VarChar(150)
+  externalId           String?             @map("external_id") @db.VarChar(150)
+  status               String              @default("connected") @db.VarChar(20) // "connected" | "disconnected"
+  accessTokenEncrypted String?             @map("access_token_encrypted") @db.Text
+  webhookUrl           String?             @map("webhook_url") @db.VarChar(500)
+  shop                 Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  conversations        InboxConversation[]
+  teamLinks            InboxTeamChannel[]
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  @@index([shopId, type])
+  @@index([shopId, status])
+  @@map("inbox_channels")
+}
+
+model InboxConversation {
+  id              Int            @id @default(autoincrement())
+  shopId          Int            @map("shop_id")
+  channelId       Int            @map("channel_id")
+  channelType     String         @map("channel_type") @db.VarChar(20)
+  customerName    String         @map("customer_name") @db.VarChar(150)
+  customerHandle  String?        @map("customer_handle") @db.VarChar(150)
+  customerPhone   String?        @map("customer_phone") @db.VarChar(32)
+  preview         String         @default("") @db.VarChar(300)
+  status          String         @default("open") @db.VarChar(20) // "open" | "closed"
+  unreadCount     Int            @default(0) @map("unread_count")
+  assignedUserId  Int?           @map("assigned_user_id")
+  aiHandled       Boolean        @default(false) @map("ai_handled")
+  firstResponseAt DateTime?      @map("first_response_at")
+  lastMessageAt   DateTime       @default(now()) @map("last_message_at")
+  shop            Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  channel         InboxChannel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  assignedUser    User?          @relation("InboxConversationAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  messages        InboxMessage[]
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  @@index([shopId, status, lastMessageAt])
+  @@index([shopId, channelType])
+  @@index([channelId])
+  @@index([assignedUserId])
+  @@map("inbox_conversations")
+}
+
+model InboxMessage {
+  id             Int               @id @default(autoincrement())
+  shopId         Int               @map("shop_id")
+  conversationId Int               @map("conversation_id")
+  senderType     String            @map("sender_type") @db.VarChar(20) // "customer" | "agent" | "ai"
+  senderUserId   Int?              @map("sender_user_id")
+  body           String            @db.Text
+  shop           Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  conversation   InboxConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUser     User?             @relation("InboxMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  @@index([shopId, conversationId, createdAt])
+  @@index([conversationId])
+  @@index([senderUserId])
+  @@map("inbox_messages")
+}
+
+model InboxAiAgent {
+  id           Int      @id @default(autoincrement())
+  shopId       Int      @map("shop_id")
+  name         String   @db.VarChar(120)
+  channelsJson Json     @map("channels_json") // ChannelType[]
+  language     String   @default("English") @db.VarChar(30) // "English" | "Bangla" | "Bilingual"
+  tone         String   @default("Friendly") @db.VarChar(30) // "Friendly" | "Professional" | "Sales-focused"
+  prompt       String?  @db.Text
+  active       Boolean  @default(true)
+  shop         Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([shopId, active])
+  @@map("inbox_ai_agents")
+}
+
+model InboxTeam {
+  id             Int                @id @default(autoincrement())
+  shopId         Int                @map("shop_id")
+  name           String             @db.VarChar(120)
+  notifyOnAssign Boolean            @default(true) @map("notify_on_assign")
+  shop           Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  members        InboxTeamMember[]
+  channels       InboxTeamChannel[]
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  @@index([shopId])
+  @@map("inbox_teams")
+}
+
+model InboxTeamMember {
+  id        Int       @id @default(autoincrement())
+  shopId    Int       @map("shop_id")
+  teamId    Int       @map("team_id")
+  userId    Int       @map("user_id")
+  shop      Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  team      InboxTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@unique([teamId, userId])
+  @@index([shopId, userId])
+  @@map("inbox_team_members")
+}
+
+model InboxTeamChannel {
+  id        Int          @id @default(autoincrement())
+  shopId    Int          @map("shop_id")
+  teamId    Int          @map("team_id")
+  channelId Int          @map("channel_id")
+  shop      Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  team      InboxTeam    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  channel   InboxChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  @@unique([teamId, channelId])
+  @@index([shopId, channelId])
+  @@map("inbox_team_channels")
 }
