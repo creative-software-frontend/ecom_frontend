@@ -1,0 +1,116 @@
+name: Deploy Backend (cPanel)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-backend-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build, Test & Deploy Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Generate Prisma Client
+        working-directory: backend
+        run: npx prisma generate
+
+      - name: Build TypeScript
+        working-directory: backend
+        run: npm run build
+
+      - name: Run tests
+        working-directory: backend
+        run: npm test
+
+      - name: Package release archive
+        working-directory: backend
+        run: |
+          FILES="dist generated/prisma prisma package.json package-lock.json"
+          for cfg in prisma.config.ts prisma.config.js prisma.config.mjs; do
+            if [ -f "$cfg" ]; then
+              FILES="$FILES $cfg"
+            fi
+          done
+          tar -czf ../dzkom-release.tar.gz $FILES
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.CPANEL_SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/cpanel_deploy_key
+          chmod 600 ~/.ssh/cpanel_deploy_key
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload release archive to cPanel
+        env:
+          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT }}
+          SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
+        run: |
+          scp -i ~/.ssh/cpanel_deploy_key -P "$SSH_PORT" \
+            dzkom-release.tar.gz \
+            "$SSH_USER@$SSH_HOST:/home/dzkomdemo/dzkom-release.tar.gz"
+
+      - name: Deploy, migrate & restart Passenger
+        env:
+          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT }}
+          SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/cpanel_deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" << 'EOF'
+            set -euo pipefail
+            source /home/dzkomdemo/nodevenv/dzkom.demo-bd.com/26/bin/activate
+            cd /home/dzkomdemo/dzkom.demo-bd.com
+
+            rm -rf dist generated/prisma
+            tar -xzf /home/dzkomdemo/dzkom-release.tar.gz
+            rm -f /home/dzkomdemo/dzkom-release.tar.gz
+
+            npm install --omit=dev
+            npx prisma migrate deploy
+            npx prisma generate
+
+            mkdir -p tmp
+            touch tmp/restart.txt
+          EOF
+
+      - name: Smoke check API
+        run: |
+          sleep 5
+          BODY=$(curl -fsS --max-time 20 "https://dzkom.demo-bd.com/")
+          echo "Response: $BODY"
+          echo "$BODY" | grep -q "Backend is running"
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/cpanel_deploy_key
