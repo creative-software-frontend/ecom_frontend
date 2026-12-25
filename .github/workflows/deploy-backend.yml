@@ -67,7 +67,7 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/cpanel_deploy_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/cpanel_deploy_key
           chmod 600 ~/.ssh/cpanel_deploy_key
           ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
@@ -77,7 +77,7 @@ jobs:
           SSH_PORT: ${{ secrets.CPANEL_SSH_PORT }}
           SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
         run: |
-          scp -i ~/.ssh/cpanel_deploy_key -P "$SSH_PORT" \
+          scp -v -o IdentitiesOnly=yes -i ~/.ssh/cpanel_deploy_key -P "$SSH_PORT" \
             dzkom-release.tar.gz \
             "$SSH_USER@$SSH_HOST:/home/dzkomdemo/dzkom-release.tar.gz"
 
