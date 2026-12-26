@@ -13,6 +13,7 @@ import {
   calcRealCpaBdt,
   formatBdt,
   formatUsd,
+  parseScaledDecimal,
   usdToBdtRounded,
   type MetaAdCampaign,
   type MetaCampaignCounts,
@@ -43,7 +44,7 @@ type AdPerformanceTabProps = {
   actionError: string | null
   onCreateCampaign: (
     input: MetaCreateCampaignInput,
-    onDone?: () => void,
+    onDone?: () => void
   ) => void
   onPauseCampaign: (id: number, onDone?: () => void) => void
   onResumeCampaign: (id: number, onDone?: () => void) => void
@@ -105,18 +106,18 @@ function optionalDecimal(
   max: string,
   label: string,
   errors: Record<string, string>,
-  key: string,
+  key: string
 ): string | undefined {
   const value = raw.trim()
   if (value === "") return undefined
   const regex = new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`)
   if (!regex.test(value)) {
-    errors[key] = `${label} must be a non-negative number with up to ${decimals} decimal places.`
+    errors[key] =
+      `${label} must be a non-negative number with up to ${decimals} decimal places.`
     return undefined
   }
-  const [whole, fraction = ""] = value.split(".")
-  const scaled = BigInt(whole + fraction.padEnd(decimals, "0").slice(0, decimals))
-  const maxScaled = BigInt(max.replace(".", "").padEnd(decimals, "0"))
+  const scaled = parseScaledDecimal(value, decimals)
+  const maxScaled = parseScaledDecimal(max, decimals)
   if (scaled > maxScaled) {
     errors[key] = `${label} is above the allowed maximum.`
     return undefined
@@ -128,7 +129,7 @@ function optionalInt(
   raw: string,
   label: string,
   errors: Record<string, string>,
-  key: string,
+  key: string
 ): number | undefined {
   const value = raw.trim()
   if (value === "") return undefined
@@ -218,18 +219,23 @@ export function AdPerformanceTab({
       "10000000",
       "Spend (USD)",
       errors,
-      "spendUsd",
+      "spendUsd"
     )
     const ctr = optionalDecimal(form.ctr, 2, "100", "CTR", errors, "ctr")
     const clicks = optionalInt(form.clicks, "Clicks", errors, "clicks")
     const orders = optionalInt(form.orders, "Orders", errors, "orders")
-    const delivered = optionalInt(form.delivered, "Delivered", errors, "delivered")
+    const delivered = optionalInt(
+      form.delivered,
+      "Delivered",
+      errors,
+      "delivered"
+    )
     const returned = optionalInt(form.returned, "Returned", errors, "returned")
     const revenueBdt = optionalInt(
       form.revenueBdt,
       "Revenue (BDT)",
       errors,
-      "revenueBdt",
+      "revenueBdt"
     )
 
     setFormErrors(errors)
@@ -259,7 +265,7 @@ export function AdPerformanceTab({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-(--border-light) bg-(--bg-surface) p-3">
         <div className="relative w-full sm:w-72">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--text-muted)"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-(--text-muted)"
             aria-hidden="true"
           />
           <input
@@ -268,11 +274,14 @@ export function AdPerformanceTab({
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search name or objective"
             aria-label="Search campaigns by name or objective"
-            className="h-8 w-full rounded-md border border-(--border-light) bg-(--bg-surface) pl-8 pr-3 text-xs text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--primary) focus:outline-none"
+            className="h-8 w-full rounded-md border border-(--border-light) bg-(--bg-surface) pr-3 pl-8 text-xs text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--primary) focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" aria-label="Verdict filter">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          aria-label="Verdict filter"
+        >
           {VERDICT_FILTERS.map((filter) => {
             const active = verdictFilter === filter.key
             return (
@@ -358,17 +367,33 @@ export function AdPerformanceTab({
         </div>
       ) : (
         <div className="overflow-x-auto rounded-md border border-(--border-light) bg-(--bg-surface)">
-          <table className="w-full min-w-[1120px] text-left text-xs">
+          <table className="w-full min-w-280 text-left text-xs">
             <thead className="bg-(--bg-table-header) text-(--text-muted)">
               <tr>
-                <th scope="col" className="px-3 py-2.5 font-medium">Campaign</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Verdict</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Spend</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Clicks / CTR</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Orders / Delivered / Return %</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Real CPA</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Action</th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Campaign
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Status
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Verdict
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Spend
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Clicks / CTR
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Orders / Delivered / Return %
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Real CPA
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  Action
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -376,11 +401,11 @@ export function AdPerformanceTab({
                 const realCpa = calcRealCpaBdt(
                   campaign.spendUsd,
                   campaign.delivered,
-                  usdRate,
+                  usdRate
                 )
                 const returnRate = calcIntPercent(
                   campaign.returned,
-                  campaign.orders,
+                  campaign.orders
                 )
 
                 return (
@@ -406,7 +431,9 @@ export function AdPerformanceTab({
                         variant={
                           campaign.status === "active" ? "active" : "inactive"
                         }
-                        label={campaign.status === "active" ? "Active" : "Paused"}
+                        label={
+                          campaign.status === "active" ? "Active" : "Paused"
+                        }
                       />
                     </td>
                     <td className="px-3 py-2.5 align-top">
@@ -421,7 +448,7 @@ export function AdPerformanceTab({
                         }
                       />
                     </td>
-                    <td className="px-3 py-2.5 align-top tabular-nums text-(--text-primary)">
+                    <td className="px-3 py-2.5 align-top text-(--text-primary) tabular-nums">
                       <span className="font-medium">
                         {formatUsd(campaign.spendUsd)}
                       </span>
@@ -429,13 +456,13 @@ export function AdPerformanceTab({
                         {formatBdt(usdToBdtRounded(campaign.spendUsd, usdRate))}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 align-top tabular-nums text-(--text-primary)">
+                    <td className="px-3 py-2.5 align-top text-(--text-primary) tabular-nums">
                       <span className="font-medium">{campaign.clicks}</span>
                       <span className="mt-0.5 block text-(--text-muted)">
                         {formatFixed(campaign.ctr, 2)}% CTR
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 align-top tabular-nums text-(--text-primary)">
+                    <td className="px-3 py-2.5 align-top text-(--text-primary) tabular-nums">
                       <span className="font-medium">
                         {campaign.orders} / {campaign.delivered}
                       </span>
@@ -443,7 +470,7 @@ export function AdPerformanceTab({
                         {returnRate}% returned
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 align-top font-medium tabular-nums text-(--text-primary)">
+                    <td className="px-3 py-2.5 align-top font-medium text-(--text-primary) tabular-nums">
                       {realCpa === null ? "—" : formatBdt(realCpa)}
                     </td>
                     <td className="px-3 py-2.5 align-top">
@@ -574,7 +601,10 @@ export function AdPerformanceTab({
                   type="text"
                   value={form.name}
                   onChange={(event) =>
-                    setForm((current) => ({ ...current, name: event.target.value }))
+                    setForm((current) => ({
+                      ...current,
+                      name: event.target.value,
+                    }))
                   }
                   maxLength={200}
                   placeholder="e.g. Cotton Panjabi – Prospecting"
@@ -707,7 +737,10 @@ export function AdPerformanceTab({
                     inputMode="decimal"
                     value={form.ctr}
                     onChange={(event) =>
-                      setForm((current) => ({ ...current, ctr: event.target.value }))
+                      setForm((current) => ({
+                        ...current,
+                        ctr: event.target.value,
+                      }))
                     }
                     className={inputClassName}
                   />

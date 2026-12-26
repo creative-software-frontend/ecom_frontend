@@ -29,6 +29,7 @@ import {
   type MetaCreativeStatus,
   type MetaCreateCreativeInput,
   type MetaFormatFilter,
+  parseScaledDecimal,
 } from "../../../../types/metaAds"
 
 type AdCreativesTabProps = {
@@ -49,7 +50,7 @@ type AdCreativesTabProps = {
   actionError: string | null
   onCreateCreative: (
     input: MetaCreateCreativeInput,
-    onDone?: () => void,
+    onDone?: () => void
   ) => void
   onDeleteCreative: (id: number, onDone?: () => void) => void
   onClearActionError: () => void
@@ -124,11 +125,11 @@ function MiniStat({ label, value, sub }: MiniStatProps) {
   return (
     <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-2">
       <p className="text-xs text-(--text-muted)">{label}</p>
-      <p className="mt-0.5 text-sm font-semibold tabular-nums text-(--text-primary)">
+      <p className="mt-0.5 text-sm font-semibold text-(--text-primary) tabular-nums">
         {value}
       </p>
       {sub ? (
-        <p className="mt-0.5 text-xs tabular-nums text-(--text-muted)">{sub}</p>
+        <p className="mt-0.5 text-xs text-(--text-muted) tabular-nums">{sub}</p>
       ) : null}
     </div>
   )
@@ -139,17 +140,17 @@ function optionalDecimal(
   max: string,
   label: string,
   errors: Record<string, string>,
-  key: string,
+  key: string
 ): string | undefined {
   const value = raw.trim()
   if (value === "") return undefined
   if (!/^\d+(\.\d{1,2})?$/.test(value)) {
-    errors[key] = `${label} must be a non-negative number with up to 2 decimal places.`
+    errors[key] =
+      `${label} must be a non-negative number with up to 2 decimal places.`
     return undefined
   }
-  const [whole, fraction = ""] = value.split(".")
-  const scaled = BigInt(whole + fraction.padEnd(2, "0").slice(0, 2))
-  const maxScaled = BigInt(max.replace(".", "").padEnd(2, "0"))
+  const scaled = parseScaledDecimal(value, 2)
+  const maxScaled = parseScaledDecimal(max, 2)
   if (scaled > maxScaled) {
     errors[key] = `${label} is above the allowed maximum.`
     return undefined
@@ -161,7 +162,7 @@ function optionalInt(
   raw: string,
   label: string,
   errors: Record<string, string>,
-  key: string,
+  key: string
 ): number | undefined {
   const value = raw.trim()
   if (value === "") return undefined
@@ -233,19 +234,23 @@ export function AdCreativesTab({
       errors.campaignName = "Campaign name must be 200 characters or fewer."
 
     const hook = form.hook.trim()
-    if (hook.length > 500)
-      errors.hook = "Hook must be 500 characters or fewer."
+    if (hook.length > 500) errors.hook = "Hook must be 500 characters or fewer."
 
     const spendUsd = optionalDecimal(
       form.spendUsd,
       "10000000",
       "Spend (USD)",
       errors,
-      "spendUsd",
+      "spendUsd"
     )
     const ctr = optionalDecimal(form.ctr, "100", "CTR", errors, "ctr")
     const orders = optionalInt(form.orders, "Orders", errors, "orders")
-    const delivered = optionalInt(form.delivered, "Delivered", errors, "delivered")
+    const delivered = optionalInt(
+      form.delivered,
+      "Delivered",
+      errors,
+      "delivered"
+    )
 
     setFormErrors(errors)
     if (Object.keys(errors).length > 0) return
@@ -269,7 +274,10 @@ export function AdCreativesTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-(--border-light) bg-(--bg-surface) p-3">
-        <div className="flex flex-wrap items-center gap-2" aria-label="Format filter">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          aria-label="Format filter"
+        >
           {FORMAT_FILTERS.map((filter) => {
             const active = formatFilter === filter.key
             return (
@@ -366,7 +374,7 @@ export function AdCreativesTab({
             const realCpa = calcRealCpaBdt(
               creative.spendUsd,
               creative.delivered,
-              usdRate,
+              usdRate
             )
 
             return (
@@ -379,7 +387,7 @@ export function AdCreativesTab({
                     className="size-9 text-(--primary)"
                     aria-hidden="true"
                   />
-                  <span className="absolute left-2 top-2 inline-flex items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-2 py-0.5 text-xs font-medium text-(--text-muted)">
+                  <span className="absolute top-2 left-2 inline-flex items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-2 py-0.5 text-xs font-medium text-(--text-muted)">
                     {creative.format}
                   </span>
                 </div>
@@ -401,7 +409,7 @@ export function AdCreativesTab({
                   </div>
 
                   {creative.hook ? (
-                    <blockquote className="border-l-2 border-(--primary) bg-(--primary-soft) px-2 py-1.5 text-xs italic text-(--text-primary)">
+                    <blockquote className="border-l-2 border-(--primary) bg-(--primary-soft) px-2 py-1.5 text-xs text-(--text-primary) italic">
                       “{creative.hook}”
                     </blockquote>
                   ) : null}
@@ -411,7 +419,7 @@ export function AdCreativesTab({
                       label="Spend"
                       value={formatUsd(creative.spendUsd)}
                       sub={formatBdt(
-                        usdToBdtRounded(creative.spendUsd, usdRate),
+                        usdToBdtRounded(creative.spendUsd, usdRate)
                       )}
                     />
                     <MiniStat
@@ -506,7 +514,10 @@ export function AdCreativesTab({
                   type="text"
                   value={form.title}
                   onChange={(event) =>
-                    setForm((current) => ({ ...current, title: event.target.value }))
+                    setForm((current) => ({
+                      ...current,
+                      title: event.target.value,
+                    }))
                   }
                   maxLength={200}
                   placeholder="e.g. Panjabi Weekend Offer"
@@ -612,7 +623,10 @@ export function AdCreativesTab({
                 <textarea
                   value={form.hook}
                   onChange={(event) =>
-                    setForm((current) => ({ ...current, hook: event.target.value }))
+                    setForm((current) => ({
+                      ...current,
+                      hook: event.target.value,
+                    }))
                   }
                   maxLength={500}
                   rows={2}
@@ -657,7 +671,10 @@ export function AdCreativesTab({
                     inputMode="decimal"
                     value={form.ctr}
                     onChange={(event) =>
-                      setForm((current) => ({ ...current, ctr: event.target.value }))
+                      setForm((current) => ({
+                        ...current,
+                        ctr: event.target.value,
+                      }))
                     }
                     className={inputClassName}
                   />

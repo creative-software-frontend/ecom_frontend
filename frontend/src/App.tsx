@@ -159,6 +159,7 @@ const SETTINGS_READ: readonly PermissionCheck[] = [["settings", "read"]]
 const PAGES_READ: readonly PermissionCheck[] = [["pages", "read"]]
 const PAGES_CREATE: readonly PermissionCheck[] = [["pages", "create"]]
 const PAGES_UPDATE: readonly PermissionCheck[] = [["pages", "update"]]
+const MARKETING_READ: readonly PermissionCheck[] = [["marketing", "read"]]
 
 function SettingsIndex() {
   const { state } = useAuth()
@@ -339,10 +340,28 @@ export function App() {
               />
               <Route
                 path="automation/inbox"
-                element={<AutomationInboxPage />}
+                element={
+                  <RequireShopPermission anyOf={MARKETING_READ}>
+                    <AutomationInboxPage />
+                  </RequireShopPermission>
+                }
               />
-              <Route path="automation/ai-studio" element={<AiStudioPage />} />
-              <Route path="automation/meta-ads" element={<MetaAdsPage />} />
+              <Route
+                path="automation/ai-studio"
+                element={
+                  <RequireShopPermission anyOf={MARKETING_READ}>
+                    <AiStudioPage />
+                  </RequireShopPermission>
+                }
+              />
+              <Route
+                path="automation/meta-ads"
+                element={
+                  <RequireShopPermission anyOf={MARKETING_READ}>
+                    <MetaAdsPage />
+                  </RequireShopPermission>
+                }
+              />
               <Route path="recharge" element={<RechargePage />} />
               <Route
                 path="recharge/history"
