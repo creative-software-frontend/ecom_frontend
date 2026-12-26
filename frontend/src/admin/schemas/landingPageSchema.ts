@@ -1,10 +1,12 @@
 import { z } from "zod"
+import { LANDING_SECTION_TYPES } from "../types/landingPages"
 
 export const LANDING_TEMPLATES = ["classic-cod", "minimal-offer"] as const
 export const LANDING_STATUSES = ["draft", "published"] as const
 
 export type LandingTemplate = (typeof LANDING_TEMPLATES)[number]
 export type LandingStatus = (typeof LANDING_STATUSES)[number]
+export type LandingSectionType = (typeof LANDING_SECTION_TYPES)[number]
 
 const hexColor = z
   .string()
@@ -73,6 +75,41 @@ const faqItemSchema = z
   })
   .strip()
 
+export const landingSectionItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64),
+    type: z.enum(LANDING_SECTION_TYPES),
+    visible: z.boolean().default(true),
+    label: z.string().trim().max(80).optional(),
+  })
+  .strip()
+
+export type LandingSectionItem = z.infer<typeof landingSectionItemSchema>
+
+const benefitsBlockSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    title: shortText(120).default("কেন আমাদের পণ্যটি সেরা?"),
+    items: z.array(benefitItemSchema).max(8).default([]),
+  })
+  .strip()
+  .default({ enabled: true, title: "কেন আমাদের পণ্যটি সেরা?", items: [] })
+
+const whyUsBlockSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    title: shortText(120).default("কেন আমরা?"),
+    items: z.array(benefitItemSchema).max(8).default([]),
+  })
+  .strip()
+  .default({ enabled: true, title: "কেন আমরা?", items: [] })
+
+const defaultDesign = {
+  showHeader: true,
+  showFooter: true,
+  buttonStyle: "rounded" as const,
+}
+
 export const landingPageConfigSchema = z
   .object({
     accentColor: z.preprocess(
@@ -85,14 +122,8 @@ export const landingPageConfigSchema = z
       hexColor.nullable().optional()
     ),
     hero: heroSchema,
-    benefits: z
-      .object({
-        enabled: z.boolean().default(true),
-        title: shortText(120).default("কেন আমাদের পণ্যটি সেরা?"),
-        items: z.array(benefitItemSchema).max(8).default([]),
-      })
-      .strip()
-      .default({ enabled: true, title: "কেন আমাদের পণ্যটি সেরা?", items: [] }),
+    benefits: benefitsBlockSchema,
+    whyUs: whyUsBlockSchema,
     gallery: z
       .object({
         enabled: z.boolean().default(true),
@@ -138,6 +169,15 @@ export const landingPageConfigSchema = z
       })
       .strip()
       .default({ showCallButton: true, showWhatsappButton: true }),
+    design: z
+      .object({
+        showHeader: z.boolean().default(true),
+        showFooter: z.boolean().default(true),
+        buttonStyle: z.enum(["rounded", "pill"]).default("rounded"),
+      })
+      .strip()
+      .default(defaultDesign),
+    sections: z.array(landingSectionItemSchema).max(20).optional(),
   })
   .strip()
 
@@ -146,10 +186,40 @@ export type LandingPageConfig = z.infer<typeof landingPageConfigSchema>
 export const DEFAULT_LANDING_PAGE_CONFIG: LandingPageConfig =
   landingPageConfigSchema.parse({})
 
+export const landingSlugSchema = z.preprocess(
+  (value) => {
+    if (value === "" || value === undefined || value === null) return null
+    if (typeof value === "string") return value.trim().toLowerCase()
+    return value
+  },
+  z
+    .string()
+    .min(2, "Slug must be at least 2 characters.")
+    .max(120, "Slug must be at most 120 characters.")
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+      error: "Use lowercase letters, numbers and single hyphens only.",
+    })
+    .nullable()
+)
+
+export const landingSeoSchema = z
+  .object({
+    metaTitle: shortText(160).default(""),
+    metaDescription: shortText(320).default(""),
+    ogImageUrl: localUploadImageSchema,
+  })
+  .strip()
+  .default({ metaTitle: "", metaDescription: "", ogImageUrl: null })
+
 const nullableProductId = z.preprocess(
   (value) => (value === "" || value === undefined ? null : value),
   z.coerce.number().int().positive().nullable()
 )
+
+const landingProductIds = z
+  .array(z.coerce.number().int().positive())
+  .max(20)
+  .default([])
 
 export const landingPageFormSchema = z
   .object({
@@ -158,15 +228,18 @@ export const landingPageFormSchema = z
     status: z.enum(LANDING_STATUSES).default("draft"),
     isPrimary: z.boolean().default(false),
     productId: nullableProductId.default(null),
+    slug: landingSlugSchema.default(null),
+    productIds: landingProductIds,
+    seo: landingSeoSchema,
     config: landingPageConfigSchema.default(DEFAULT_LANDING_PAGE_CONFIG),
   })
   .strip()
   .superRefine((value, ctx) => {
-    if (value.status === "published" && value.productId === null) {
+    if (value.status === "published" && value.productIds.length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["productId"],
-        message: "Select a product before publishing this landing page.",
+        path: ["productIds"],
+        message: "Select at least one product before publishing this landing page.",
       })
     }
   })
@@ -176,4 +249,13 @@ export type LandingPageFormValues = z.infer<typeof landingPageFormSchema>
 export function normalizeLandingPageConfig(value: unknown): LandingPageConfig {
   const parsed = landingPageConfigSchema.safeParse(value ?? {})
   return parsed.success ? parsed.data : DEFAULT_LANDING_PAGE_CONFIG
+}
+
+export function generateLandingSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120)
 }

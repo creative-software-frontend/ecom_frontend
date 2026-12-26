@@ -106,9 +106,29 @@ export function describeShopProductError(
   return getErrorMessage(error, fallback)
 }
 
+export type ProductListParams = {
+  status?: "active" | "all"
+  limit?: number
+}
+
 export const productsApi = {
-  list(signal?: AbortSignal): Promise<Product[]> {
-    return apiRequest<Product[]>(BASE, { signal })
+  list(
+    paramsOrSignal?: ProductListParams | AbortSignal,
+    signal?: AbortSignal
+  ): Promise<Product[]> {
+    const params =
+      paramsOrSignal instanceof AbortSignal || paramsOrSignal === undefined
+        ? undefined
+        : paramsOrSignal
+    const effectiveSignal =
+      paramsOrSignal instanceof AbortSignal ? paramsOrSignal : signal
+    const query = new URLSearchParams()
+    if (params?.status) query.set("status", params.status)
+    if (params?.limit) query.set("limit", String(params.limit))
+    const suffix = query.toString()
+    return apiRequest<Product[]>(suffix ? `${BASE}?${suffix}` : BASE, {
+      signal: effectiveSignal,
+    })
   },
 
   get(id: number | string, signal?: AbortSignal): Promise<Product> {

@@ -47,11 +47,10 @@ function productThumb(images: unknown): string | null {
   return typeof first === "string" && first ? first : null
 }
 
-function publicLandingPath(shopSlug: string, landingId?: number) {
+function publicLandingPath(shopSlug: string, row?: LandingPageItem) {
   const segment = encodeURIComponent(shopSlug)
-  return landingId
-    ? `/s/${segment}/landing/${landingId}`
-    : `/s/${segment}/landing`
+  if (!row) return `/s/${segment}/landing`
+  return `/s/${segment}/landing/${encodeURIComponent(row.slug || String(row.id))}`
 }
 
 export default function LandingPagesPage() {
@@ -92,7 +91,14 @@ export default function LandingPagesPage() {
     return items.filter((item) => {
       if (statusFilter !== "all" && item.status !== statusFilter) return false
       if (!q) return true
-      const haystack = `${item.title} ${item.product?.name ?? ""}`.toLowerCase()
+      const haystack = [
+        item.title,
+        item.slug ?? "",
+        ...(item.products ?? []).map((product) => product.name),
+        item.product?.name ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
       return haystack.includes(q)
     })
   }, [items, debouncedSearch, statusFilter])
@@ -205,9 +211,16 @@ export default function LandingPagesPage() {
           <p className="truncate text-sm font-semibold text-(--text-primary)">
             {row.title}
           </p>
-          <p className="text-xs text-(--text-muted)">
-            {templateLabel(row.template)}
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="text-xs text-(--text-muted)">
+              {templateLabel(row.template)}
+            </p>
+            {row.slug ? (
+              <span className="inline-flex max-w-48 truncate rounded border border-(--border-light) bg-(--bg-app) px-1.5 py-0.5 font-mono text-[11px] text-(--text-muted)">
+                /{row.slug}
+              </span>
+            ) : null}
+          </div>
         </div>
       ),
     },
@@ -251,6 +264,11 @@ export default function LandingPagesPage() {
                     Blocked / Inactive
                   </span>
                 ) : null}
+                {row.productIds.length > 1 ? (
+                  <span className="rounded-md border border-(--border-light) bg-(--bg-surface-hover) px-1.5 py-0.5 text-[10px] font-semibold text-(--text-primary)">
+                    +{row.productIds.length - 1} more
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>
@@ -285,7 +303,7 @@ export default function LandingPagesPage() {
       cell: (row) => {
         if (!shopSlug)
           return <span className="text-xs text-(--text-muted)">—</span>
-        const specificPath = publicLandingPath(shopSlug, row.id)
+        const specificPath = publicLandingPath(shopSlug, row)
         const primaryPath = publicLandingPath(shopSlug)
         const isLive = row.status === "published"
         return (
@@ -330,7 +348,7 @@ export default function LandingPagesPage() {
       width: "91px",
       right: true,
       cell: (row) => {
-        const hasBoundProduct = Boolean(row.productId)
+        const hasBoundProduct = row.productIds.length > 0
         const isPublished = row.status === "published"
         return (
           <PortalActionMenu
@@ -350,7 +368,7 @@ export default function LandingPagesPage() {
                 </Link>
                 {isPublished && shopSlug ? (
                   <a
-                    href={publicLandingPath(shopSlug, row.id)}
+                    href={publicLandingPath(shopSlug, row)}
                     target="_blank"
                     rel="noreferrer"
                     onClick={close}
@@ -436,7 +454,9 @@ export default function LandingPagesPage() {
                 [
                   "ID",
                   "Title",
+                  "Slug",
                   "Product",
+                  "Products",
                   "Template",
                   "Status",
                   "Primary",
@@ -446,7 +466,9 @@ export default function LandingPagesPage() {
                 filtered.map((item) => [
                   item.id,
                   item.title,
+                  item.slug ?? "",
                   item.product?.name ?? "",
+                  item.products.map((product) => product.name).join(" | "),
                   item.template,
                   item.status,
                   item.isPrimary ? "Yes" : "No",
@@ -462,7 +484,7 @@ export default function LandingPagesPage() {
           {canCreate ? (
             <Link
               to="/shop/landing-pages/new"
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-(--primary) px-3 text-xs font-medium text-white hover:bg-(--primary-hover)"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) hover:bg-(--primary-hover)"
             >
               <Plus className="size-4" />
               Create Landing Page
@@ -554,7 +576,7 @@ export default function LandingPagesPage() {
               canCreate ? (
                 <Link
                   to="/shop/landing-pages/new"
-                  className="mt-4 inline-flex h-8 items-center rounded-md bg-(--primary) px-3 text-xs font-medium text-white"
+                  className="mt-4 inline-flex h-8 items-center rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground)"
                 >
                   Create Landing Page
                 </Link>

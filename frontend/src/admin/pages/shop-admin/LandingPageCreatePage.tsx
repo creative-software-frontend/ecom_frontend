@@ -14,6 +14,7 @@ import {
   DEFAULT_LANDING_PAGE_CONFIG,
   type LandingPageFormValues,
 } from "../../schemas/landingPageSchema"
+import { resolveLandingSections } from "../../types/landingPages"
 
 const initialValues: LandingPageFormValues = {
   title: "",
@@ -21,7 +22,13 @@ const initialValues: LandingPageFormValues = {
   status: "draft",
   isPrimary: false,
   productId: null,
-  config: DEFAULT_LANDING_PAGE_CONFIG,
+  slug: null,
+  productIds: [],
+  seo: { metaTitle: "", metaDescription: "", ogImageUrl: null },
+  config: {
+    ...DEFAULT_LANDING_PAGE_CONFIG,
+    sections: resolveLandingSections(DEFAULT_LANDING_PAGE_CONFIG),
+  },
 }
 
 export default function LandingPageCreatePage() {
@@ -68,7 +75,7 @@ export default function LandingPageCreatePage() {
           Create Landing Page
         </h1>
         <p className="mt-1 text-sm text-(--text-muted)">
-          Build a standalone, conversion-focused page for one product.
+          Build a standalone, conversion-focused page with your choice of products.
         </p>
       </div>
 
@@ -76,6 +83,7 @@ export default function LandingPageCreatePage() {
         mode="create"
         initialValues={initialValues}
         shopId={shopId}
+        shopSlug={user?.shop?.slug ?? null}
         isSubmitting={mutation.isPending}
         submitError={submitError}
         onDismissSubmitError={() => setSubmitError(null)}
