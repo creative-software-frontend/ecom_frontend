@@ -25,7 +25,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>
 
 export function SuperAdminLoginPage() {
-  const { state, login } = useAuth()
+  const { state, loginSuperAdmin } = useAuth()
 
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
@@ -81,12 +81,8 @@ export function SuperAdminLoginPage() {
     setIsRateLimited(false)
     clearErrors()
     try {
-      await login(values.email, values.password)
-      // Redirect handled by the authenticated block above on re-render
-      // But also check role to make sure a shop user didn't sneak in
-      // (role is only known after login, so redirect happens next render)
-      // navigate("/admin/dashboard", { replace: true })
-      // void location // suppress unused warning — 'from' state not used for super login
+      await loginSuperAdmin(values.email, values.password)
+      // Redirect handled by the authenticated block above on re-render.
     } catch (error: unknown) {
       if (error instanceof ApiError) {
         if (error.status === 429) {

@@ -6,6 +6,7 @@ import { getBearerToken, verifyAdminSessionToken } from "../lib/adminSession.js"
 /** Cookie-less native clients may call only these unauthenticated auth routes. */
 const COOKIELESS_AUTH_PATHS = new Set([
   "/auth/login",
+  "/auth/admin/login",
   "/auth/refresh",
   "/auth/logout",
 ]);

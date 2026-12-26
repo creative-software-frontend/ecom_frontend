@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   getOtpPolicy,
   login,
+  adminLogin,
   register,
   requestLoginOtp,
   requestRegistrationMobileVerification,
@@ -42,6 +43,7 @@ const otpPolicyRateLimit = createRateLimiter({
 
 // Public — no auth required
 router.post("/login", loginRateLimit, login);
+router.post("/admin/login", loginRateLimit, adminLogin);
 router.post(
   "/login/otp/request-code",
   loginOtpRequestRateLimit,

@@ -285,7 +285,11 @@ async function issueAdminSessionResponse(
   });
 }
 
-export async function login(req: Request, res: Response) {
+async function authenticateWithPassword(
+  req: Request,
+  res: Response,
+  scope: "shop" | "platform",
+) {
   const parsed = loginSchema.safeParse(req.body);
 
   if (!parsed.success) {
@@ -313,13 +317,31 @@ export async function login(req: Request, res: Response) {
         .json({ success: false, message: "Invalid email or password" });
     }
 
+    if (
+      scope === "shop" &&
+      (user.shopId === null || user.role.name === "super_admin")
+    ) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Invalid email or password" });
+    }
+
+    if (
+      scope === "platform" &&
+      (user.shopId !== null || user.role.name !== "super_admin")
+    ) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Invalid email or password" });
+    }
+
     if (user.status !== "active") {
       return res
         .status(403)
         .json({ success: false, message: "Your account is inactive." });
     }
 
-    if (user.shopId && user.shop?.status !== "active") {
+    if (scope === "shop" && user.shop?.status !== "active") {
       return res
         .status(403)
         .json({ success: false, message: "This shop is inactive." });
@@ -337,6 +359,14 @@ export async function login(req: Request, res: Response) {
       .status(500)
       .json({ success: false, message: "Internal server error" });
   }
+}
+
+export async function login(req: Request, res: Response) {
+  return authenticateWithPassword(req, res, "shop");
+}
+
+export async function adminLogin(req: Request, res: Response) {
+  return authenticateWithPassword(req, res, "platform");
 }
 
 const refreshSchema = z.object({

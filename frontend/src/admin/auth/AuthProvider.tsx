@@ -60,6 +60,7 @@ export type AuthState =
 type AuthContextValue = {
   state: AuthState
   login: (email: string, password: string) => Promise<void>
+  loginSuperAdmin: (email: string, password: string) => Promise<void>
   /** Enters the same authenticated session path as password login after OTP verification. */
   loginWithOtp: (user: AdminUser) => void
   requestRegistrationOtp: (
@@ -380,6 +381,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [startSession]
   )
 
+  const loginSuperAdmin = useCallback(
+    async (email: string, password: string) => {
+      const user = await apiRequest<AdminUser>("/auth/admin/login", {
+        method: "POST",
+        body: { email, password },
+      })
+      startSession(user)
+    },
+    [startSession]
+  )
+
   const loginWithOtp = useCallback(
     (user: AdminUser) => {
       startSession(user)
@@ -434,6 +446,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       login,
+      loginSuperAdmin,
       loginWithOtp,
       requestRegistrationOtp,
       verifyRegistrationOtp,
@@ -444,6 +457,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       state,
       login,
+      loginSuperAdmin,
       loginWithOtp,
       requestRegistrationOtp,
       verifyRegistrationOtp,
