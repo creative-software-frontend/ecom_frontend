@@ -21,6 +21,14 @@ import {
 } from "@icons-pack/react-simple-icons"
 import { useAuth } from "../../../auth/AuthProvider"
 import { shopUsersApi, shopUserQueryKeys } from "../../../api/shopUsersApi"
+import { InlineNotice } from "../../../components/common/InlineNotice"
+import { OAuthAccountPickerModal } from "../../../components/automation/OAuthAccountPickerModal"
+import {
+  useCompleteOAuthSessionMutation,
+  useOAuthProvidersQuery,
+  useOAuthSessionQuery,
+  useStartOAuthMutation,
+} from "../../../hooks/useAutomationOAuthQuery"
 import { can } from "../../../lib/permissions"
 import { getErrorMessage } from "../../../lib/errors"
 import { formatTimestamp, relativeTime } from "../../../lib/formatTime"
@@ -68,6 +76,10 @@ import type {
   InboxTeam,
   InboxReports,
 } from "../../../types/inbox"
+import type {
+  OAuthProvidersStatus,
+  OAuthTarget,
+} from "../../../types/automationOAuth"
 
 type ChannelDef = {
   type: InboxActiveChannelType | "telegram"
@@ -184,6 +196,34 @@ const CHANNEL_DEFS: ChannelDef[] = [
   },
 ]
 
+function oauthTargetForChannel(
+  type: InboxActiveChannelType | "telegram",
+): OAuthTarget | null {
+  if (
+    type === "messenger" ||
+    type === "instagram" ||
+    type === "whatsapp" ||
+    type === "tiktok"
+  ) {
+    return type
+  }
+  return null
+}
+
+function isChannelOAuthConfigured(
+  target: OAuthTarget,
+  providers: OAuthProvidersStatus | undefined,
+): boolean {
+  if (target === "tiktok") return providers?.tiktok.configured ?? false
+  if (target === "meta_ads") return providers?.meta.ads ?? false
+  return providers?.meta[target] ?? false
+}
+
+function oauthNotConfiguredNote(target: OAuthTarget): string {
+  const provider = target === "tiktok" ? "TikTok" : "Meta"
+  return `${provider} OAuth is not configured yet — ask Platform Admin to set up ${provider} App credentials, or use Manual setup (Preview).`
+}
+
 const EMPTY_CONNECT_FORM: ConnectForm = {
   name: "",
   handle: "",
@@ -282,6 +322,15 @@ export default function AutomationInboxPage() {
   const user = state.status === "authenticated" ? state.user : null
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = parseTab(searchParams.get("tab"))
+  const oauthSessionId = searchParams.get("oauthSession")
+  const [oauthErrorNotice, setOauthErrorNotice] = useState<string | null>(
+    () => searchParams.get("oauthError"),
+  )
+  const [oauthSuccessNotice, setOauthSuccessNotice] = useState<string | null>(null)
+  const [oauthStartError, setOauthStartError] = useState<string | null>(null)
+  const [oauthPickerError, setOauthPickerError] = useState<string | null>(null)
+  const [startingOAuthTarget, setStartingOAuthTarget] =
+    useState<OAuthTarget | null>(null)
 
   const canRead = can(user, "marketing", "read")
   const canCreate = can(user, "marketing", "create")
@@ -338,6 +387,11 @@ export default function AutomationInboxPage() {
 
   const channelsQuery = useInboxChannelsQuery(canRead)
   const channels = channelsQuery.data ?? []
+
+  const oauthProvidersQuery = useOAuthProvidersQuery(canRead)
+  const oauthSessionQuery = useOAuthSessionQuery(oauthSessionId, canRead)
+  const startOAuthMutation = useStartOAuthMutation()
+  const completeOAuthMutation = useCompleteOAuthSessionMutation()
 
   const serverFilter: InboxConversationsFilter = useMemo(
     () => ({ ...conversationFilter, q: debouncedSearch || undefined }),
@@ -397,13 +451,74 @@ export default function AutomationInboxPage() {
   }, [isShopAdmin, shopUsersQuery.data?.items, shopUsersQuery.isPending, user])
 
   useEffect(() => {
-    if (!searchParams.get("tab")) {
-      setSearchParams({ tab: "chats" }, { replace: true })
-    }
+    if (!searchParams.has("oauthError")) return
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete("oauthError")
+      return next
+    }, { replace: true })
   }, [searchParams, setSearchParams])
 
+  useEffect(() => {
+    if (searchParams.get("tab")) return
+    if (oauthSessionId) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set("tab", "channels")
+        return next
+      }, { replace: true })
+      return
+    }
+    setSearchParams({ tab: "chats" }, { replace: true })
+  }, [searchParams, setSearchParams, oauthSessionId])
+
   function setTab(tab: InboxTabKey) {
-    setSearchParams({ tab })
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set("tab", tab)
+      return next
+    })
+  }
+
+  function clearOAuthSessionParam() {
+    setSearchParams((prev) => {
+      if (!prev.has("oauthSession")) return prev
+      const next = new URLSearchParams(prev)
+      next.delete("oauthSession")
+      return next
+    }, { replace: true })
+  }
+
+  function handleStartOAuth(target: OAuthTarget) {
+    setOauthStartError(null)
+    setOauthSuccessNotice(null)
+    setStartingOAuthTarget(target)
+    startOAuthMutation.mutate(target, {
+      onSuccess: (result) => window.location.assign(result.authorizeUrl),
+      onError: (error) => {
+        setStartingOAuthTarget(null)
+        setOauthStartError(getErrorMessage(error, "Could not start OAuth."))
+      },
+    })
+  }
+
+  function handleCompleteOAuth(sessionId: string, candidateId?: string) {
+    setOauthPickerError(null)
+    completeOAuthMutation.mutate(
+      { sessionId, candidateId },
+      {
+        onSuccess: (result) => {
+          setOauthSuccessNotice(
+            `Connected ${result.candidate.name} (${result.candidate.externalId}).`,
+          )
+          clearOAuthSessionParam()
+        },
+        onError: (error) =>
+          setOauthPickerError(
+            getErrorMessage(error, "Could not complete the OAuth connection."),
+          ),
+      },
+    )
   }
 
   function selectConversation(conversation: InboxConversation) {
@@ -807,6 +922,36 @@ export default function AutomationInboxPage() {
         </div>
       </div>
 
+      {oauthErrorNotice ? (
+        <InlineNotice
+          message={oauthErrorNotice}
+          variant="error"
+          ariaLive="assertive"
+          dismissLabel="Dismiss OAuth error"
+          onDismiss={() => setOauthErrorNotice(null)}
+          className="flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-text) bg-(--status-cancelled-bg) px-3 py-2 text-xs text-(--status-cancelled-text)"
+        />
+      ) : null}
+      {oauthStartError ? (
+        <InlineNotice
+          message={oauthStartError}
+          variant="error"
+          ariaLive="assertive"
+          dismissLabel="Dismiss OAuth error"
+          onDismiss={() => setOauthStartError(null)}
+          className="flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-text) bg-(--status-cancelled-bg) px-3 py-2 text-xs text-(--status-cancelled-text)"
+        />
+      ) : null}
+      {oauthSuccessNotice ? (
+        <InlineNotice
+          message={oauthSuccessNotice}
+          variant="success"
+          dismissLabel="Dismiss success notice"
+          onDismiss={() => setOauthSuccessNotice(null)}
+          className="flex items-center justify-between gap-3 rounded-md border border-(--status-delivered-text) bg-(--status-delivered-bg) px-3 py-2 text-xs text-(--status-delivered-text)"
+        />
+      ) : null}
+
       <div className="border-b border-(--border-light)">
         <div className="flex flex-wrap gap-1">
           {TABS.map((tab) => {
@@ -882,6 +1027,9 @@ export default function AutomationInboxPage() {
           canDelete={canDelete}
           onOpenInbox={() => setTab("chats")}
           onConnect={openConnectModal}
+          onStartOAuth={handleStartOAuth}
+          providers={oauthProvidersQuery.data}
+          startingOAuthTarget={startingOAuthTarget}
           onEdit={openEditChannel}
           onDelete={openDeleteChannel}
         />
@@ -1070,10 +1218,27 @@ export default function AutomationInboxPage() {
 
       <div className="rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-3">
         <p className="text-xs text-(--text-muted)">
-          Manual inbox mode: live Meta/WhatsApp/TikTok OAuth and incoming webhooks are not
-          connected yet. Data is stored in your shop's database.
+          Manual setup remains a preview: incoming webhooks are not connected yet, and data is
+          stored in your shop's database.
         </p>
       </div>
+
+      {oauthSessionId ? (
+        <OAuthAccountPickerModal
+          session={oauthSessionQuery.data}
+          isPending={oauthSessionQuery.isPending}
+          isError={oauthSessionQuery.isError}
+          error={oauthSessionQuery.error}
+          isCompleting={completeOAuthMutation.isPending}
+          errorMessage={oauthPickerError}
+          onRetry={() => void oauthSessionQuery.refetch()}
+          onClose={() => {
+            setOauthPickerError(null)
+            clearOAuthSessionParam()
+          }}
+          onComplete={handleCompleteOAuth}
+        />
+      ) : null}
     </div>
   )
 }
@@ -1534,8 +1699,11 @@ function ChannelsTab({
   canCreate,
   canUpdate,
   canDelete,
+  providers,
+  startingOAuthTarget,
   onOpenInbox,
   onConnect,
+  onStartOAuth,
   onEdit,
   onDelete,
 }: {
@@ -1544,8 +1712,11 @@ function ChannelsTab({
   canCreate: boolean
   canUpdate: boolean
   canDelete: boolean
+  providers: OAuthProvidersStatus | undefined
+  startingOAuthTarget: OAuthTarget | null
   onOpenInbox: () => void
   onConnect: (def: ChannelDef) => void
+  onStartOAuth: (target: OAuthTarget) => void
   onEdit: (channel: InboxChannel) => void
   onDelete: (channel: InboxChannel) => void
 }) {
@@ -1657,35 +1828,78 @@ function ChannelsTab({
           <p className="text-xs text-(--text-muted)">Choose where customers can reach you.</p>
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {CHANNEL_DEFS.map((def) => (
-            <div
-              key={def.type}
-              className={`flex flex-col rounded-md border bg-(--bg-surface) p-4 ${
-                def.comingSoon ? "border-dashed border-(--border-light)" : "border-(--border-light)"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="flex size-10 items-center justify-center rounded-md border border-(--border-light) bg-(--bg-app) text-(--text-primary)">
-                  <ChannelIcon type={def.type} className="size-5" />
-                </span>
-                {def.comingSoon ? <StatusBadge variant="inactive" label="Soon" /> : null}
-              </div>
-              <h3 className="mt-3 text-sm font-semibold text-(--text-primary)">{def.label}</h3>
-              <p className="mt-1 flex-1 text-xs text-(--text-muted)">{def.description}</p>
-              <button
-                type="button"
-                onClick={() => onConnect(def)}
-                disabled={def.comingSoon || !canCreate}
-                className={`mt-4 inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium transition-colors ${
-                  def.comingSoon || !canCreate
-                    ? "cursor-not-allowed border border-(--border-light) bg-(--bg-app) text-(--text-muted)"
-                    : "bg-(--primary) text-white hover:bg-(--primary-hover)"
+          {CHANNEL_DEFS.map((def) => {
+            const oauthTarget = oauthTargetForChannel(def.type)
+            const oauthConfigured = oauthTarget
+              ? isChannelOAuthConfigured(oauthTarget, providers)
+              : false
+            const oauthBusy =
+              oauthTarget !== null && startingOAuthTarget === oauthTarget
+            const oauthDisabled =
+              oauthTarget === null ||
+              !canCreate ||
+              !oauthConfigured ||
+              startingOAuthTarget !== null
+
+            return (
+              <div
+                key={def.type}
+                className={`flex flex-col rounded-md border bg-(--bg-surface) p-4 ${
+                  def.comingSoon ? "border-dashed border-(--border-light)" : "border-(--border-light)"
                 }`}
               >
-                {def.actionLabel}
-              </button>
-            </div>
-          ))}
+                <div className="flex items-start justify-between gap-3">
+                  <span className="flex size-10 items-center justify-center rounded-md border border-(--border-light) bg-(--bg-app) text-(--text-primary)">
+                    <ChannelIcon type={def.type} className="size-5" />
+                  </span>
+                  {def.comingSoon ? <StatusBadge variant="inactive" label="Soon" /> : null}
+                </div>
+                <h3 className="mt-3 text-sm font-semibold text-(--text-primary)">{def.label}</h3>
+                <p className="mt-1 flex-1 text-xs text-(--text-muted)">{def.description}</p>
+
+                {oauthTarget ? (
+                  <div className="mt-4 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => onStartOAuth(oauthTarget)}
+                      disabled={oauthDisabled}
+                      aria-disabled={oauthDisabled}
+                      title={oauthConfigured ? undefined : oauthNotConfiguredNote(oauthTarget)}
+                      className="inline-flex h-9 w-full items-center justify-center rounded-md bg-(--primary) px-3 text-sm font-medium text-(--primary-foreground) transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {oauthBusy ? "Connecting…" : def.actionLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onConnect(def)}
+                      disabled={!canCreate}
+                      className="inline-flex h-8 w-full items-center justify-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Manual setup (Preview)
+                    </button>
+                    {!oauthConfigured ? (
+                      <p className="text-[11px] leading-relaxed text-(--text-muted)">
+                        {oauthNotConfiguredNote(oauthTarget)}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onConnect(def)}
+                    disabled={def.comingSoon || !canCreate}
+                    className={`mt-4 inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium transition-colors ${
+                      def.comingSoon || !canCreate
+                        ? "cursor-not-allowed border border-(--border-light) bg-(--bg-app) text-(--text-muted)"
+                        : "bg-(--primary) text-white hover:bg-(--primary-hover)"
+                    }`}
+                  >
+                    {def.actionLabel}
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
 

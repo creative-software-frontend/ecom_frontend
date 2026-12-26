@@ -246,21 +246,25 @@ model Order {
 
 
 model LandingPage {
-  id        Int      @id @default(autoincrement())
-  shopId    Int      @map("shop_id")
-  productId Int?     @map("product_id")
-  title     String   @db.VarChar(150)
-  template  String   @default("classic-cod") @db.VarChar(40)
-  status    String   @default("draft") @db.VarChar(20)
-  isPrimary Boolean  @default(false) @map("is_primary")
-  config    Json
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id             Int      @id @default(autoincrement())
+  shopId         Int      @map("shop_id")
+  productId      Int?     @map("product_id")
+  slug           String?  @db.VarChar(150)
+  productIdsJson Json?    @map("product_ids_json")
+  seoJson        Json?    @map("seo_json")
+  title          String   @db.VarChar(150)
+  template       String   @default("classic-cod") @db.VarChar(40)
+  status         String   @default("draft") @db.VarChar(20)
+  isPrimary      Boolean  @default(false) @map("is_primary")
+  config         Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   shop    Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
   orders  Order[]
 
+  @@unique([shopId, slug])
   @@index([shopId, status, isPrimary])
   @@index([productId])
   @@map("landing_pages")
@@ -327,6 +331,7 @@ model User {
   assignedInboxConversations InboxConversation[] @relation("InboxConversationAssignee")
   sentInboxMessages          InboxMessage[]      @relation("InboxMessageSender")
   inboxTeamMemberships       InboxTeamMember[]
+  oauthSessions              OAuthSession[]
   createdAt             DateTime          @default(now()) @map("created_at")
   updatedAt             DateTime          @updatedAt @map("updated_at")
 
@@ -516,6 +521,28 @@ model PlatformSmsConfig {
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
   @@map("platform_sms_config")
+}
+
+// ==================================================================
+// Platform-wide OAuth App configuration — singleton row (id = 1),
+// managed by Super Admin. App secrets hold AES-256-GCM ciphertext only.
+// ==================================================================
+
+model PlatformOAuthConfig {
+  id                         Int       @id @default(1)
+  publicBaseUrl              String?   @map("public_base_url") @db.VarChar(255)
+  metaEnabled                Boolean   @default(false) @map("meta_enabled")
+  metaAppId                  String?   @map("meta_app_id") @db.VarChar(120)
+  metaAppSecretEncrypted     String?   @map("meta_app_secret_encrypted") @db.Text
+  metaGraphVersion           String    @default("v21.0") @map("meta_graph_version") @db.VarChar(20)
+  tiktokEnabled              Boolean   @default(false) @map("tiktok_enabled")
+  tiktokClientKey            String?   @map("tiktok_client_key") @db.VarChar(120)
+  tiktokClientSecretEncrypted String?  @map("tiktok_client_secret_encrypted") @db.Text
+  tiktokScopes               String    @default("user.info.basic") @map("tiktok_scopes") @db.VarChar(255)
+  createdAt                  DateTime  @default(now()) @map("created_at")
+  updatedAt                  DateTime  @updatedAt @map("updated_at")
+
+  @@map("platform_oauth_config")
 }
 
 // ==================================================================
@@ -915,6 +942,7 @@ model Shop {
   inboxTeams         InboxTeam[]
   inboxTeamMembers   InboxTeamMember[]
   inboxTeamChannels  InboxTeamChannel[]
+  oauthSessions      OAuthSession[]
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
@@ -1132,9 +1160,12 @@ model MetaAdsSettings {
   usdRate           Decimal   @default(122.0000) @map("usd_rate") @db.Decimal(10, 4)
   targetRealCpaBdt  Int       @default(350) @map("target_real_cpa_bdt")
   syncFrequency     String    @default("hourly") @map("sync_frequency") @db.VarChar(30) // "hourly" | "every_6_hours" | "manual"
-  attributionWindow String    @default("7d_click_1d_view") @map("attribution_window") @db.VarChar(30) // "7d_click_1d_view" | "1d_click"
-  lastSyncedAt      DateTime? @map("last_synced_at")
-  shop              Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  attributionWindow      String    @default("7d_click_1d_view") @map("attribution_window") @db.VarChar(30) // "7d_click_1d_view" | "1d_click"
+  accessTokenEncrypted   String?   @map("access_token_encrypted") @db.Text
+  tokenExpiresAt         DateTime? @map("token_expires_at")
+  connectionMode         String    @default("manual") @map("connection_mode") @db.VarChar(20) // "manual" | "oauth"
+  lastSyncedAt           DateTime? @map("last_synced_at")
+  shop                   Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
@@ -1257,6 +1288,10 @@ model InboxChannel {
   externalId           String?             @map("external_id") @db.VarChar(150)
   status               String              @default("connected") @db.VarChar(20) // "connected" | "disconnected"
   accessTokenEncrypted String?             @map("access_token_encrypted") @db.Text
+  refreshTokenEncrypted String?            @map("refresh_token_encrypted") @db.Text
+  tokenExpiresAt       DateTime?           @map("token_expires_at")
+  connectionMode       String              @default("manual") @map("connection_mode") @db.VarChar(20) // "manual" | "oauth"
+  metadataJson         Json?               @map("metadata_json")
   webhookUrl           String?             @map("webhook_url") @db.VarChar(500)
   shop                 Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
   conversations        InboxConversation[]
@@ -1376,4 +1411,34 @@ model InboxTeamChannel {
   @@unique([teamId, channelId])
   @@index([shopId, channelId])
   @@map("inbox_team_channels")
+}
+
+// ==================================================================
+// One-click OAuth handshake sessions — short-lived, single-use state.
+// Upstream tokens live only in encrypted columns; candidatesJson holds
+// safe display metadata and never contains credentials.
+// ==================================================================
+
+model OAuthSession {
+  id                    String    @id @db.Char(36)
+  shopId                Int       @map("shop_id")
+  userId                Int       @map("user_id")
+  provider              String    @db.VarChar(20) // "meta" | "tiktok"
+  target                String    @db.VarChar(30) // "meta_ads" | "messenger" | "instagram" | "whatsapp" | "tiktok"
+  stateHash             String    @unique @map("state_hash") @db.Char(64)
+  status                String    @default("pending_callback") @db.VarChar(25) // "pending_callback" | "pending_selection" | "completed" | "failed"
+  accessTokenEncrypted  String?   @map("access_token_encrypted") @db.Text
+  refreshTokenEncrypted String?   @map("refresh_token_encrypted") @db.Text
+  tokenExpiresAt        DateTime? @map("token_expires_at")
+  candidatesJson        Json?     @map("candidates_json")
+  expiresAt             DateTime  @map("expires_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, status])
+  @@index([expiresAt])
+  @@map("oauth_sessions")
 }

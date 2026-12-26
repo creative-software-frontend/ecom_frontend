@@ -1,5 +1,10 @@
 import type { Request, Response } from "express";
-import type { Prisma } from "../../generated/prisma/client.js";
+import {
+  buildHeadlessLandingPayload,
+  headlessLandingPageSelect,
+  publicProductDetailSelect,
+  publicProductSelect,
+} from "../lib/landingPagePayload.js";
 import { parseId } from "../lib/parseId.js";
 import { prisma } from "../lib/prisma.js";
 
@@ -7,7 +12,7 @@ const MAX_SLUG_LENGTH = 120;
 const DEFAULT_PRIMARY_COLOR = "#0D9488";
 const DEFAULT_BACKGROUND_COLOR = "#FAF8FF";
 
-type ActiveShop = {
+export type ActiveShop = {
   id: number;
   name: string;
   slug: string;
@@ -70,7 +75,7 @@ type PublicMarketing = {
 
 type PublicPageLink = { id: number; title: string; slug: string };
 
-type ShopShell = {
+export type ShopShell = {
   store: PublicStore;
   storefront: PublicStorefront;
   delivery: PublicDelivery;
@@ -234,7 +239,7 @@ function toPublicDelivery(
   };
 }
 
-async function loadShopShell(shop: ActiveShop): Promise<ShopShell> {
+export async function loadShopShell(shop: ActiveShop): Promise<ShopShell> {
   const [
     storeSettings,
     storefrontSettings,
@@ -295,92 +300,6 @@ async function loadShopShell(shop: ActiveShop): Promise<ShopShell> {
     delivery: toPublicDelivery(courierSettings, orderSettings),
     marketing: { fbPixelId, ttPixelId, gtmContainerId },
     pages,
-  };
-}
-
-/* ================================================================
-   Explicit public product selects — never include buyingPrice
-   ================================================================ */
-
-function defineProductSelect<T extends Prisma.ProductSelect>(select: T): T {
-  return select;
-}
-
-const publicProductSelect = defineProductSelect({
-  id: true,
-  slug: true,
-  name: true,
-  brandName: true,
-  category: true,
-  subcategory: true,
-  badge: true,
-  shortDescription: true,
-  currentPrice: true,
-  regularPrice: true,
-  discountPercent: true,
-  inStock: true,
-  stockQuantity: true,
-  productType: true,
-  sizeOptions: true,
-  colorOptions: true,
-  isFeatured: true,
-  isFreeShipping: true,
-  maxOrderQty: true,
-  images: true,
-  orderFormConfig: true,
-  seo: true,
-  specifications: true,
-  variants: {
-    select: {
-      id: true,
-      size: true,
-      color: true,
-      price: true,
-      stock: true,
-    },
-  },
-});
-
-const publicProductDetailSelect = defineProductSelect({
-  ...publicProductSelect,
-  description: true,
-  reviews: {
-    where: { status: "approved" },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      name: true,
-      location: true,
-      rating: true,
-      comment: true,
-      createdAt: true,
-    },
-  },
-});
-
-const publicLandingProductSelect = defineProductSelect({
-  ...publicProductDetailSelect,
-});
-
-type LandingPagePayload = {
-  id: number;
-  title: string;
-  template: string;
-  status: string;
-  isPrimary: boolean;
-  config: unknown;
-  productId: number | null;
-};
-
-function toPublicLandingPage(page: LandingPagePayload) {
-  return {
-    id: page.id,
-    title: page.title,
-    template: page.template,
-    status: page.status,
-    isPrimary: page.isPrimary,
-    config: page.config,
-    productId: page.productId,
   };
 }
 
@@ -532,35 +451,18 @@ export async function getPublicStorefrontLanding(req: Request, res: Response) {
       where: {
         shopId: shop.id,
         status: "published",
-        product: { isActive: true, isBlocked: false },
       },
       orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
-      select: {
-        id: true,
-        title: true,
-        template: true,
-        status: true,
-        isPrimary: true,
-        config: true,
-        productId: true,
-        product: { select: publicLandingProductSelect },
-      },
+      select: headlessLandingPageSelect,
     });
 
-    if (!landingPage || !landingPage.product) {
-      return notFound(res, "Landing page not found");
-    }
+    if (!landingPage) return notFound(res, "Landing page not found");
 
     const shell = await loadShopShell(shop);
-    return res.status(200).json({
-      success: true,
-      data: {
-        shop: { id: shop.id, name: shop.name, slug: shop.slug },
-        ...shell,
-        landingPage: toPublicLandingPage(landingPage),
-        product: landingPage.product,
-      },
-    });
+    const payload = await buildHeadlessLandingPayload(shop, shell, landingPage);
+    if (!payload) return notFound(res, "Landing page not found");
+
+    return res.status(200).json({ success: true, data: payload });
   } catch (error) {
     return serverError(res, "Error fetching public landing page:", error);
   }
@@ -568,6 +470,7 @@ export async function getPublicStorefrontLanding(req: Request, res: Response) {
 
 /* ================================================================
    GET /api/storefront/:shopSlug/landing/:landingId
+   Accepts either a numeric landing page ID or a lowercase URL slug.
    ================================================================ */
 
 export async function getPublicStorefrontLandingById(
@@ -576,8 +479,12 @@ export async function getPublicStorefrontLandingById(
 ) {
   const shopSlug = normalizeSlug(req.params.shopSlug);
   if (shopSlug === null) return notFound(res, "Store not found");
-  const landingId = parseId(req.params.landingId);
-  if (landingId === null) return notFound(res, "Landing page not found");
+
+  const numericId = parseId(req.params.landingId);
+  const slug = numericId === null ? normalizeSlug(req.params.landingId) : null;
+  if (numericId === null && (slug === null || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))) {
+    return notFound(res, "Landing page not found");
+  }
 
   try {
     const shop = await resolveActiveShop(shopSlug);
@@ -585,37 +492,20 @@ export async function getPublicStorefrontLandingById(
 
     const landingPage = await prisma.landingPage.findFirst({
       where: {
-        id: landingId,
         shopId: shop.id,
         status: "published",
-        product: { isActive: true, isBlocked: false },
+        ...(numericId !== null ? { id: numericId } : { slug }),
       },
-      select: {
-        id: true,
-        title: true,
-        template: true,
-        status: true,
-        isPrimary: true,
-        config: true,
-        productId: true,
-        product: { select: publicLandingProductSelect },
-      },
+      select: headlessLandingPageSelect,
     });
 
-    if (!landingPage || !landingPage.product) {
-      return notFound(res, "Landing page not found");
-    }
+    if (!landingPage) return notFound(res, "Landing page not found");
 
     const shell = await loadShopShell(shop);
-    return res.status(200).json({
-      success: true,
-      data: {
-        shop: { id: shop.id, name: shop.name, slug: shop.slug },
-        ...shell,
-        landingPage: toPublicLandingPage(landingPage),
-        product: landingPage.product,
-      },
-    });
+    const payload = await buildHeadlessLandingPayload(shop, shell, landingPage);
+    if (!payload) return notFound(res, "Landing page not found");
+
+    return res.status(200).json({ success: true, data: payload });
   } catch (error) {
     return serverError(res, "Error fetching public landing page:", error);
   }

@@ -38,6 +38,7 @@ import adminOwnershipRoutes from "./routes/adminOwnership.routes.js";
 import adminAiStudioRoutes from "./routes/adminAiStudio.routes.js";
 import adminMetaAdsRoutes from "./routes/adminMetaAds.routes.js";
 import adminInboxRoutes from "./routes/adminInbox.routes.js";
+import adminAutomationOAuthRoutes from "./routes/adminAutomationOAuth.routes.js";
 
 export const app = express();
 
@@ -130,6 +131,7 @@ app.use("/api/shop/ownership", adminOwnershipRoutes);
 app.use("/api/shop/automation/ai-studio", adminAiStudioRoutes);
 app.use("/api/shop/automation/meta-ads", adminMetaAdsRoutes);
 app.use("/api/shop/automation/inbox", adminInboxRoutes);
+app.use("/api/shop/automation/oauth", adminAutomationOAuthRoutes);
 
 // External shop API — authenticated per-shop API key (`/s/:shopSlug/api/*`)
 app.use("/s/:shopSlug/api", externalShopApiRoutes);

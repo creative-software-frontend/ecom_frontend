@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { useSearchParams } from "react-router"
 import {
   ExternalLink,
@@ -11,7 +11,9 @@ import { useAuth } from "../../../auth/AuthProvider"
 import { DialogShell } from "../../../components/common/DialogShell"
 import { EmptyState } from "../../../components/common/EmptyState"
 import { ErrorState } from "../../../components/common/ErrorState"
+import { InlineNotice } from "../../../components/common/InlineNotice"
 import { StatusBadge } from "../../../components/common/StatusBadge"
+import { OAuthAccountPickerModal } from "../../../components/automation/OAuthAccountPickerModal"
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue"
 import {
   useConnectMetaAdsMutation,
@@ -35,6 +37,12 @@ import {
   useUpdateMetaAdsSettingsMutation,
   useUpdateMetaCampaignStatusMutation,
 } from "../../../hooks/useMetaAdsQuery"
+import {
+  useCompleteOAuthSessionMutation,
+  useOAuthProvidersQuery,
+  useOAuthSessionQuery,
+  useStartOAuthMutation,
+} from "../../../hooks/useAutomationOAuthQuery"
 import { getErrorMessage } from "../../../lib/errors"
 import { can } from "../../../lib/permissions"
 import { relativeTime } from "../../../lib/formatTime"
@@ -61,8 +69,8 @@ import { SummaryTab } from "./meta-ads/SummaryTab"
 const inputClassName =
   "h-8 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-2.5 text-xs text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--primary) focus:outline-none"
 
-const OAUTH_HEADER_NOTE =
-  "Meta OAuth redirect is coming soon — not configured on this server yet."
+const OAUTH_NOT_CONFIGURED_NOTE =
+  "Meta OAuth is not configured yet — ask Platform Admin to set up Meta App credentials, or use Manual setup (Preview)."
 
 const PREVIEW_DISCLAIMER =
   "Manual preview mode: live Meta OAuth and Graph API sync are not connected yet. Data is stored in your shop's database."
@@ -260,6 +268,22 @@ export default function MetaAdsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get("tab")
   const activeTab: MetaAdsTab = isTab(tabParam) ? tabParam : "summary"
+  const oauthSessionId = searchParams.get("oauthSession")
+  const [oauthErrorNotice, setOauthErrorNotice] = useState<string | null>(
+    () => searchParams.get("oauthError"),
+  )
+  const [oauthSuccessNotice, setOauthSuccessNotice] = useState<string | null>(null)
+  const [oauthPickerError, setOauthPickerError] = useState<string | null>(null)
+  const [oauthStartError, setOauthStartError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!searchParams.has("oauthError")) return
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete("oauthError")
+      return next
+    }, { replace: true })
+  }, [searchParams, setSearchParams])
 
   const { state } = useAuth()
   const user = state.status === "authenticated" ? state.user : null
@@ -293,6 +317,11 @@ export default function MetaAdsPage() {
 
   const summaryQuery = useMetaAdsSummaryQuery(canRead)
   const settingsQuery = useMetaAdsSettingsQuery(canRead)
+  const oauthProvidersQuery = useOAuthProvidersQuery(canRead)
+  const oauthSessionQuery = useOAuthSessionQuery(oauthSessionId, canRead)
+  const startOAuthMutation = useStartOAuthMutation()
+  const completeOAuthMutation = useCompleteOAuthSessionMutation()
+  const metaOAuthConfigured = oauthProvidersQuery.data?.meta.configured ?? false
   const showCampaigns =
     activeTab === "performance" ||
     activeTab === "creatives" ||
@@ -333,6 +362,44 @@ export default function MetaAdsPage() {
       next.set("tab", tab)
       return next
     })
+  }
+
+  const clearOAuthSessionParam = () => {
+    setSearchParams((prev) => {
+      if (!prev.has("oauthSession")) return prev
+      const next = new URLSearchParams(prev)
+      next.delete("oauthSession")
+      return next
+    }, { replace: true })
+  }
+
+  const handleStartOAuth = () => {
+    setOauthStartError(null)
+    setOauthSuccessNotice(null)
+    startOAuthMutation.mutate("meta_ads", {
+      onSuccess: (result) => window.location.assign(result.authorizeUrl),
+      onError: (error) =>
+        setOauthStartError(getErrorMessage(error, "Could not start Meta OAuth.")),
+    })
+  }
+
+  const handleCompleteOAuth = (sessionId: string, candidateId?: string) => {
+    setOauthPickerError(null)
+    completeOAuthMutation.mutate(
+      { sessionId, candidateId },
+      {
+        onSuccess: (result) => {
+          setOauthSuccessNotice(
+            `Connected ${result.candidate.name} (${result.candidate.externalId}).`,
+          )
+          clearOAuthSessionParam()
+        },
+        onError: (error) =>
+          setOauthPickerError(
+            getErrorMessage(error, "Could not complete the OAuth connection."),
+          ),
+      },
+    )
   }
 
   const settings = settingsQuery.data
@@ -559,8 +626,12 @@ export default function MetaAdsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold text-(--text-primary)">Meta Ads</h1>
             <StatusBadge
-              variant="info"
-              label="Manual preview"
+              variant={settings?.connectionMode === "oauth" ? "success" : "info"}
+              label={
+                settings?.connectionMode === "oauth"
+                  ? "Facebook OAuth"
+                  : "Manual preview"
+              }
             />
           </div>
           <p className="mt-1 text-xs text-(--text-muted)">
@@ -592,13 +663,14 @@ export default function MetaAdsPage() {
           </button>
           <button
             type="button"
-            disabled
-            aria-disabled="true"
-            title={OAUTH_HEADER_NOTE}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) opacity-50 disabled:cursor-not-allowed"
+            onClick={handleStartOAuth}
+            disabled={!canUpdate || !metaOAuthConfigured || startOAuthMutation.isPending}
+            aria-disabled={!canUpdate || !metaOAuthConfigured || startOAuthMutation.isPending}
+            title={metaOAuthConfigured ? undefined : OAUTH_NOT_CONFIGURED_NOTE}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ExternalLink className="size-3.5" aria-hidden="true" />
-            Continue with Facebook
+            {startOAuthMutation.isPending ? "Connecting…" : "Continue with Facebook"}
           </button>
           {canUpdate ? (
             <button
@@ -613,8 +685,40 @@ export default function MetaAdsPage() {
         </div>
       </div>
 
-      {OAUTH_HEADER_NOTE ? (
-        <p className="text-xs text-(--text-muted)">{OAUTH_HEADER_NOTE}</p>
+      {!metaOAuthConfigured ? (
+        <p className="text-xs text-(--text-muted)">
+          {OAUTH_NOT_CONFIGURED_NOTE}
+        </p>
+      ) : null}
+
+      {oauthErrorNotice ? (
+        <InlineNotice
+          message={oauthErrorNotice}
+          variant="error"
+          ariaLive="assertive"
+          dismissLabel="Dismiss OAuth error"
+          onDismiss={() => setOauthErrorNotice(null)}
+          className="flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-text) bg-(--status-cancelled-bg) px-3 py-2 text-xs text-(--status-cancelled-text)"
+        />
+      ) : null}
+      {oauthStartError ? (
+        <InlineNotice
+          message={oauthStartError}
+          variant="error"
+          ariaLive="assertive"
+          dismissLabel="Dismiss OAuth error"
+          onDismiss={() => setOauthStartError(null)}
+          className="flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-text) bg-(--status-cancelled-bg) px-3 py-2 text-xs text-(--status-cancelled-text)"
+        />
+      ) : null}
+      {oauthSuccessNotice ? (
+        <InlineNotice
+          message={oauthSuccessNotice}
+          variant="success"
+          dismissLabel="Dismiss success notice"
+          onDismiss={() => setOauthSuccessNotice(null)}
+          className="flex items-center justify-between gap-3 rounded-md border border-(--status-delivered-text) bg-(--status-delivered-bg) px-3 py-2 text-xs text-(--status-delivered-text)"
+        />
       ) : null}
 
       {syncError ? (
@@ -670,13 +774,14 @@ export default function MetaAdsPage() {
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <button
                   type="button"
-                  disabled
-                  aria-disabled="true"
-                  title="One-click Facebook OAuth connection is coming soon."
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) opacity-50 disabled:cursor-not-allowed"
+                  onClick={handleStartOAuth}
+                  disabled={!canUpdate || !metaOAuthConfigured || startOAuthMutation.isPending}
+                  aria-disabled={!canUpdate || !metaOAuthConfigured || startOAuthMutation.isPending}
+                  title={metaOAuthConfigured ? undefined : OAUTH_NOT_CONFIGURED_NOTE}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ExternalLink className="size-3.5" aria-hidden="true" />
-                  Continue with Facebook
+                  {startOAuthMutation.isPending ? "Connecting…" : "Continue with Facebook"}
                 </button>
                 {canUpdate ? (
                   <button
@@ -699,9 +804,11 @@ export default function MetaAdsPage() {
               </div>
             }
           />
-          <p className="mt-3 text-center text-xs text-(--text-muted)">
-            One-click Facebook OAuth connection is coming soon.
-          </p>
+          {!metaOAuthConfigured ? (
+            <p className="mt-3 text-center text-xs text-(--text-muted)">
+              {OAUTH_NOT_CONFIGURED_NOTE}
+            </p>
+          ) : null}
         </div>
       ) : (
         <>
@@ -851,6 +958,9 @@ export default function MetaAdsPage() {
               onSave={handleSaveSettings}
               onDisconnect={handleDisconnect}
               onOpenManualConnect={openConnectModal}
+              metaOAuthConfigured={metaOAuthConfigured}
+              isStartingOAuth={startOAuthMutation.isPending}
+              onStartOAuth={handleStartOAuth}
             />
           ) : null}
         </>
@@ -872,6 +982,23 @@ export default function MetaAdsPage() {
           errorMessage={connectError}
           onClose={closeConnectModal}
           onConnected={handleConnect}
+        />
+      ) : null}
+
+      {oauthSessionId ? (
+        <OAuthAccountPickerModal
+          session={oauthSessionQuery.data}
+          isPending={oauthSessionQuery.isPending}
+          isError={oauthSessionQuery.isError}
+          error={oauthSessionQuery.error}
+          isCompleting={completeOAuthMutation.isPending}
+          errorMessage={oauthPickerError}
+          onRetry={() => void oauthSessionQuery.refetch()}
+          onClose={() => {
+            setOauthPickerError(null)
+            clearOAuthSessionParam()
+          }}
+          onComplete={handleCompleteOAuth}
         />
       ) : null}
     </div>

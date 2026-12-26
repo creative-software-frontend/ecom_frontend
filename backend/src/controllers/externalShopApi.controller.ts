@@ -1,5 +1,11 @@
 import type { Request, Response } from "express";
 import type { Prisma } from "../../generated/prisma/client.js";
+import {
+  buildHeadlessLandingPayload,
+  headlessLandingPageSelect,
+  parseLandingProductIds,
+  parseLandingSeo,
+} from "../lib/landingPagePayload.js";
 import { generateShopOrderNumber } from "../lib/orderNumber.js";
 import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
@@ -14,6 +20,7 @@ import {
   InsufficientShopBalanceError,
 } from "../lib/shopOrderFee.js";
 import { sendValidationError } from "../lib/validation.js";
+import { loadShopShell } from "./publicStorefront.controller.js";
 import {
   externalCreateOrderSchema,
   externalProductsQuerySchema,
@@ -147,6 +154,113 @@ export async function listExternalProducts(req: Request, res: Response) {
   }
 }
 
+/** GET /s/:shopSlug/api/landing-pages (and /landing-page) */
+export async function listExternalLandingPages(req: Request, res: Response) {
+  const shop = req.externalShop;
+  if (!shop) return noExternalShop(res);
+
+  try {
+    const rows = await prisma.landingPage.findMany({
+      where: { shopId: shop.id, status: "published" },
+      orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+      select: headlessLandingPageSelect,
+    });
+    const items = rows.map((page) => ({
+      id: page.id,
+      slug: page.slug,
+      title: page.title,
+      template: page.template,
+      isPrimary: page.isPrimary,
+      productIds: parseLandingProductIds(page),
+      seo: parseLandingSeo(page.seoJson),
+      updatedAt: page.updatedAt,
+    }));
+    return res.status(200).json({ success: true, data: { items } });
+  } catch (error) {
+    console.error("Error fetching external landing pages:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+function resolveLandingRef(
+  shopId: number,
+  landingRef: unknown,
+): Prisma.LandingPageWhereInput | null {
+  if (typeof landingRef !== "string") return null;
+  const ref = landingRef.trim().toLowerCase();
+  if (ref.length === 0 || ref.length > 150) return null;
+  if (ref === "primary") {
+    return { shopId, status: "published" };
+  }
+  if (/^[1-9]\d*$/.test(ref)) {
+    const id = Number(ref);
+    return Number.isSafeInteger(id)
+      ? { shopId, status: "published", id }
+      : null;
+  }
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(ref)) return null;
+  return { shopId, status: "published", slug: ref };
+}
+
+/** GET /s/:shopSlug/api/landing-pages/:landingRef (and /landing-page/:landingRef) */
+export async function getExternalLandingPage(req: Request, res: Response) {
+  const shop = req.externalShop;
+  if (!shop) return noExternalShop(res);
+
+  const where = resolveLandingRef(shop.id, req.params.landingRef);
+  if (!where) {
+    return res
+      .status(404)
+      .json({ success: false, message: "Landing page not found" });
+  }
+
+  try {
+    const landingPage = await prisma.landingPage.findFirst({
+      where,
+      orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+      select: headlessLandingPageSelect,
+    });
+    if (!landingPage) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Landing page not found" });
+    }
+
+    const shopShell = await loadShopShell({
+      id: shop.id,
+      name: shop.name,
+      slug: shop.slug,
+      mobile: shop.mobile,
+      address: shop.address,
+    });
+    const headlessPayload = await buildHeadlessLandingPayload(
+      shop,
+      shopShell,
+      landingPage,
+    );
+    if (!headlessPayload) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Landing page not found" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...headlessPayload,
+        checkoutEndpoint: `/s/${shop.slug}/api/orders`,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching external landing page:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
 /** POST /s/:shopSlug/api/orders (and /order) */
 export async function createExternalOrder(req: Request, res: Response) {
   const shop = req.externalShop;
@@ -159,6 +273,20 @@ export async function createExternalOrder(req: Request, res: Response) {
   const data = parsed.data;
 
   try {
+    if (data.landingPageId !== null) {
+      const landingPage = await prisma.landingPage.findFirst({
+        where: { id: data.landingPageId, shopId: shop.id },
+        select: { id: true },
+      });
+      if (!landingPage) {
+        return res.status(422).json({
+          success: false,
+          message: "Validation failed",
+          errors: { landingPageId: "Invalid landing page for this shop." },
+        });
+      }
+    }
+
     const mergedItems = mergeCheckoutItems(data.items);
     const productIds = Array.from(
       new Set(mergedItems.map((item) => item.productId)),
@@ -401,6 +529,7 @@ export async function createExternalOrder(req: Request, res: Response) {
           source: data.source,
           externalOrderId: data.externalOrderId ?? null,
           externalRemark: data.remark ?? null,
+          landingPageId: data.landingPageId,
           shopId: shop.id,
           items: {
             create: pricedItems.map((item) => ({
@@ -429,6 +558,7 @@ export async function createExternalOrder(req: Request, res: Response) {
           source: true,
           externalOrderId: true,
           externalRemark: true,
+          landingPageId: true,
           createdAt: true,
           items: {
             select: {

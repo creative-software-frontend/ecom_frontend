@@ -47,6 +47,9 @@ export type MetaAdsSettings = {
   syncFrequency: MetaSyncFrequency
   attributionWindow: MetaAttributionWindow
   lastSyncedAt: string | null
+  hasAccessToken?: boolean
+  connectionMode?: "manual" | "oauth"
+  tokenExpiresAt?: string | null
   createdAt: string
   updatedAt: string
 }

@@ -70,6 +70,11 @@ export const externalCreateOrderSchema = z.object({
     blankToNull,
     z.string().trim().max(500).nullable().optional(),
   ),
+  landingPageId: z.preprocess(
+    (value) =>
+      value === "" || value === undefined || value === null ? null : value,
+    z.coerce.number().int().positive().nullable(),
+  ),
   source: z.enum(externalOrderSources).default("wordpress"),
 });
 

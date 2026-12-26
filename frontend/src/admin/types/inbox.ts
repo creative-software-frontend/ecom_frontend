@@ -36,6 +36,8 @@ export type InboxChannel = {
   webhookUrl: string | null
   hasAccessToken: boolean
   accessTokenPreview: string
+  connectionMode?: "manual" | "oauth"
+  tokenExpiresAt?: string | null
   createdAt: string
   updatedAt: string
 }

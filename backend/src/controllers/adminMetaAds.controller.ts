@@ -95,6 +95,9 @@ function serializeSettings(settings: MetaAdsSettings) {
     targetRealCpaBdt: settings.targetRealCpaBdt,
     syncFrequency: settings.syncFrequency,
     attributionWindow: settings.attributionWindow,
+    hasAccessToken: settings.accessTokenEncrypted !== null,
+    connectionMode: settings.connectionMode,
+    tokenExpiresAt: settings.tokenExpiresAt,
     lastSyncedAt: settings.lastSyncedAt,
     createdAt: settings.createdAt,
     updatedAt: settings.updatedAt,
@@ -430,6 +433,7 @@ export async function connectMetaAds(req: Request, res: Response) {
           accountName,
           adAccountId,
           ...(usdRate !== undefined ? { usdRate } : {}),
+          connectionMode: "manual",
           lastSyncedAt: now,
         },
         update: {
@@ -437,6 +441,7 @@ export async function connectMetaAds(req: Request, res: Response) {
           accountName,
           adAccountId,
           ...(usdRate !== undefined ? { usdRate } : {}),
+          connectionMode: "manual",
           lastSyncedAt: now,
         },
       });
@@ -463,8 +468,19 @@ export async function disconnectMetaAds(req: Request, res: Response) {
   try {
     const settings = await prisma.metaAdsSettings.upsert({
       where: { shopId },
-      create: { shopId, connected: false },
-      update: { connected: false },
+      create: {
+        shopId,
+        connected: false,
+        accessTokenEncrypted: null,
+        tokenExpiresAt: null,
+        connectionMode: "manual",
+      },
+      update: {
+        connected: false,
+        accessTokenEncrypted: null,
+        tokenExpiresAt: null,
+        connectionMode: "manual",
+      },
     });
     return res.json({ success: true, data: serializeSettings(settings) });
   } catch {

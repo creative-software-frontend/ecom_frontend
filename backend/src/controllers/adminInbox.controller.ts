@@ -76,6 +76,8 @@ function toSafeChannel(row: InboxChannel) {
     webhookUrl: row.webhookUrl,
     hasAccessToken: row.accessTokenEncrypted !== null,
     accessTokenPreview: maskSecret(row.accessTokenEncrypted).preview,
+    connectionMode: row.connectionMode,
+    tokenExpiresAt: row.tokenExpiresAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

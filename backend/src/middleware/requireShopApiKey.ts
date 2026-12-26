@@ -45,7 +45,15 @@ export async function requireShopApiKey(
   try {
     const shop = await prisma.shop.findUnique({
       where: { slug: shopSlug },
-      select: { id: true, name: true, slug: true, status: true, apiKeyHash: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        status: true,
+        apiKeyHash: true,
+        mobile: true,
+        address: true,
+      },
     });
 
     if (!shop || !shop.apiKeyHash) {
@@ -66,7 +74,13 @@ export async function requireShopApiKey(
         .json({ success: false, message: "This shop is currently inactive." });
     }
 
-    req.externalShop = { id: shop.id, name: shop.name };
+    req.externalShop = {
+      id: shop.id,
+      name: shop.name,
+      slug: shop.slug,
+      mobile: shop.mobile,
+      address: shop.address,
+    };
     return next();
   } catch (error) {
     console.error("Error verifying shop API key:", error);

@@ -31,6 +31,7 @@ import { ApiError } from "../../api/client"
 import { getErrorMessage } from "../../lib/errors"
 import { invalidateCompanyInfo } from "@/lib/companyInfo"
 import PlatformSmsTab from "../../components/super-admin/PlatformSmsTab"
+import PlatformOAuthTab from "../../components/super-admin/PlatformOAuthTab"
 
 const SUPER_COMPANY_INFO_KEY = ["admin", "super", "company-info"] as const
 
@@ -158,9 +159,9 @@ function toPayload(values: FormValues): CompanyInfo {
 
 export default function PlatformSettingsPage() {
   const queryClient = useQueryClient()
-  const [activeTab, setActiveTab] = useState<"general" | "platform-sms">(
-    "general"
-  )
+  const [activeTab, setActiveTab] = useState<
+    "general" | "platform-sms" | "oauth-apps"
+  >("general")
   const [notice, setNotice] = useState<{
     variant: "success" | "error"
     message: string
@@ -290,6 +291,7 @@ export default function PlatformSettingsPage() {
           [
             ["general", "General"],
             ["platform-sms", "Platform SMS"],
+            ["oauth-apps", "OAuth Apps"],
           ] as const
         ).map(([id, label]) => {
           const selected = activeTab === id
@@ -513,8 +515,10 @@ export default function PlatformSettingsPage() {
           </>
         )}
         </>
-        ) : (
+        ) : activeTab === "platform-sms" ? (
           <PlatformSmsTab />
+        ) : (
+          <PlatformOAuthTab />
         )}
       </div>
     </div>

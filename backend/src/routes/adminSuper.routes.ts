@@ -65,6 +65,11 @@ import {
   listSuperDemoRequests,
   updateSuperDemoRequest,
 } from "../controllers/demoRequest.controller.js";
+import {
+  disconnectPlatformOAuthProvider,
+  getPlatformOAuthConfig,
+  updatePlatformOAuthConfig,
+} from "../controllers/adminSuperOAuthConfig.controller.js";
 
 const router = Router();
 const rechargeRouter = Router();
@@ -159,5 +164,10 @@ router.patch("/sms-gateway/toggle", togglePlatformSmsGateway);
 router.patch("/sms-gateway/otp-settings", updatePlatformOtpSettings);
 router.post("/sms-gateway/test", testPlatformSmsGateway);
 router.delete("/sms-gateway", disconnectPlatformSmsGateway);
+
+// Platform OAuth App configuration — singleton, Super Admin only
+router.get("/oauth-config", getPlatformOAuthConfig);
+router.put("/oauth-config", updatePlatformOAuthConfig);
+router.delete("/oauth-config/:provider", disconnectPlatformOAuthProvider);
 
 export default router;

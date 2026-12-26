@@ -119,6 +119,9 @@ const AUDIT_ACTION_CATEGORY: Record<AuditAction, "shop" | "user"> = {
   "demo_request.update": "user",
   "demo_request.delete": "user",
   "platform.company_info.update": "user",
+  "platform.oauth_config.update": "user",
+  "meta_ads.oauth_connect": "shop",
+  "inbox.oauth_connect": "shop",
   "upload.image": "shop",
   "ownership.document_upload": "shop",
   "ownership.submit": "shop",
@@ -236,6 +239,9 @@ export type AuditAction =
   | "demo_request.update"
   | "demo_request.delete"
   | "platform.company_info.update"
+  | "platform.oauth_config.update"
+  | "meta_ads.oauth_connect"
+  | "inbox.oauth_connect"
   | "upload.image"
   | "ownership.document_upload"
   | "ownership.submit"

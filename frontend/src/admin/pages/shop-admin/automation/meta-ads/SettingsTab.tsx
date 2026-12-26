@@ -26,6 +26,9 @@ type SettingsTabProps = {
   onSave: (input: MetaUpdateSettingsInput, onDone?: () => void) => void
   onDisconnect: (onDone?: () => void) => void
   onOpenManualConnect: () => void
+  metaOAuthConfigured: boolean
+  isStartingOAuth: boolean
+  onStartOAuth: () => void
 }
 
 const inputClassName =
@@ -42,8 +45,8 @@ const ATTRIBUTION_WINDOW_OPTIONS: { value: MetaAttributionWindow; label: string 
   { value: "1d_click", label: "1-day click" },
 ]
 
-const OAUTH_NOTE =
-  "Meta OAuth redirect is coming soon — Facebook app credentials are not configured on this server yet."
+const OAUTH_NOT_CONFIGURED_NOTE =
+  "Meta OAuth is not configured yet — ask Platform Admin to set up Meta App credentials, or use Manual setup (Preview)."
 
 function parseRate(
   raw: string,
@@ -80,6 +83,9 @@ export function SettingsTab({
   onSave,
   onDisconnect,
   onOpenManualConnect,
+  metaOAuthConfigured,
+  isStartingOAuth,
+  onStartOAuth,
 }: SettingsTabProps) {
   // Null-override form state: no useEffect syncing from server state.
   const [draft, setDraft] = useState<MetaUpdateSettingsInput | null>(null)
@@ -417,8 +423,12 @@ export function SettingsTab({
               </div>
             </div>
             <StatusBadge
-              variant={connected ? "success" : "inactive"}
-              label={connected ? "Connected" : "Disconnected"}
+              variant={settings?.connectionMode === "oauth" ? "success" : "info"}
+              label={
+                settings?.connectionMode === "oauth"
+                  ? "Facebook OAuth"
+                  : "Manual preview"
+              }
             />
           </div>
 
@@ -440,15 +450,20 @@ export function SettingsTab({
           <div className="mt-4 space-y-2">
             <button
               type="button"
-              disabled
-              aria-disabled="true"
-              title={OAUTH_NOTE}
-              className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) opacity-50 disabled:cursor-not-allowed"
+              onClick={onStartOAuth}
+              disabled={!canUpdate || !metaOAuthConfigured || isStartingOAuth}
+              aria-disabled={!canUpdate || !metaOAuthConfigured || isStartingOAuth}
+              title={metaOAuthConfigured ? undefined : OAUTH_NOT_CONFIGURED_NOTE}
+              className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ExternalLink className="size-3.5" aria-hidden="true" />
-              Continue with Facebook
+              {isStartingOAuth ? "Connecting…" : "Continue with Facebook"}
             </button>
-            <p className="text-xs text-(--text-muted)">{OAUTH_NOTE}</p>
+            {!metaOAuthConfigured ? (
+              <p className="text-xs text-(--text-muted)">
+                {OAUTH_NOT_CONFIGURED_NOTE}
+              </p>
+            ) : null}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {canUpdate ? (
