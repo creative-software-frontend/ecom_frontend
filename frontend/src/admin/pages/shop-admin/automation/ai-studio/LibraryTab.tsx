@@ -2,40 +2,62 @@ import { useEffect, useState } from "react"
 import { Check, Copy, Trash2 } from "lucide-react"
 import { ConfirmationDialog } from "../../../../components/common/ConfirmationDialog"
 import { EmptyState } from "../../../../components/common/EmptyState"
+import { ErrorState } from "../../../../components/common/ErrorState"
+import { LoadingState } from "../../../../components/common/LoadingState"
 import {
   angleLabel,
   languageLabel,
   modeLabel,
   toneLabel,
-  type LibraryItem,
-  type WriteMode,
-} from "./aiStudioMock"
-
-type LibraryFilter = "all" | WriteMode
+  type AiContentItem,
+  type AiLibraryCounts,
+  type AiLibraryFilter,
+} from "../../../../types/aiStudio"
 
 type LibraryTabProps = {
-  items: LibraryItem[]
-  onDelete: (id: string) => void
+  filter: AiLibraryFilter
+  onFilterChange: (filter: AiLibraryFilter) => void
+  items: AiContentItem[]
+  counts: AiLibraryCounts
+  isLoading: boolean
+  errorMessage: string | null
+  onRetry: () => void
+  canDelete: boolean
+  isDeleting: boolean
+  deleteError: string | null
+  onDeleteConfirm: (id: number, onSuccess: () => void) => void
   onGoToWrite: () => void
 }
 
-const FILTERS: { key: LibraryFilter; label: string }[] = [
+const FILTERS: { key: AiLibraryFilter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "ad_copy", label: "Ad copy" },
   { key: "video_script", label: "Scripts" },
   { key: "hooks", label: "Hooks" },
 ]
 
-function filterLabel(key: LibraryFilter): string {
+function filterLabel(key: AiLibraryFilter): string {
   const match = FILTERS.find((filter) => filter.key === key)
   return match ? match.label : "All"
 }
 
-export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
-  const [filter, setFilter] = useState<LibraryFilter>("all")
-  const [pendingDelete, setPendingDelete] = useState<LibraryItem | null>(null)
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [copyErrorId, setCopyErrorId] = useState<string | null>(null)
+export function LibraryTab({
+  filter,
+  onFilterChange,
+  items,
+  counts,
+  isLoading,
+  errorMessage,
+  onRetry,
+  canDelete,
+  isDeleting,
+  deleteError,
+  onDeleteConfirm,
+  onGoToWrite,
+}: LibraryTabProps) {
+  const [pendingDelete, setPendingDelete] = useState<AiContentItem | null>(null)
+  const [copiedId, setCopiedId] = useState<number | null>(null)
+  const [copyErrorId, setCopyErrorId] = useState<number | null>(null)
 
   useEffect(() => {
     if (!copiedId) return
@@ -43,16 +65,7 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
     return () => window.clearTimeout(timer)
   }, [copiedId])
 
-  const counts: Record<LibraryFilter, number> = {
-    all: items.length,
-    ad_copy: items.filter((item) => item.mode === "ad_copy").length,
-    video_script: items.filter((item) => item.mode === "video_script").length,
-    hooks: items.filter((item) => item.mode === "hooks").length,
-  }
-
-  const visibleItems = filter === "all" ? items : items.filter((item) => item.mode === filter)
-
-  const handleCopy = async (item: LibraryItem) => {
+  const handleCopy = async (item: AiContentItem) => {
     const text = `${item.title}\n\n${item.body}`
     try {
       await navigator.clipboard.writeText(text)
@@ -66,8 +79,7 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
 
   const handleConfirmDelete = () => {
     if (!pendingDelete) return
-    onDelete(pendingDelete.id)
-    setPendingDelete(null)
+    onDeleteConfirm(pendingDelete.id, () => setPendingDelete(null))
   }
 
   return (
@@ -80,8 +92,8 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
           </p>
         </div>
         <div className="text-xs text-(--text-muted)">
-          <span className="font-medium text-(--text-primary) tabular-nums">{items.length}</span>{" "}
-          saved {items.length === 1 ? "item" : "items"}
+          <span className="font-medium text-(--text-primary) tabular-nums">{counts.all}</span>{" "}
+          saved {counts.all === 1 ? "item" : "items"}
         </div>
       </div>
 
@@ -93,7 +105,7 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
               key={item.key}
               type="button"
               aria-pressed={active}
-              onClick={() => setFilter(item.key)}
+              onClick={() => onFilterChange(item.key)}
               className={[
                 "inline-flex h-8 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors",
                 active
@@ -108,7 +120,20 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
         })}
       </div>
 
-      {visibleItems.length === 0 ? (
+      {isLoading ? (
+        <LoadingState className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10 text-center text-sm text-(--text-muted)">
+          Loading saved library...
+        </LoadingState>
+      ) : errorMessage ? (
+        <ErrorState
+          message={errorMessage}
+          onRetry={onRetry}
+          role="alert"
+          className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10 text-center"
+          messageClassName="text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-4 inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover)"
+        />
+      ) : items.length === 0 ? (
         <div className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10">
           <EmptyState
             title={filter === "all" ? "Nothing saved yet" : `No ${filterLabel(filter).toLowerCase()} saved`}
@@ -133,7 +158,7 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {visibleItems.map((item) => {
+          {items.map((item) => {
             const isCopied = copiedId === item.id
             const copyFailed = copyErrorId === item.id
             return (
@@ -172,12 +197,13 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
                       ) : (
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
-                      {isCopied ? "Copied" : "Copy"}
+                      {isCopied ? "Copied" : copyFailed ? "Copy failed" : "Copy"}
                     </button>
                     <button
                       type="button"
                       onClick={() => setPendingDelete(item)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--status-cancelled-text) transition-colors hover:bg-(--bg-surface-hover)"
+                      disabled={!canDelete}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--status-cancelled-text) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-60"
                       aria-label={`Delete ${item.title}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -208,17 +234,19 @@ export function LibraryTab({ items, onDelete, onGoToWrite }: LibraryTabProps) {
         description={
           pendingDelete ? (
             <span>
-              <span className="font-medium">{pendingDelete.title}</span> will be removed from your
-              library. This is a local preview action and cannot be undone.
+              <span className="font-medium">{pendingDelete.title}</span> will be permanently removed
+              from your saved library. This action cannot be undone.
             </span>
           ) : (
-            "This item will be removed from your library."
+            "This item will be permanently removed from your saved library."
           )
         }
         confirmLabel="Delete"
         cancelLabel="Cancel"
         variant="danger"
         icon={Trash2}
+        isPending={isDeleting}
+        errorMessage={deleteError}
         onCancel={() => setPendingDelete(null)}
         onConfirm={handleConfirmDelete}
       />

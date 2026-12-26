@@ -10,13 +10,11 @@ import {
   Wallet,
 } from "lucide-react"
 import { EmptyState } from "../../../../components/common/EmptyState"
-import {
-  formatBdt,
-  getProductById,
-  MOCK_PRODUCTS,
-  type CreativeSize,
-  type MockProduct,
-} from "./aiStudioMock"
+import { ErrorState } from "../../../../components/common/ErrorState"
+import { LoadingState } from "../../../../components/common/LoadingState"
+import { formatAiBdt, type AiStudioProduct } from "../../../../types/aiStudio"
+
+type CreativeSize = "1:1" | "9:16" | "1.91:1"
 
 const PREVIEW_NOTICE =
   "Preview mode: PNG/ZIP export will be enabled once connected to the image generator."
@@ -61,7 +59,9 @@ function SegmentedPills<T extends string | number>({
 }: SegmentedPillsProps<T>) {
   return (
     <fieldset>
-      <legend className="text-xs font-medium text-(--text-primary)">{legend}</legend>
+      <legend className="text-xs font-medium text-(--text-primary)">
+        {legend}
+      </legend>
       <div className="mt-2 flex flex-wrap gap-2">
         {options.map((option) => {
           const selected = value === option.value
@@ -87,7 +87,7 @@ function SegmentedPills<T extends string | number>({
   )
 }
 
-function productIcon(product: MockProduct) {
+function productIcon(product: AiStudioProduct) {
   if (product.category === "Electronics") return Headphones
   if (product.category === "Grocery") return Coffee
   if (product.category === "Accessories") return Wallet
@@ -96,7 +96,7 @@ function productIcon(product: MockProduct) {
 }
 
 type CreativeCardProps = {
-  product: MockProduct
+  product: AiStudioProduct
   index: number
   size: CreativeSize
   headline: string
@@ -143,7 +143,9 @@ function CreativeCard({
           <Tag className="h-3 w-3" aria-hidden="true" />
           {templateLabel}
         </span>
-        <span className="text-[10px] tabular-nums text-(--text-muted)">#{index + 1}</span>
+        <span className="text-[10px] text-(--text-muted) tabular-nums">
+          #{index + 1}
+        </span>
       </div>
 
       <div
@@ -159,7 +161,9 @@ function CreativeCard({
           ].join(" ")}
         >
           <Icon
-            className={split ? "h-8 w-8 text-(--primary)" : "h-5 w-5 text-(--primary)"}
+            className={
+              split ? "h-8 w-8 text-(--primary)" : "h-5 w-5 text-(--primary)"
+            }
             aria-hidden="true"
           />
         </div>
@@ -172,7 +176,7 @@ function CreativeCard({
 
         <figcaption
           className={[
-            "text-xs font-semibold leading-snug text-(--text-primary)",
+            "text-xs leading-snug font-semibold text-(--text-primary)",
             priceFocus ? "text-sm" : "",
           ].join(" ")}
         >
@@ -183,11 +187,11 @@ function CreativeCard({
         {showPrice ? (
           <p
             className={[
-              "font-semibold tabular-nums text-(--text-primary)",
+              "font-semibold text-(--text-primary) tabular-nums",
               priceFocus ? "text-lg" : "text-sm",
             ].join(" ")}
           >
-            {formatBdt(product.priceBdt)}
+            {formatAiBdt(product.priceBdt)}
           </p>
         ) : null}
 
@@ -205,7 +209,9 @@ function CreativeCard({
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-(--border-light) px-3 py-2">
-        <span className="truncate text-[10px] text-(--text-muted)">{product.name}</span>
+        <span className="truncate text-[10px] text-(--text-muted)">
+          {product.name}
+        </span>
         <button
           type="button"
           onClick={onDownload}
@@ -220,11 +226,22 @@ function CreativeCard({
 }
 
 type CreativeKitTabProps = {
+  products: AiStudioProduct[]
+  isLoading: boolean
+  errorMessage: string | null
+  onRetry: () => void
   selectedProductId: number | null
   onProductChange: (id: number | null) => void
 }
 
-export function CreativeKitTab({ selectedProductId, onProductChange }: CreativeKitTabProps) {
+export function CreativeKitTab({
+  products,
+  isLoading,
+  errorMessage,
+  onRetry,
+  selectedProductId,
+  onProductChange,
+}: CreativeKitTabProps) {
   const [count, setCount] = useState<PreviewCount>(4)
   const [size, setSize] = useState<CreativeSize>("1:1")
   const [headline, setHeadline] = useState("")
@@ -233,43 +250,68 @@ export function CreativeKitTab({ selectedProductId, onProductChange }: CreativeK
   const [freeDelivery, setFreeDelivery] = useState(false)
   const [previewNotice, setPreviewNotice] = useState("")
 
-  const selectedProduct = getProductById(selectedProductId)
-  const countOptions: readonly PillOption<PreviewCount>[] = COUNT_OPTIONS.map((value) => ({
-    value,
-    label: String(value),
-  }))
+  const selectedProduct = products.find(
+    (product) => product.id === selectedProductId
+  )
+  const countOptions: readonly PillOption<PreviewCount>[] = COUNT_OPTIONS.map(
+    (value) => ({
+      value,
+      label: String(value),
+    })
+  )
 
   const showPreviewNotice = () => setPreviewNotice(PREVIEW_NOTICE)
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
       <section className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
-        <h2 className="text-base font-semibold text-(--text-primary)">Creative Kit</h2>
+        <h2 className="text-base font-semibold text-(--text-primary)">
+          Creative Kit
+        </h2>
         <p className="mt-1 text-xs text-(--text-muted)">
           Free designs (no AI) — previewed instantly from your product data.
         </p>
 
         <div className="mt-5 space-y-5">
           <div>
-            <label htmlFor="creative-product" className="text-xs font-medium text-(--text-primary)">
+            <label
+              htmlFor="creative-product"
+              className="text-xs font-medium text-(--text-primary)"
+            >
               Product
             </label>
-            <select
-              id="creative-product"
-              value={selectedProductId ?? ""}
-              onChange={(event) => {
-                const value = event.target.value
-                onProductChange(value === "" ? null : Number(value))
-              }}
-              className="mt-2 h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-sm text-(--text-primary)"
-            >
-              <option value="">— Choose a product —</option>
-              {MOCK_PRODUCTS.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name}
-                </option>
-              ))}
-            </select>
+            {errorMessage ? (
+              <ErrorState
+                message={errorMessage}
+                onRetry={onRetry}
+                role="alert"
+                className="mt-2 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+                messageClassName="text-xs"
+                buttonClassName="mt-2 inline-flex h-7 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-primary)"
+                retryLabel="Retry"
+              />
+            ) : isLoading ? (
+              <LoadingState className="mt-2 flex h-9 items-center rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs text-(--text-muted)">
+                Loading products...
+              </LoadingState>
+            ) : (
+              <select
+                id="creative-product"
+                value={selectedProductId ?? ""}
+                onChange={(event) => {
+                  const value = event.target.value
+                  onProductChange(value === "" ? null : Number(value))
+                }}
+                className="mt-2 h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-sm text-(--text-primary)"
+              >
+                <option value="">— Choose a product —</option>
+                {products.map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {product.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <SegmentedPills
@@ -287,7 +329,10 @@ export function CreativeKitTab({ selectedProductId, onProductChange }: CreativeK
           />
 
           <div>
-            <label htmlFor="creative-headline" className="text-xs font-medium text-(--text-primary)">
+            <label
+              htmlFor="creative-headline"
+              className="text-xs font-medium text-(--text-primary)"
+            >
               Headline (optional)
             </label>
             <input
@@ -301,7 +346,10 @@ export function CreativeKitTab({ selectedProductId, onProductChange }: CreativeK
           </div>
 
           <div>
-            <label htmlFor="creative-offer" className="text-xs font-medium text-(--text-primary)">
+            <label
+              htmlFor="creative-offer"
+              className="text-xs font-medium text-(--text-primary)"
+            >
               Offer badge (optional)
             </label>
             <input
@@ -360,17 +408,45 @@ export function CreativeKitTab({ selectedProductId, onProductChange }: CreativeK
       <section className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-(--text-primary)">Live preview</h3>
+            <h3 className="text-sm font-semibold text-(--text-primary)">
+              Live preview
+            </h3>
             <p className="mt-1 text-xs text-(--text-muted)">
               Templates update instantly from your product and design choices.
             </p>
           </div>
           {selectedProduct ? (
-            <span className="text-xs tabular-nums text-(--text-muted)">{count} designs</span>
+            <span className="text-xs text-(--text-muted) tabular-nums">
+              {count} designs
+            </span>
           ) : null}
         </div>
 
-        {!selectedProduct ? (
+        {isLoading ? (
+          <LoadingState className="rounded-md border border-(--border-light) bg-(--bg-app) px-6 py-10 text-center text-sm text-(--text-muted)">
+            Loading your products...
+          </LoadingState>
+        ) : errorMessage ? (
+          <ErrorState
+            message={errorMessage}
+            onRetry={onRetry}
+            role="alert"
+            className="rounded-md border border-(--border-light) bg-(--bg-app) px-6 py-10 text-center"
+            messageClassName="text-sm text-(--status-cancelled-text)"
+            buttonClassName="mt-4 inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover)"
+          />
+        ) : products.length === 0 ? (
+          <div className="rounded-md border border-(--border-light) bg-(--bg-app) px-6 py-10">
+            <EmptyState
+              title="No active products found. Add products to your catalog to preview creatives."
+              description="Your free, product-aware designs will appear here once you have active products."
+              titleClassName="text-sm font-medium text-(--text-primary)"
+              descriptionClassName="mx-auto mt-1 max-w-sm text-xs text-(--text-muted)"
+              className="text-center"
+              wrapper={false}
+            />
+          </div>
+        ) : !selectedProduct ? (
           <div className="rounded-md border border-(--border-light) bg-(--bg-app) px-6 py-10">
             <EmptyState
               title="Choose a product to preview your creative templates instantly."
@@ -382,7 +458,7 @@ export function CreativeKitTab({ selectedProductId, onProductChange }: CreativeK
             />
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-3">
             {Array.from({ length: count }, (_, index) => (
               <CreativeCard
                 key={`${selectedProduct.id}-${index}`}

@@ -9,54 +9,66 @@ import {
   BookmarkCheck,
 } from "lucide-react"
 import { EmptyState } from "../../../../components/common/EmptyState"
+import { ErrorState } from "../../../../components/common/ErrorState"
 import { InlineNotice } from "../../../../components/common/InlineNotice"
+import { LoadingState } from "../../../../components/common/LoadingState"
 import {
-  MOCK_PRODUCTS,
   angleLabel,
-  generateMockResults,
+  getAiContentKey,
   languageLabel,
   modeLabel,
   toneLabel,
-  type Angle,
-  type GeneratedItem,
-  type Language,
-  type Tone,
-  type WriteMode,
-} from "./aiStudioMock"
+  type AiAngle,
+  type AiGeneratedDraft,
+  type AiLanguage,
+  type AiStudioProduct,
+  type AiTone,
+  type AiWriteMode,
+} from "../../../../types/aiStudio"
 
 type WriteTabProps = {
-  mode: WriteMode
+  mode: AiWriteMode
   productId: number | null
   topic: string
-  angle: Angle
-  language: Language
-  tone: Tone
+  angle: AiAngle
+  language: AiLanguage
+  tone: AiTone
   count: 1 | 3 | 5
+  products: AiStudioProduct[]
+  productsLoading: boolean
+  productsError: string | null
+  onRetryProducts: () => void
   usedToday: number
   dailyLimit: number
-  results: GeneratedItem[]
-  savedIds: Set<string>
-  onModeChange: (mode: WriteMode) => void
+  results: AiGeneratedDraft[]
+  savedKeys: Set<string>
+  isGenerating: boolean
+  generateError: string | null
+  savingKey: string | null
+  saveError: string | null
+  canUpdate: boolean
+  canCreate: boolean
+  onModeChange: (mode: AiWriteMode) => void
   onProductChange: (productId: number | null) => void
   onTopicChange: (topic: string) => void
-  onAngleChange: (angle: Angle) => void
-  onLanguageChange: (language: Language) => void
-  onToneChange: (tone: Tone) => void
+  onAngleChange: (angle: AiAngle) => void
+  onLanguageChange: (language: AiLanguage) => void
+  onToneChange: (tone: AiTone) => void
   onCountChange: (count: 1 | 3 | 5) => void
-  onGenerate: (items: GeneratedItem[]) => void
-  onSave: (item: GeneratedItem) => void
+  onGenerate: () => void
+  onSave: (draft: AiGeneratedDraft) => void
   onOpenSettings: () => void
 }
 
-const MODE_OPTIONS: { value: WriteMode; label: string; icon: typeof PenLine }[] = [
+const MODE_OPTIONS: { value: AiWriteMode; label: string; icon: typeof PenLine }[] = [
   { value: "ad_copy", label: "Ad copy", icon: PenLine },
   { value: "video_script", label: "Video script", icon: Clapperboard },
   { value: "hooks", label: "Hooks", icon: Sparkles },
 ]
 
-const ANGLES: Angle[] = ["offer", "problem_solution", "social_proof", "urgency", "story"]
-const LANGUAGES: Language[] = ["bangla_english", "bangla", "english"]
-const TONES: Tone[] = ["friendly", "premium", "funny", "urgent"]
+const ANGLES: AiAngle[] = ["offer", "problem_solution", "social_proof", "urgency", "story"]
+const LANGUAGES: AiLanguage[] = ["bangla_english", "bangla", "english"]
+const TONES: AiTone[] = ["friendly", "premium", "funny", "urgent"]
 const COUNTS: Array<1 | 3 | 5> = [1, 3, 5]
 
 function SegmentedButton({
@@ -96,10 +108,20 @@ export function WriteTab({
   language,
   tone,
   count,
+  products,
+  productsLoading,
+  productsError,
+  onRetryProducts,
   usedToday,
   dailyLimit,
   results,
-  savedIds,
+  savedKeys,
+  isGenerating,
+  generateError,
+  savingKey,
+  saveError,
+  canUpdate,
+  canCreate,
   onModeChange,
   onProductChange,
   onTopicChange,
@@ -111,40 +133,34 @@ export function WriteTab({
   onSave,
   onOpenSettings,
 }: WriteTabProps) {
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [copyErrorId, setCopyErrorId] = useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [copyErrorKey, setCopyErrorKey] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!copiedId) return
-    const timer = window.setTimeout(() => setCopiedId(null), 1600)
+    if (!copiedKey) return
+    const timer = window.setTimeout(() => setCopiedKey(null), 1600)
     return () => window.clearTimeout(timer)
-  }, [copiedId])
+  }, [copiedKey])
 
   const limitReached = usedToday >= dailyLimit
+  const writeDisabled = limitReached || isGenerating || !canUpdate
+  const writeLabel = !canUpdate
+    ? "No permission"
+    : isGenerating
+      ? "Writing..."
+      : limitReached
+        ? "Daily limit reached"
+        : "Write it"
 
-  const handleWrite = () => {
-    if (limitReached) return
-    const items = generateMockResults({
-      mode,
-      productId,
-      topic,
-      angle,
-      language,
-      tone,
-      count,
-    })
-    onGenerate(items)
-  }
-
-  const handleCopy = async (item: GeneratedItem) => {
+  const handleCopy = async (item: AiGeneratedDraft, key: string) => {
     const text = `${item.title}\n\n${item.body}`
     try {
       await navigator.clipboard.writeText(text)
-      setCopiedId(item.id)
-      setCopyErrorId(null)
+      setCopiedKey(key)
+      setCopyErrorKey(null)
     } catch {
-      setCopyErrorId(item.id)
-      setCopiedId(null)
+      setCopyErrorKey(key)
+      setCopiedKey(null)
     }
   }
 
@@ -174,22 +190,38 @@ export function WriteTab({
             >
               Product
             </label>
-            <select
-              id="ai-studio-product"
-              value={productId == null ? "" : String(productId)}
-              onChange={(event) => {
-                const value = event.target.value
-                onProductChange(value === "" ? null : Number(value))
-              }}
-              className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none transition-colors focus:border-(--primary)"
-            >
-              <option value="">— No product (write about a topic) —</option>
-              {MOCK_PRODUCTS.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name}
-                </option>
-              ))}
-            </select>
+            {productsError ? (
+              <ErrorState
+                message={productsError}
+                onRetry={onRetryProducts}
+                role="alert"
+                className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+                messageClassName="text-xs"
+                buttonClassName="mt-2 inline-flex h-7 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-2 text-xs font-medium text-(--text-primary)"
+                retryLabel="Retry"
+              />
+            ) : productsLoading ? (
+              <LoadingState className="flex h-9 items-center rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs text-(--text-muted)">
+                Loading products...
+              </LoadingState>
+            ) : (
+              <select
+                id="ai-studio-product"
+                value={productId == null ? "" : String(productId)}
+                onChange={(event) => {
+                  const value = event.target.value
+                  onProductChange(value === "" ? null : Number(value))
+                }}
+                className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none transition-colors focus:border-(--primary)"
+              >
+                <option value="">— No product (write about a topic) —</option>
+                {products.map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {product.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>
@@ -202,6 +234,7 @@ export function WriteTab({
             <input
               id="ai-studio-topic"
               type="text"
+              maxLength={200}
               value={topic}
               onChange={(event) => onTopicChange(event.target.value)}
               placeholder="Eid collection, free delivery inside Dhaka"
@@ -267,17 +300,26 @@ export function WriteTab({
 
           <button
             type="button"
-            onClick={handleWrite}
-            disabled={limitReached}
+            onClick={onGenerate}
+            disabled={writeDisabled}
             className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-(--primary) px-4 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {limitReached ? "Daily limit reached" : "Write it"}
+            {writeLabel}
           </button>
+
+          {generateError ? (
+            <div
+              role="alert"
+              className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+            >
+              {generateError}
+            </div>
+          ) : null}
 
           <InlineNotice
             variant="success"
-            message="Preview mode is active. Generated results are sample content so you can test the flow before connecting AI."
+            message="Template preview mode is active. Drafts are generated by the server from your real product data without external AI API calls."
             onDismiss={onOpenSettings}
             dismissLabel="Open AI Studio settings"
             dismissText="Open Settings"
@@ -312,6 +354,15 @@ export function WriteTab({
           ) : null}
         </div>
 
+        {saveError ? (
+          <div
+            role="alert"
+            className="mb-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+          >
+            {saveError}
+          </div>
+        ) : null}
+
         {results.length === 0 ? (
           <div className="rounded-md border border-(--border-light) bg-(--bg-app) px-6 py-12">
             <EmptyState
@@ -324,13 +375,23 @@ export function WriteTab({
           </div>
         ) : (
           <div className="space-y-3">
-            {results.map((item) => {
-              const isSaved = savedIds.has(item.id)
-              const isCopied = copiedId === item.id
-              const copyFailed = copyErrorId === item.id
+            {results.map((item, index) => {
+              const key = getAiContentKey(item)
+              const isSaved = savedKeys.has(key)
+              const isSaving = savingKey === key
+              const isCopied = copiedKey === key
+              const copyFailed = copyErrorKey === key
+              const saveDisabled = isSaved || isSaving || !canCreate
+              const saveLabel = isSaving
+                ? "Saving..."
+                : isSaved
+                  ? "Saved"
+                  : !canCreate
+                    ? "No permission"
+                    : "Save"
               return (
                 <article
-                  key={item.id}
+                  key={`${item.createdAt}-${index}`}
                   className="rounded-md border border-(--border-light) bg-(--bg-app) p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -355,7 +416,7 @@ export function WriteTab({
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => void handleCopy(item)}
+                        onClick={() => void handleCopy(item, key)}
                         className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
                       >
                         {isCopied ? (
@@ -368,9 +429,9 @@ export function WriteTab({
                       <button
                         type="button"
                         onClick={() => onSave(item)}
-                        disabled={isSaved}
+                        disabled={saveDisabled}
                         className={[
-                          "inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors",
+                          "inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                           isSaved
                             ? "border-(--border-light) bg-(--bg-surface) text-(--text-muted)"
                             : "border-(--primary) bg-(--primary-soft) text-(--primary) hover:bg-(--bg-surface)",
@@ -381,7 +442,7 @@ export function WriteTab({
                         ) : (
                           <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        {isSaved ? "Saved" : "Save"}
+                        {saveLabel}
                       </button>
                     </div>
                   </div>

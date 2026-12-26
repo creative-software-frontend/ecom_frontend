@@ -15,7 +15,9 @@ type AccountLimitsTabProps = {
   onSave: (next: MetaAccountLimits) => void
 }
 
-function healthBadgeVariant(health: MetaAccountLimits["accountHealth"]): StatusBadgeVariant {
+function healthBadgeVariant(
+  health: MetaAccountLimits["accountHealth"]
+): StatusBadgeVariant {
   if (health === "healthy") return "success"
   if (health === "warning") return "warning"
   return "danger"
@@ -65,7 +67,7 @@ function ProgressBar({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-(--text-primary)">{label}</p>
-        <p className="text-xs font-medium tabular-nums text-(--text-primary)">
+        <p className="text-xs font-medium text-(--text-primary) tabular-nums">
           {safeValue.toFixed(1)}% used
         </p>
       </div>
@@ -84,7 +86,8 @@ function ProgressBar({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-(--text-muted)">
         <span className="tabular-nums">
-          <span className="font-medium text-(--text-primary)">{usedLabel}</span> of {capLabel}
+          <span className="font-medium text-(--text-primary)">{usedLabel}</span>{" "}
+          of {capLabel}
         </span>
         <span className="tabular-nums">
           {usedBdtLabel} / {capBdtLabel}
@@ -141,7 +144,7 @@ function SwitchRow({
                 "relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors",
                 checked
                   ? "border-(--primary) bg-(--primary)"
-                  : "border-(--border-light) bg-(--bg-surface-hover)",
+                  : "border-(--border-light) bg-(--border-hover)",
               ].join(" ")}
             >
               <span
@@ -152,10 +155,15 @@ function SwitchRow({
               />
             </button>
             <div className="min-w-0">
-              <label htmlFor={id} className="block text-sm font-medium text-(--text-primary)">
+              <label
+                htmlFor={id}
+                className="block text-sm font-medium text-(--text-primary)"
+              >
                 {label}
               </label>
-              <p className="mt-0.5 text-xs text-(--text-muted)">{description}</p>
+              <p className="mt-0.5 text-xs text-(--text-muted)">
+                {description}
+              </p>
             </div>
           </div>
         </div>
@@ -174,7 +182,7 @@ function SwitchRow({
               value={inputValue}
               disabled={disabled || !checked}
               onChange={(event) => onInputChange(event.target.value)}
-              className="h-8 w-full rounded-md bg-transparent px-2.5 text-xs tabular-nums text-(--text-primary) outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-8 w-full rounded-md bg-transparent px-2.5 text-xs text-(--text-primary) tabular-nums outline-none disabled:cursor-not-allowed disabled:opacity-60"
             />
             <span className="shrink-0 border-l border-(--border-light) px-2 text-xs text-(--text-muted)">
               {inputSuffix}
@@ -186,24 +194,42 @@ function SwitchRow({
   )
 }
 
-export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabProps) {
+export function AccountLimitsTab({
+  limits,
+  usdRate,
+  onSave,
+}: AccountLimitsTabProps) {
   const [draft, setDraft] = useState<MetaAccountLimits>(limits)
   const [spendCapWarningEnabled, setSpendCapWarningEnabled] = useState(true)
   const [highReturnEnabled, setHighReturnEnabled] = useState(true)
   const [highCpaEnabled, setHighCpaEnabled] = useState(true)
   const [spendCapWarningInput, setSpendCapWarningInput] = useState(
-    String(limits.spendCapWarningPercent),
+    String(limits.spendCapWarningPercent)
   )
   const [highReturnInput, setHighReturnInput] = useState(
-    String(limits.highReturnRateAlertPercent),
+    String(limits.highReturnRateAlertPercent)
   )
-  const [highCpaInput, setHighCpaInput] = useState(String(limits.highRealCpaAlertBdt))
+  const [highCpaInput, setHighCpaInput] = useState(
+    String(limits.highRealCpaAlertBdt)
+  )
   const [notice, setNotice] = useState<string | null>(null)
 
-  const monthlyPercent = percent(draft.currentMonthlySpendUsd, draft.monthlySpendLimitUsd)
-  const dailyPercent = percent(draft.currentDailySpendUsd, draft.dailySpendLimitUsd)
-  const monthlyRemainingUsd = Math.max(0, draft.monthlySpendLimitUsd - draft.currentMonthlySpendUsd)
-  const dailyRemainingUsd = Math.max(0, draft.dailySpendLimitUsd - draft.currentDailySpendUsd)
+  const monthlyPercent = percent(
+    draft.currentMonthlySpendUsd,
+    draft.monthlySpendLimitUsd
+  )
+  const dailyPercent = percent(
+    draft.currentDailySpendUsd,
+    draft.dailySpendLimitUsd
+  )
+  const monthlyRemainingUsd = Math.max(
+    0,
+    draft.monthlySpendLimitUsd - draft.currentMonthlySpendUsd
+  )
+  const dailyRemainingUsd = Math.max(
+    0,
+    draft.dailySpendLimitUsd - draft.currentDailySpendUsd
+  )
 
   const handleSave = () => {
     const spendCapWarningPercent = Number(spendCapWarningInput)
@@ -212,13 +238,18 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
 
     const next: MetaAccountLimits = {
       ...draft,
-      alertsEnabled: spendCapWarningEnabled || highReturnEnabled || highCpaEnabled,
+      alertsEnabled:
+        spendCapWarningEnabled || highReturnEnabled || highCpaEnabled,
       spendCapWarningPercent:
-        Number.isFinite(spendCapWarningPercent) && spendCapWarningPercent >= 0 && spendCapWarningPercent <= 100
+        Number.isFinite(spendCapWarningPercent) &&
+        spendCapWarningPercent >= 0 &&
+        spendCapWarningPercent <= 100
           ? spendCapWarningPercent
           : draft.spendCapWarningPercent,
       highReturnRateAlertPercent:
-        Number.isFinite(highReturnRateAlertPercent) && highReturnRateAlertPercent >= 0 && highReturnRateAlertPercent <= 100
+        Number.isFinite(highReturnRateAlertPercent) &&
+        highReturnRateAlertPercent >= 0 &&
+        highReturnRateAlertPercent <= 100
           ? highReturnRateAlertPercent
           : draft.highReturnRateAlertPercent,
       highRealCpaAlertBdt:
@@ -242,7 +273,10 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <CreditCard className="size-4 text-(--primary)" aria-hidden="true" />
+                <CreditCard
+                  className="size-4 text-(--primary)"
+                  aria-hidden="true"
+                />
                 <h2 className="text-sm font-semibold text-(--text-primary)">
                   Monthly / Account Spend Cap
                 </h2>
@@ -260,7 +294,7 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
           <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <dt className="text-xs text-(--text-muted)">Account ID</dt>
-              <dd className="mt-0.5 text-sm font-medium tabular-nums text-(--text-primary)">
+              <dd className="mt-0.5 text-sm font-medium text-(--text-primary) tabular-nums">
                 {draft.adAccountId}
               </dd>
             </div>
@@ -272,13 +306,13 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
             </div>
             <div>
               <dt className="text-xs text-(--text-muted)">Payment card</dt>
-              <dd className="mt-0.5 text-sm font-medium tabular-nums text-(--text-primary)">
+              <dd className="mt-0.5 text-sm font-medium text-(--text-primary) tabular-nums">
                 •••• {draft.paymentCardLast4}
               </dd>
             </div>
             <div>
               <dt className="text-xs text-(--text-muted)">Active campaigns</dt>
-              <dd className="mt-0.5 text-sm font-medium tabular-nums text-(--text-primary)">
+              <dd className="mt-0.5 text-sm font-medium text-(--text-primary) tabular-nums">
                 {draft.activeCampaigns} / {draft.maxActiveCampaigns}
               </dd>
             </div>
@@ -289,15 +323,19 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
               label="Monthly spend used"
               usedLabel={formatUsd(draft.currentMonthlySpendUsd)}
               capLabel={formatUsd(draft.monthlySpendLimitUsd)}
-              usedBdtLabel={formatBdt(usdToBdt(draft.currentMonthlySpendUsd, usdRate))}
-              capBdtLabel={formatBdt(usdToBdt(draft.monthlySpendLimitUsd, usdRate))}
+              usedBdtLabel={formatBdt(
+                usdToBdt(draft.currentMonthlySpendUsd, usdRate)
+              )}
+              capBdtLabel={formatBdt(
+                usdToBdt(draft.monthlySpendLimitUsd, usdRate)
+              )}
               value={monthlyPercent}
             />
           </div>
 
           <p className="mt-3 text-xs text-(--text-muted)">
             Remaining headroom:{" "}
-            <span className="font-medium tabular-nums text-(--text-primary)">
+            <span className="font-medium text-(--text-primary) tabular-nums">
               {formatUsd(monthlyRemainingUsd)}
             </span>{" "}
             <span className="tabular-nums">
@@ -308,13 +346,17 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
 
         <article className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
           <div className="flex items-start gap-2">
-            <ShieldCheck className="mt-0.5 size-4 text-(--primary)" aria-hidden="true" />
+            <ShieldCheck
+              className="mt-0.5 size-4 text-(--primary)"
+              aria-hidden="true"
+            />
             <div>
               <h2 className="text-sm font-semibold text-(--text-primary)">
                 Daily Spend Limit
               </h2>
               <p className="mt-1 text-xs text-(--text-muted)">
-                Keep daily Meta spend in line with COD cash flow and delivery capacity.
+                Keep daily Meta spend in line with COD cash flow and delivery
+                capacity.
               </p>
             </div>
           </div>
@@ -324,8 +366,12 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
               label="Daily spend used"
               usedLabel={formatUsd(draft.currentDailySpendUsd)}
               capLabel={formatUsd(draft.dailySpendLimitUsd)}
-              usedBdtLabel={formatBdt(usdToBdt(draft.currentDailySpendUsd, usdRate))}
-              capBdtLabel={formatBdt(usdToBdt(draft.dailySpendLimitUsd, usdRate))}
+              usedBdtLabel={formatBdt(
+                usdToBdt(draft.currentDailySpendUsd, usdRate)
+              )}
+              capBdtLabel={formatBdt(
+                usdToBdt(draft.dailySpendLimitUsd, usdRate)
+              )}
               value={dailyPercent}
             />
           </div>
@@ -333,28 +379,32 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
               <p className="text-xs text-(--text-muted)">Remaining today</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-(--text-primary)">
+              <p className="mt-1 text-lg font-semibold text-(--text-primary) tabular-nums">
                 {formatUsd(dailyRemainingUsd)}
               </p>
-              <p className="mt-0.5 text-xs tabular-nums text-(--text-muted)">
+              <p className="mt-0.5 text-xs text-(--text-muted) tabular-nums">
                 {formatBdt(usdToBdt(dailyRemainingUsd, usdRate))}
               </p>
             </div>
             <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-3">
               <p className="text-xs text-(--text-muted)">Daily cap</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-(--text-primary)">
+              <p className="mt-1 text-lg font-semibold text-(--text-primary) tabular-nums">
                 {formatUsd(draft.dailySpendLimitUsd)}
               </p>
-              <p className="mt-0.5 text-xs tabular-nums text-(--text-muted)">
+              <p className="mt-0.5 text-xs text-(--text-muted) tabular-nums">
                 {formatBdt(usdToBdt(draft.dailySpendLimitUsd, usdRate))}
               </p>
             </div>
           </div>
 
           <div className="mt-4 flex items-start gap-2 rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 text-xs text-(--text-muted)">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-(--status-pending-text)" aria-hidden="true" />
+            <AlertTriangle
+              className="mt-0.5 size-3.5 shrink-0 text-(--status-pending-text)"
+              aria-hidden="true"
+            />
             <span>
-              Daily pacing is based on the latest synced spend. Use Sync now on the page header to refresh.
+              Daily pacing is based on the latest synced spend. Use Sync now on
+              the page header to refresh.
             </span>
           </div>
         </article>
@@ -367,7 +417,8 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
               COD Guardrail &amp; Alert Rules
             </h2>
             <p className="mt-1 text-xs text-(--text-muted)">
-              Preview-only rules to flag risky spend, return spikes, and high Real CPA before they hurt cash flow.
+              Preview-only rules to flag risky spend, return spikes, and high
+              Real CPA before they hurt cash flow.
             </p>
           </div>
           <StatusBadge
@@ -449,7 +500,11 @@ export function AccountLimitsTab({ limits, usdRate, onSave }: AccountLimitsTabPr
             Save alert rules
           </button>
           {notice ? (
-            <p className="text-xs text-(--status-delivered-text)" role="status" aria-live="polite">
+            <p
+              className="text-xs text-(--status-delivered-text)"
+              role="status"
+              aria-live="polite"
+            >
               {notice}
             </p>
           ) : null}

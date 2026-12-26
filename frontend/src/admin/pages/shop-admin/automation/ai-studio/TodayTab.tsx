@@ -1,26 +1,33 @@
 import { Flame, Hourglass, Image, PenLine, Clapperboard, Sun, RotateCcw } from "lucide-react"
 import { EmptyState } from "../../../../components/common/EmptyState"
+import { ErrorState } from "../../../../components/common/ErrorState"
 import { InlineNotice } from "../../../../components/common/InlineNotice"
+import { LoadingState } from "../../../../components/common/LoadingState"
 import { StatusBadge } from "../../../../components/common/StatusBadge"
 import type { StatusBadgeVariant } from "../../../../components/common/StatusBadge"
-import {
-  formatBdt,
-  getProductById,
-  type IdeaCard,
-} from "./aiStudioMock"
+import { formatAiBdt, type AiIdeaCard } from "../../../../types/aiStudio"
 
 type TodayTabProps = {
-  ideas: IdeaCard[]
+  ideas: AiIdeaCard[]
+  dismissedCount: number
+  isLoading: boolean
+  isFetching: boolean
+  errorMessage: string | null
+  actionError: string | null
+  canUpdate: boolean
+  isDismissing: boolean
+  isRestoring: boolean
+  onRetry: () => void
   onRefresh: () => void
   onDismiss: (id: string) => void
   onRestoreDismissed: () => void
   onOpenSettings: () => void
-  onWriteAd: (idea: IdeaCard) => void
-  onVideoScript: (idea: IdeaCard) => void
-  onMakePictures: (idea: IdeaCard) => void
+  onWriteAd: (idea: AiIdeaCard) => void
+  onVideoScript: (idea: AiIdeaCard) => void
+  onMakePictures: (idea: AiIdeaCard) => void
 }
 
-function kindBadge(kind: IdeaCard["kind"]): { label: string; variant: StatusBadgeVariant } {
+function kindBadge(kind: AiIdeaCard["kind"]): { label: string; variant: StatusBadgeVariant } {
   switch (kind) {
     case "best_seller":
       return { label: "Best seller", variant: "success" }
@@ -33,7 +40,7 @@ function kindBadge(kind: IdeaCard["kind"]): { label: string; variant: StatusBadg
   }
 }
 
-function KindIcon({ kind }: { kind: IdeaCard["kind"] }) {
+function KindIcon({ kind }: { kind: AiIdeaCard["kind"] }) {
   const className = "h-4 w-4 text-(--primary)"
   if (kind === "best_seller") return <Flame className={className} aria-hidden="true" />
   if (kind === "low_stock") return <Hourglass className={className} aria-hidden="true" />
@@ -42,6 +49,15 @@ function KindIcon({ kind }: { kind: IdeaCard["kind"] }) {
 
 export function TodayTab({
   ideas,
+  dismissedCount,
+  isLoading,
+  isFetching,
+  errorMessage,
+  actionError,
+  canUpdate,
+  isDismissing,
+  isRestoring,
+  onRetry,
   onRefresh,
   onDismiss,
   onRestoreDismissed,
@@ -50,6 +66,11 @@ export function TodayTab({
   onVideoScript,
   onMakePictures,
 }: TodayTabProps) {
+  const restoreLabel =
+    dismissedCount > 0 ? `Restore dismissed (${dismissedCount})` : "Restore dismissed"
+  const restoreDisabled = !canUpdate || isRestoring || isDismissing
+  const dismissDisabled = !canUpdate || isDismissing || isRestoring
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -59,19 +80,32 @@ export function TodayTab({
             Generated from your shop's top sellers, low stock, and seasonal trends.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          className="inline-flex h-9 items-center gap-2 self-start rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
-        >
-          <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          Refresh ideas
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          {dismissedCount > 0 && ideas.length > 0 ? (
+            <button
+              type="button"
+              onClick={onRestoreDismissed}
+              disabled={restoreDisabled}
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-xs font-medium text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {restoreLabel}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isFetching}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            Refresh ideas
+          </button>
+        </div>
       </div>
 
       <InlineNotice
         variant="success"
-        message="AI is not connected yet. Connect your API key or top up AI Balance in Settings to generate live content. Preview mode is active so you can test the flow."
+        message="AI is not connected yet. Template preview mode is active so you can test the flow using your real shop products."
         onDismiss={onOpenSettings}
         dismissLabel="Open AI Studio settings"
         dismissText="Open Settings"
@@ -80,7 +114,29 @@ export function TodayTab({
         ariaLive="polite"
       />
 
-      {ideas.length === 0 ? (
+      {actionError ? (
+        <div
+          role="alert"
+          className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+        >
+          {actionError}
+        </div>
+      ) : null}
+
+      {isLoading ? (
+        <LoadingState className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10 text-center text-sm text-(--text-muted)">
+          Loading today's ideas...
+        </LoadingState>
+      ) : errorMessage ? (
+        <ErrorState
+          message={errorMessage}
+          onRetry={onRetry}
+          role="alert"
+          className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10 text-center"
+          messageClassName="text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-4 inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover)"
+        />
+      ) : ideas.length === 0 ? (
         <div className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10">
           <EmptyState
             title="No ideas right now"
@@ -93,14 +149,16 @@ export function TodayTab({
                 <button
                   type="button"
                   onClick={onRestoreDismissed}
-                  className="inline-flex h-9 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                  disabled={restoreDisabled}
+                  className="inline-flex h-9 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Restore dismissed
+                  {restoreLabel}
                 </button>
                 <button
                   type="button"
                   onClick={onRefresh}
-                  className="inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover)"
+                  disabled={isFetching}
+                  className="inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Refresh ideas
                 </button>
@@ -112,7 +170,7 @@ export function TodayTab({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {ideas.map((idea) => {
             const badge = kindBadge(idea.kind)
-            const product = getProductById(idea.productId)
+            const product = idea.product
             return (
               <article
                 key={idea.id}
@@ -125,13 +183,11 @@ export function TodayTab({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge variant={badge.variant} label={badge.label} />
-                      {product ? (
-                        <span className="text-xs text-(--text-muted)">
-                          <span className="tabular-nums">{formatBdt(product.priceBdt)}</span>
-                          <span className="mx-1 text-(--border-hover)">·</span>
-                          <span className="tabular-nums">{product.stock}</span> left
-                        </span>
-                      ) : null}
+                      <span className="text-xs text-(--text-muted)">
+                        <span className="tabular-nums">{formatAiBdt(product.priceBdt)}</span>
+                        <span className="mx-1 text-(--border-hover)">·</span>
+                        <span className="tabular-nums">{product.stock}</span> left
+                      </span>
                     </div>
                     <h3 className="mt-2 text-sm font-semibold text-(--text-primary)">
                       {idea.title}
@@ -139,11 +195,9 @@ export function TodayTab({
                     <p className="mt-1 text-xs leading-relaxed text-(--text-muted)">
                       {idea.description}
                     </p>
-                    {product ? (
-                      <p className="mt-2 text-xs text-(--text-muted)">
-                        Product: <span className="font-medium text-(--text-primary)">{product.name}</span>
-                      </p>
-                    ) : null}
+                    <p className="mt-2 text-xs text-(--text-muted)">
+                      Product: <span className="font-medium text-(--text-primary)">{product.name}</span>
+                    </p>
                   </div>
                 </div>
 
@@ -177,7 +231,8 @@ export function TodayTab({
                   <button
                     type="button"
                     onClick={() => onDismiss(idea.id)}
-                    className="ml-auto inline-flex h-8 items-center rounded-md px-2 text-xs font-medium text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+                    disabled={dismissDisabled}
+                    className="ml-auto inline-flex h-8 items-center rounded-md px-2 text-xs font-medium text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     Not now
                   </button>

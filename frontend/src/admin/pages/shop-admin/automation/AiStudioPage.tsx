@@ -1,28 +1,41 @@
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
-import { FlaskConical } from "lucide-react"
+import { FlaskConical, Lock } from "lucide-react"
+import { useAuth } from "../../../auth/AuthProvider"
+import { getErrorMessage } from "../../../lib/errors"
+import { can } from "../../../lib/permissions"
+import {
+  getAiContentKey,
+  type AiAngle,
+  type AiGeneratedDraft,
+  type AiIdeaBatch,
+  type AiIdeaCard,
+  type AiLanguage,
+  type AiLibraryFilter,
+  type AiStudioTab,
+  type AiTone,
+  type AiUpdateSettingsInput,
+  type AiWriteMode,
+} from "../../../types/aiStudio"
+import {
+  useAiAdDoctorQuery,
+  useAiIdeasQuery,
+  useAiLibraryQuery,
+  useAiStudioProductsQuery,
+  useAiStudioSettingsQuery,
+  useCreateAiLibraryItemMutation,
+  useDeleteAiLibraryItemMutation,
+  useDismissAiIdeaMutation,
+  useGenerateAiContentMutation,
+  useRestoreAiIdeasMutation,
+  useUpdateAiStudioSettingsMutation,
+} from "../../../hooks/useAiStudioQuery"
 import { TodayTab } from "./ai-studio/TodayTab"
 import { WriteTab } from "./ai-studio/WriteTab"
 import { LibraryTab } from "./ai-studio/LibraryTab"
 import { CreativeKitTab } from "./ai-studio/CreativeKitTab"
 import { AdDoctorTab } from "./ai-studio/AdDoctorTab"
 import { SettingsTab } from "./ai-studio/SettingsTab"
-import {
-  DEFAULT_AUTOMATION_SETTINGS,
-  DEFAULT_BRAND_VOICE,
-  TODAY_IDEAS_A,
-  TODAY_IDEAS_B,
-  type AiStudioTab,
-  type Angle,
-  type AutomationSettings,
-  type BrandVoiceSettings,
-  type GeneratedItem,
-  type IdeaCard,
-  type Language,
-  type LibraryItem,
-  type Tone,
-  type WriteMode,
-} from "./ai-studio/aiStudioMock"
 
 const TABS: { key: AiStudioTab; label: string }[] = [
   { key: "today", label: "Today" },
@@ -37,47 +50,73 @@ function isTab(value: string | null): value is AiStudioTab {
   return TABS.some((tab) => tab.key === value)
 }
 
-function defaultAngleForMode(mode: WriteMode): Angle {
+function defaultAngleForMode(mode: AiWriteMode): AiAngle {
   if (mode === "video_script") return "story"
   if (mode === "hooks") return "urgency"
   return "offer"
 }
 
 export default function AiStudioPage() {
+  const { state } = useAuth()
+  const user = state.status === "authenticated" ? state.user : null
+  const canRead = can(user, "marketing", "read")
+  const canCreate = can(user, "marketing", "create")
+  const canUpdate = can(user, "marketing", "update")
+  const canDelete = can(user, "marketing", "delete")
+
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get("tab")
   const activeTab: AiStudioTab = isTab(tabParam) ? tabParam : "today"
 
-  const [ideaBatch, setIdeaBatch] = useState<"a" | "b">("a")
-  const [dismissedIdeaIds, setDismissedIdeaIds] = useState<Set<string>>(new Set())
+  const [ideaBatch, setIdeaBatch] = useState<AiIdeaBatch>("a")
+  const [ideasActionError, setIdeasActionError] = useState<string | null>(null)
 
-  const [writeMode, setWriteMode] = useState<WriteMode>("ad_copy")
+  const [writeMode, setWriteMode] = useState<AiWriteMode>("ad_copy")
   const [writeProductId, setWriteProductId] = useState<number | null>(null)
   const [writeTopic, setWriteTopic] = useState("")
-  const [writeAngle, setWriteAngle] = useState<Angle>("offer")
-  const [writeLanguage, setWriteLanguage] = useState<Language>("bangla_english")
-  const [writeTone, setWriteTone] = useState<Tone>("friendly")
+  const [writeAngle, setWriteAngle] = useState<AiAngle>("offer")
+  const [writeLanguageOverride, setWriteLanguageOverride] = useState<AiLanguage | null>(null)
+  const [writeToneOverride, setWriteToneOverride] = useState<AiTone | null>(null)
   const [writeCount, setWriteCount] = useState<1 | 3 | 5>(3)
-  const [usedToday, setUsedToday] = useState(0)
-  const [writeResults, setWriteResults] = useState<GeneratedItem[]>([])
+  const [writeResults, setWriteResults] = useState<AiGeneratedDraft[]>([])
+  const [savingKey, setSavingKey] = useState<string | null>(null)
+  const [generateError, setGenerateError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
-  const [libraryItems, setLibraryItems] = useState<LibraryItem[]>([])
+  const [libraryFilter, setLibraryFilter] = useState<AiLibraryFilter>("all")
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
   const [selectedCreativeProductId, setSelectedCreativeProductId] = useState<number | null>(null)
-
-  const [brandVoice, setBrandVoice] = useState<BrandVoiceSettings>(DEFAULT_BRAND_VOICE)
-  const [automationSettings, setAutomationSettings] = useState<AutomationSettings>(
-    DEFAULT_AUTOMATION_SETTINGS,
-  )
   const [showAdDoctorSample, setShowAdDoctorSample] = useState(false)
+  const [settingsSaveError, setSettingsSaveError] = useState<string | null>(null)
+  const [settingsSaveSuccess, setSettingsSaveSuccess] = useState(false)
 
-  const dailyLimit = 40
+  const productsQuery = useAiStudioProductsQuery(canRead)
+  const ideasQuery = useAiIdeasQuery(ideaBatch, canRead)
+  const settingsQuery = useAiStudioSettingsQuery(canRead)
+  const libraryQuery = useAiLibraryQuery(libraryFilter, canRead && activeTab === "library")
+  const allLibraryQuery = useAiLibraryQuery("all", canRead)
+  const adDoctorQuery = useAiAdDoctorQuery(canRead && activeTab === "ad-doctor")
 
-  const ideas = useMemo(() => {
-    const source = ideaBatch === "a" ? TODAY_IDEAS_A : TODAY_IDEAS_B
-    return source.filter((idea) => !dismissedIdeaIds.has(idea.id))
-  }, [ideaBatch, dismissedIdeaIds])
+  const dismissIdeaMutation = useDismissAiIdeaMutation()
+  const restoreIdeasMutation = useRestoreAiIdeasMutation()
+  const generateMutation = useGenerateAiContentMutation()
+  const createLibraryMutation = useCreateAiLibraryItemMutation()
+  const deleteLibraryMutation = useDeleteAiLibraryItemMutation()
+  const updateSettingsMutation = useUpdateAiStudioSettingsMutation()
 
-  const savedIds = useMemo(() => new Set(libraryItems.map((item) => item.id)), [libraryItems])
+  const writeLanguage =
+    writeLanguageOverride ?? settingsQuery.data?.defaultLanguage ?? "bangla_english"
+  const writeTone = writeToneOverride ?? settingsQuery.data?.defaultTone ?? "friendly"
+  const usedToday = settingsQuery.data?.usedToday ?? 0
+  const dailyLimit = settingsQuery.data?.dailyLimit ?? 40
+  const aiConnected = settingsQuery.data?.aiConnected ?? false
+  const shopName = user?.shop?.name ?? ""
+
+  const savedKeys = useMemo(
+    () => new Set((allLibraryQuery.data?.items ?? []).map(getAiContentKey)),
+    [allLibraryQuery.data?.items]
+  )
 
   const setTab = (tab: AiStudioTab) => {
     setSearchParams((prev) => {
@@ -87,54 +126,141 @@ export default function AiStudioPage() {
     })
   }
 
-  const openWriteWithIdea = (idea: IdeaCard, mode: WriteMode) => {
+  const openWriteWithIdea = (idea: AiIdeaCard, mode: AiWriteMode) => {
     setWriteMode(mode)
-    setWriteProductId(idea.productId ?? null)
+    setWriteProductId(idea.productId)
     setWriteAngle(defaultAngleForMode(mode))
-    if (idea.kind === "season" && !idea.productId) {
-      setWriteTopic((current) => current || "Seasonal campaign")
-    }
     setTab("write")
   }
 
   const handleRefreshIdeas = () => {
+    setIdeasActionError(null)
     setIdeaBatch((current) => (current === "a" ? "b" : "a"))
-    setDismissedIdeaIds(new Set())
   }
 
-  const handleDismissIdea = (id: string) => {
-    setDismissedIdeaIds((current) => {
-      const next = new Set(current)
-      next.add(id)
-      return next
+  const handleDismissIdea = (ideaKey: string) => {
+    setIdeasActionError(null)
+    dismissIdeaMutation.mutate(ideaKey, {
+      onError: (error) =>
+        setIdeasActionError(getErrorMessage(error, "Could not dismiss this idea.")),
     })
   }
 
   const handleRestoreDismissed = () => {
-    setDismissedIdeaIds(new Set())
-  }
-
-  const handleMakePictures = (idea: IdeaCard) => {
-    setSelectedCreativeProductId(idea.productId ?? null)
-    setTab("creative-kit")
-  }
-
-  const handleGenerate = (items: GeneratedItem[]) => {
-    setWriteResults(items)
-    setUsedToday((current) => Math.min(dailyLimit, current + items.length))
-  }
-
-  const handleSave = (item: GeneratedItem) => {
-    setLibraryItems((current) => {
-      if (current.some((existing) => existing.id === item.id)) return current
-      const saved: LibraryItem = { ...item, savedAt: new Date().toISOString() }
-      return [saved, ...current]
+    setIdeasActionError(null)
+    restoreIdeasMutation.mutate(undefined, {
+      onError: (error) =>
+        setIdeasActionError(getErrorMessage(error, "Could not restore dismissed ideas.")),
     })
   }
 
-  const handleDeleteLibraryItem = (id: string) => {
-    setLibraryItems((current) => current.filter((item) => item.id !== id))
+  const handleMakePictures = (idea: AiIdeaCard) => {
+    setSelectedCreativeProductId(idea.productId)
+    setTab("creative-kit")
   }
+
+  const handleGenerate = () => {
+    if (!canUpdate) return
+    setGenerateError(null)
+    generateMutation.mutate(
+      {
+        mode: writeMode,
+        productId: writeProductId,
+        topic: writeTopic,
+        angle: writeAngle,
+        language: writeLanguage,
+        tone: writeTone,
+        count: writeCount,
+      },
+      {
+        onSuccess: (res) => setWriteResults(res.items),
+        onError: (error) =>
+          setGenerateError(getErrorMessage(error, "Could not generate drafts.")),
+      }
+    )
+  }
+
+  const handleSave = (draft: AiGeneratedDraft) => {
+    if (!canCreate) return
+    const key = getAiContentKey(draft)
+    setSaveError(null)
+    setSavingKey(key)
+    createLibraryMutation.mutate(
+      {
+        mode: draft.mode,
+        productId: draft.productId,
+        productName: draft.productName,
+        angle: draft.angle,
+        language: draft.language,
+        tone: draft.tone,
+        title: draft.title,
+        body: draft.body,
+      },
+      {
+        onError: (error) =>
+          setSaveError(getErrorMessage(error, "Could not save the draft.")),
+        onSettled: () => setSavingKey((current) => (current === key ? null : current)),
+      }
+    )
+  }
+
+  const handleDeleteLibraryItem = (id: number, onSuccess: () => void) => {
+    setDeleteError(null)
+    deleteLibraryMutation.mutate(id, {
+      onSuccess: () => onSuccess(),
+      onError: (error) =>
+        setDeleteError(getErrorMessage(error, "Could not delete the saved item.")),
+    })
+  }
+
+  const handleSaveSettings = (input: AiUpdateSettingsInput, onDone?: () => void) => {
+    if (!canUpdate) return
+    setSettingsSaveError(null)
+    setSettingsSaveSuccess(false)
+    updateSettingsMutation.mutate(input, {
+      onSuccess: () => {
+        setSettingsSaveSuccess(true)
+        onDone?.()
+      },
+      onError: (error) =>
+        setSettingsSaveError(getErrorMessage(error, "Could not save settings.")),
+    })
+  }
+
+  if (!canRead) {
+    return (
+      <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 py-6 text-sm text-(--text-primary)"
+        >
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-(--text-muted)" aria-hidden="true" />
+          <div>
+            <h1 className="font-semibold">Access denied</h1>
+            <p className="mt-1 text-xs text-(--text-muted)">
+              You need marketing read permission to open AI Studio.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const productsErrorMessage = productsQuery.error
+    ? getErrorMessage(productsQuery.error, "Could not load products.")
+    : null
+  const ideasErrorMessage = ideasQuery.error
+    ? getErrorMessage(ideasQuery.error, "Could not load today's ideas.")
+    : null
+  const libraryErrorMessage = libraryQuery.error
+    ? getErrorMessage(libraryQuery.error, "Could not load saved library.")
+    : null
+  const settingsErrorMessage = settingsQuery.error
+    ? getErrorMessage(settingsQuery.error, "Could not load AI Studio settings.")
+    : null
+  const adDoctorErrorMessage = adDoctorQuery.error
+    ? getErrorMessage(adDoctorQuery.error, "Could not load Ad Doctor status.")
+    : null
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 sm:p-6">
@@ -142,7 +268,7 @@ export default function AiStudioPage() {
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-bold text-(--text-primary)">AI Studio</h1>
           <span className="inline-flex items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-2 py-0.5 text-xs font-medium text-(--text-muted)">
-            UI Preview
+            {aiConnected ? "Connected" : "Template Preview"}
           </span>
           <span className="inline-flex items-center rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg) px-2 py-0.5 text-xs font-medium text-(--status-pending-text)">
             Beta
@@ -179,7 +305,16 @@ export default function AiStudioPage() {
 
       {activeTab === "today" ? (
         <TodayTab
-          ideas={ideas}
+          ideas={ideasQuery.data?.items ?? []}
+          dismissedCount={ideasQuery.data?.dismissedCount ?? 0}
+          isLoading={ideasQuery.isPending}
+          isFetching={ideasQuery.isFetching}
+          errorMessage={ideasErrorMessage}
+          actionError={ideasActionError}
+          canUpdate={canUpdate}
+          isDismissing={dismissIdeaMutation.isPending}
+          isRestoring={restoreIdeasMutation.isPending}
+          onRetry={() => void ideasQuery.refetch()}
           onRefresh={handleRefreshIdeas}
           onDismiss={handleDismissIdea}
           onRestoreDismissed={handleRestoreDismissed}
@@ -199,16 +334,26 @@ export default function AiStudioPage() {
           language={writeLanguage}
           tone={writeTone}
           count={writeCount}
+          products={productsQuery.data?.items ?? []}
+          productsLoading={productsQuery.isPending}
+          productsError={productsErrorMessage}
+          onRetryProducts={() => void productsQuery.refetch()}
           usedToday={usedToday}
           dailyLimit={dailyLimit}
           results={writeResults}
-          savedIds={savedIds}
+          savedKeys={savedKeys}
+          isGenerating={generateMutation.isPending}
+          generateError={generateError}
+          savingKey={savingKey}
+          saveError={saveError}
+          canUpdate={canUpdate}
+          canCreate={canCreate}
           onModeChange={setWriteMode}
           onProductChange={setWriteProductId}
           onTopicChange={setWriteTopic}
           onAngleChange={setWriteAngle}
-          onLanguageChange={setWriteLanguage}
-          onToneChange={setWriteTone}
+          onLanguageChange={setWriteLanguageOverride}
+          onToneChange={setWriteToneOverride}
           onCountChange={setWriteCount}
           onGenerate={handleGenerate}
           onSave={handleSave}
@@ -218,6 +363,10 @@ export default function AiStudioPage() {
 
       {activeTab === "creative-kit" ? (
         <CreativeKitTab
+          products={productsQuery.data?.items ?? []}
+          isLoading={productsQuery.isPending}
+          errorMessage={productsErrorMessage}
+          onRetry={() => void productsQuery.refetch()}
           selectedProductId={selectedCreativeProductId}
           onProductChange={setSelectedCreativeProductId}
         />
@@ -225,6 +374,10 @@ export default function AiStudioPage() {
 
       {activeTab === "ad-doctor" ? (
         <AdDoctorTab
+          connected={adDoctorQuery.data?.connected ?? false}
+          isLoading={adDoctorQuery.isPending}
+          errorMessage={adDoctorErrorMessage}
+          onRetry={() => void adDoctorQuery.refetch()}
           showSample={showAdDoctorSample}
           onShowSampleChange={setShowAdDoctorSample}
         />
@@ -232,25 +385,48 @@ export default function AiStudioPage() {
 
       {activeTab === "library" ? (
         <LibraryTab
-          items={libraryItems}
-          onDelete={handleDeleteLibraryItem}
+          filter={libraryFilter}
+          onFilterChange={setLibraryFilter}
+          items={libraryQuery.data?.items ?? []}
+          counts={
+            libraryQuery.data?.counts ?? {
+              all: 0,
+              ad_copy: 0,
+              video_script: 0,
+              hooks: 0,
+            }
+          }
+          isLoading={libraryQuery.isPending}
+          errorMessage={libraryErrorMessage}
+          onRetry={() => void libraryQuery.refetch()}
+          canDelete={canDelete}
+          isDeleting={deleteLibraryMutation.isPending}
+          deleteError={deleteError}
+          onDeleteConfirm={handleDeleteLibraryItem}
           onGoToWrite={() => setTab("write")}
         />
       ) : null}
 
       {activeTab === "settings" ? (
         <SettingsTab
-          brandVoice={brandVoice}
-          onBrandVoiceChange={setBrandVoice}
-          automationSettings={automationSettings}
-          onAutomationChange={setAutomationSettings}
+          shopName={shopName}
+          settings={settingsQuery.data}
+          isLoading={settingsQuery.isPending}
+          errorMessage={settingsErrorMessage}
+          onRetry={() => void settingsQuery.refetch()}
+          canUpdate={canUpdate}
+          isSaving={updateSettingsMutation.isPending}
+          saveError={settingsSaveError}
+          saveSuccess={settingsSaveSuccess}
+          onSave={handleSaveSettings}
         />
       ) : null}
 
       <div className="flex items-center gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-2 text-xs text-(--text-muted)">
         <FlaskConical className="h-4 w-4 shrink-0 text-(--primary)" aria-hidden="true" />
         <span>
-          Preview mode: content is generated locally from mock shop data. No AI API calls are made.
+          Template preview mode: ideas use real shop products and drafts are generated server-side
+          without external AI API calls.
         </span>
       </div>
     </div>

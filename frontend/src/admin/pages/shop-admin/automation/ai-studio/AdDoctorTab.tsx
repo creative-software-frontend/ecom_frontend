@@ -1,11 +1,13 @@
 import { Activity, Eye, HeartPulse } from "lucide-react"
 import { EmptyState } from "../../../../components/common/EmptyState"
+import { ErrorState } from "../../../../components/common/ErrorState"
+import { LoadingState } from "../../../../components/common/LoadingState"
 import { StatusBadge } from "../../../../components/common/StatusBadge"
 import type { StatusBadgeVariant } from "../../../../components/common/StatusBadge"
+import { formatAiBdt } from "../../../../types/aiStudio"
 import {
   AD_DOCTOR_SAMPLE_ROWS,
   AD_DOCTOR_SAMPLE_SUMMARY,
-  formatBdt,
   type AdDoctorSampleRow,
 } from "./aiStudioMock"
 
@@ -19,6 +21,10 @@ const VERDICTS: Record<
 }
 
 type AdDoctorTabProps = {
+  connected: boolean
+  isLoading: boolean
+  errorMessage: string | null
+  onRetry: () => void
   showSample: boolean
   onShowSampleChange: (value: boolean) => void
 }
@@ -41,7 +47,14 @@ function SummaryCard({ label, value, icon: Icon }: SummaryCardProps) {
   )
 }
 
-export function AdDoctorTab({ showSample, onShowSampleChange }: AdDoctorTabProps) {
+export function AdDoctorTab({
+  connected,
+  isLoading,
+  errorMessage,
+  onRetry,
+  showSample,
+  onShowSampleChange,
+}: AdDoctorTabProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -62,27 +75,7 @@ export function AdDoctorTab({ showSample, onShowSampleChange }: AdDoctorTabProps
         </button>
       </div>
 
-      {!showSample ? (
-        <div className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10">
-          <EmptyState
-            title="No ad data yet"
-            description="No ad data yet. Connect Meta Ads and let it sync — then your ads appear here, judged by real orders."
-            titleClassName="text-sm font-medium text-(--text-primary)"
-            descriptionClassName="mx-auto mt-1 max-w-md text-xs text-(--text-muted)"
-            className="text-center"
-            wrapper={false}
-            action={
-              <button
-                type="button"
-                onClick={() => onShowSampleChange(true)}
-                className="mt-4 inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover)"
-              >
-                Preview sample data
-              </button>
-            }
-          />
-        </div>
-      ) : (
+      {showSample ? (
         <>
           <div
             role="status"
@@ -94,7 +87,7 @@ export function AdDoctorTab({ showSample, onShowSampleChange }: AdDoctorTabProps
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <SummaryCard
               label="Ad Spend"
-              value={formatBdt(AD_DOCTOR_SAMPLE_SUMMARY.adSpendBdt)}
+              value={formatAiBdt(AD_DOCTOR_SAMPLE_SUMMARY.adSpendBdt)}
               icon={Activity}
             />
             <SummaryCard
@@ -104,7 +97,7 @@ export function AdDoctorTab({ showSample, onShowSampleChange }: AdDoctorTabProps
             />
             <SummaryCard
               label="Avg Real CPA"
-              value={formatBdt(AD_DOCTOR_SAMPLE_SUMMARY.avgRealCpaBdt)}
+              value={formatAiBdt(AD_DOCTOR_SAMPLE_SUMMARY.avgRealCpaBdt)}
               icon={Activity}
             />
             <SummaryCard
@@ -157,7 +150,7 @@ export function AdDoctorTab({ showSample, onShowSampleChange }: AdDoctorTabProps
                         <StatusBadge variant={verdict.variant} label={verdict.label} />
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-(--text-primary)">
-                        {formatBdt(row.spendBdt)}
+                        {formatAiBdt(row.spendBdt)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-(--text-primary)">
                         {row.clicks}
@@ -169,7 +162,7 @@ export function AdDoctorTab({ showSample, onShowSampleChange }: AdDoctorTabProps
                         {row.delivered}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-(--text-primary)">
-                        {formatBdt(row.realCpaBdt)}
+                        {formatAiBdt(row.realCpaBdt)}
                       </td>
                       <td className="max-w-[280px] px-3 py-3 align-top text-(--text-muted)">
                         {row.reason}
@@ -181,6 +174,43 @@ export function AdDoctorTab({ showSample, onShowSampleChange }: AdDoctorTabProps
             </table>
           </div>
         </>
+      ) : isLoading ? (
+        <LoadingState className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10 text-center text-sm text-(--text-muted)">
+          Loading Ad Doctor status...
+        </LoadingState>
+      ) : errorMessage ? (
+        <ErrorState
+          message={errorMessage}
+          onRetry={onRetry}
+          role="alert"
+          className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10 text-center"
+          messageClassName="text-sm text-(--status-cancelled-text)"
+          buttonClassName="mt-4 inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover)"
+        />
+      ) : (
+        <div className="rounded-md border border-(--border-light) bg-(--bg-surface) px-6 py-10">
+          <EmptyState
+            title="No ad data yet"
+            description={
+              connected
+                ? "Ad Doctor is connected, but no campaign diagnosis is available yet."
+                : "No ad data yet. Connect Meta Ads and let it sync — then your ads appear here, judged by real orders."
+            }
+            titleClassName="text-sm font-medium text-(--text-primary)"
+            descriptionClassName="mx-auto mt-1 max-w-md text-xs text-(--text-muted)"
+            className="text-center"
+            wrapper={false}
+            action={
+              <button
+                type="button"
+                onClick={() => onShowSampleChange(true)}
+                className="mt-4 inline-flex h-9 items-center rounded-md bg-(--primary) px-3 text-sm font-medium text-white transition-colors hover:bg-(--primary-hover)"
+              >
+                Preview sample data
+              </button>
+            }
+          />
+        </div>
       )}
     </div>
   )
