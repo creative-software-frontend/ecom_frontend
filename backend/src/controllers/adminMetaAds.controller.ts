@@ -228,13 +228,25 @@ export async function getMetaAdsSummary(req: Request, res: Response) {
     const sevenDaysAgo = new Date(today);
     sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
 
-    const [campaigns, creatives, expenses] = await Promise.all([
+    const [campaigns, creatives, expenses, limits] = await Promise.all([
       prisma.metaAdCampaign.findMany({ where: { shopId } }),
       prisma.metaAdCreative.findMany({ where: { shopId } }),
       prisma.metaAdExpense.findMany({
         where: { shopId, expenseDate: { gte: sevenDaysAgo } },
       }),
+      prisma.metaAdsAccountLimits.findUnique({
+        where: { shopId },
+        select: {
+          alertsEnabled: true,
+          highReturnEnabled: true,
+          highReturnRateAlertPercent: true,
+        },
+      }),
     ]);
+
+    const highReturnAlertsActive =
+      (limits?.alertsEnabled ?? true) && (limits?.highReturnEnabled ?? true);
+    const highReturnThreshold = limits?.highReturnRateAlertPercent ?? 35;
 
     let spendUsd = new Prisma.Decimal(0);
     let orders = 0;
@@ -254,8 +266,12 @@ export async function getMetaAdsSummary(req: Request, res: Response) {
         topScale += 1;
       }
       if (
+        highReturnAlertsActive &&
         campaign.returned > 0 &&
-        toDecimal(calcPercent(campaign.returned, campaign.delivered)).gte(35)
+        campaign.orders > 0 &&
+        toDecimal(calcPercent(campaign.returned, campaign.orders)).gte(
+          highReturnThreshold,
+        )
       ) {
         highReturn += 1;
       }
@@ -602,7 +618,9 @@ export async function createMetaCampaign(req: Request, res: Response) {
     const row = await prisma.metaAdCampaign.create({
       data: { shopId, ...data },
     });
-    return res.status(201).json({ success: true, data: serializeCampaign(row) });
+    return res
+      .status(201)
+      .json({ success: true, data: serializeCampaign(row) });
   } catch {
     return internalError(res);
   }
@@ -745,7 +763,9 @@ export async function createMetaCreative(req: Request, res: Response) {
     const row = await prisma.metaAdCreative.create({
       data: { shopId, ...data },
     });
-    return res.status(201).json({ success: true, data: serializeCreative(row) });
+    return res
+      .status(201)
+      .json({ success: true, data: serializeCreative(row) });
   } catch {
     return internalError(res);
   }
@@ -854,7 +874,11 @@ export async function listMetaExpenses(req: Request, res: Response) {
       success: true,
       data: {
         items,
-        counts: { all: rows.length, pending: pendingCount, synced: syncedCount },
+        counts: {
+          all: rows.length,
+          pending: pendingCount,
+          synced: syncedCount,
+        },
         totals: {
           totalUsd: totalUsd.toFixed(2),
           totalBdt: usdToBdtFixed2(totalUsd, settings.usdRate).toFixed(2),
@@ -1060,7 +1084,12 @@ export async function syncAllPendingMetaExpenses(req: Request, res: Response) {
       let count = 0;
       for (const entry of pending) {
         const claimed = await tx.metaAdExpense.updateMany({
-          where: { id: entry.id, shopId, status: "pending", expenseVoucherId: null },
+          where: {
+            id: entry.id,
+            shopId,
+            status: "pending",
+            expenseVoucherId: null,
+          },
           data: { status: "synced", syncedAt: new Date() },
         });
         if (claimed.count !== 1) continue;

@@ -64,6 +64,7 @@ config.bat
 docs/*
 api-tests/*
 .codegraph/*
+.vscode/mcp.json
 .gemini/settings.json
 .codegraph/.gitignore
 opencode.jsonc
@@ -78,3 +79,10 @@ backend/docs/*
 # --- Local image uploads (never commit uploaded images) ---
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# --- Playwright E2E (never commit local credentials or run artifacts) ---
+.env.e2e
+e2e/
+playwright-report/
+test-results/
+.codegraph/.gitignore

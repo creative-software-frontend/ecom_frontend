@@ -11,7 +11,11 @@ const OTHER_SHOP_ID = 8;
 const USER_ID = 10;
 const BASE = "/api/shop/automation/meta-ads";
 const TODAY = new Date(
-  Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()),
+  Date.UTC(
+    new Date().getUTCFullYear(),
+    new Date().getUTCMonth(),
+    new Date().getUTCDate(),
+  ),
 );
 const YESTERDAY = new Date(TODAY);
 YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);
@@ -178,7 +182,11 @@ const prismaMock = {
   user: { findUnique: vi.fn() },
   auditLog: { create: vi.fn() },
   metaAdsSettings: { upsert: vi.fn(), update: vi.fn() },
-  metaAdsAccountLimits: { upsert: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  metaAdsAccountLimits: {
+    upsert: vi.fn(),
+    findUnique: vi.fn(),
+    update: vi.fn(),
+  },
   metaAdCampaign: {
     findMany: vi.fn(),
     findFirst: vi.fn(),
@@ -235,10 +243,12 @@ function authCookie(userId = USER_ID): string {
   return `admin_token=${token}`;
 }
 
-function makeUser(overrides: {
-  shopId?: number | null;
-  permissions?: Record<string, string[]>;
-} = {}) {
+function makeUser(
+  overrides: {
+    shopId?: number | null;
+    permissions?: Record<string, string[]>;
+  } = {},
+) {
   const shopId = overrides.shopId === undefined ? SHOP_ID : overrides.shopId;
   return {
     id: USER_ID,
@@ -256,7 +266,12 @@ function makeUser(overrides: {
     shop:
       shopId === null
         ? null
-        : { id: shopId, name: `Shop ${shopId}`, slug: `shop-${shopId}`, status: "active" },
+        : {
+            id: shopId,
+            name: `Shop ${shopId}`,
+            slug: `shop-${shopId}`,
+            status: "active",
+          },
   };
 }
 
@@ -446,247 +461,254 @@ function primeDefaults() {
     async (cb: (tx: typeof txMock) => Promise<unknown>) => cb(txMock),
   );
 
-  prismaMock.metaAdsSettings.upsert.mockImplementation((args: {
-    where: { shopId: number };
-    create: Record<string, unknown>;
-    update: Record<string, unknown>;
-  }) => {
-    const shopId = args.where.shopId;
-    let row = settings.find((item) => item.shopId === shopId);
-    if (row) {
-      const data = { ...args.update };
+  prismaMock.metaAdsSettings.upsert.mockImplementation(
+    (args: {
+      where: { shopId: number };
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    }) => {
+      const shopId = args.where.shopId;
+      let row = settings.find((item) => item.shopId === shopId);
+      if (row) {
+        const data = { ...args.update };
+        if (data.usdRate !== undefined) data.usdRate = toDec(data.usdRate);
+        Object.assign(row, data);
+        return row;
+      }
+      const data = { ...args.create };
       if (data.usdRate !== undefined) data.usdRate = toDec(data.usdRate);
-      Object.assign(row, data);
+      row = settingsRow({ id: nextId++, shopId, ...data });
+      settings.push(row);
       return row;
-    }
-    const data = { ...args.create };
-    if (data.usdRate !== undefined) data.usdRate = toDec(data.usdRate);
-    row = settingsRow({ id: nextId++, shopId, ...data });
-    settings.push(row);
-    return row;
-  });
-
-  prismaMock.metaAdsSettings.update.mockImplementation((args: {
-    where: { shopId: number };
-    data: Record<string, unknown>;
-  }) => {
-    const row = settings.find((item) => item.shopId === args.where.shopId);
-    if (!row) throw new Error("Settings not found");
-    Object.assign(row, args.data);
-    return row;
-  });
-
-  prismaMock.metaAdsAccountLimits.upsert.mockImplementation((args: {
-    where: { shopId: number };
-    create: Record<string, unknown>;
-    update: Record<string, unknown>;
-  }) => {
-    const shopId = args.where.shopId;
-    let row = limits.find((item) => item.shopId === shopId);
-    if (row) {
-      Object.assign(row, args.update);
-      return row;
-    }
-    row = limitsRow({ id: nextId++, shopId, ...args.create });
-    limits.push(row);
-    return row;
-  });
-
-  prismaMock.metaAdsAccountLimits.findUnique.mockImplementation((args: {
-    where: { shopId: number };
-  }) => limits.find((item) => item.shopId === args.where.shopId) ?? null);
-
-  prismaMock.metaAdsAccountLimits.update.mockImplementation((args: {
-    where: { shopId: number };
-    data: Record<string, unknown>;
-  }) => {
-    const row = limits.find((item) => item.shopId === args.where.shopId);
-    if (!row) throw new Error("Limits not found");
-    Object.assign(row, args.data);
-    return row;
-  });
-
-  prismaMock.metaAdCampaign.findMany.mockImplementation((args: {
-    where?: WhereMap;
-  }) => campaigns.filter((row) => matches(row, args.where)));
-
-  prismaMock.metaAdCampaign.findFirst.mockImplementation((args: {
-    where?: WhereMap;
-    select?: SelectMap;
-  }) => {
-    const row = campaigns.find((item) => matches(item, args.where));
-    return row ? applySelect(row, args.select) : null;
-  });
-
-  prismaMock.metaAdCampaign.count.mockImplementation((args: { where?: WhereMap }) =>
-    campaigns.filter((row) => matches(row, args.where)).length,
+    },
   );
 
-  prismaMock.metaAdCampaign.create.mockImplementation((args: {
-    data: Record<string, unknown>;
-  }) => {
-    const data = { ...args.data };
-    if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
-    if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
-    const row = campaignRow({ id: nextId++, ...data });
-    campaigns.push(row);
-    return row;
-  });
-
-  prismaMock.metaAdCampaign.update.mockImplementation((args: {
-    where: { id: number };
-    data: Record<string, unknown>;
-  }) => {
-    const row = campaigns.find((item) => item.id === args.where.id);
-    if (!row) throw new Error("Campaign not found");
-    const data = { ...args.data };
-    if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
-    if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
-    Object.assign(row, data);
-    return row;
-  });
-
-  prismaMock.metaAdCampaign.deleteMany.mockImplementation((args: {
-    where?: WhereMap;
-  }) => {
-    const before = campaigns.length;
-    campaigns = campaigns.filter((row) => !matches(row, args.where));
-    return { count: before - campaigns.length };
-  });
-
-  prismaMock.metaAdCreative.findMany.mockImplementation((args: {
-    where?: WhereMap;
-  }) => creatives.filter((row) => matches(row, args.where)));
-
-  prismaMock.metaAdCreative.findFirst.mockImplementation((args: {
-    where?: WhereMap;
-    select?: SelectMap;
-  }) => {
-    const row = creatives.find((item) => matches(item, args.where));
-    return row ? applySelect(row, args.select) : null;
-  });
-
-  prismaMock.metaAdCreative.create.mockImplementation((args: {
-    data: Record<string, unknown>;
-  }) => {
-    const data = { ...args.data };
-    if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
-    if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
-    const row = creativeRow({ id: nextId++, ...data });
-    creatives.push(row);
-    return row;
-  });
-
-  prismaMock.metaAdCreative.update.mockImplementation((args: {
-    where: { id: number };
-    data: Record<string, unknown>;
-  }) => {
-    const row = creatives.find((item) => item.id === args.where.id);
-    if (!row) throw new Error("Creative not found");
-    const data = { ...args.data };
-    if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
-    if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
-    Object.assign(row, data);
-    return row;
-  });
-
-  prismaMock.metaAdCreative.deleteMany.mockImplementation((args: {
-    where?: WhereMap;
-  }) => {
-    const before = creatives.length;
-    creatives = creatives.filter((row) => !matches(row, args.where));
-    return { count: before - creatives.length };
-  });
-
-  prismaMock.metaAdExpense.findMany.mockImplementation((args: {
-    where?: WhereMap;
-  }) => expenses.filter((row) => matches(row, args.where)));
-
-  prismaMock.metaAdExpense.findFirst.mockImplementation((args: {
-    where?: WhereMap;
-    select?: SelectMap;
-  }) => {
-    const row = expenses.find((item) => matches(item, args.where));
-    return row ? applySelect(row, args.select) : null;
-  });
-
-  prismaMock.metaAdExpense.create.mockImplementation((args: {
-    data: Record<string, unknown>;
-  }) => {
-    const data = { ...args.data };
-    if (data.amountUsd !== undefined) data.amountUsd = toDec(data.amountUsd);
-    const row = expenseRow({ id: nextId++, ...data });
-    expenses.push(row);
-    return row;
-  });
-
-  prismaMock.metaAdExpense.updateMany.mockImplementation((args: {
-    where?: WhereMap;
-    data: Record<string, unknown>;
-  }) => {
-    let count = 0;
-    for (const row of expenses) {
-      if (!matches(row, args.where)) continue;
+  prismaMock.metaAdsSettings.update.mockImplementation(
+    (args: { where: { shopId: number }; data: Record<string, unknown> }) => {
+      const row = settings.find((item) => item.shopId === args.where.shopId);
+      if (!row) throw new Error("Settings not found");
       Object.assign(row, args.data);
-      count += 1;
-    }
-    return { count };
-  });
-
-  prismaMock.metaAdExpense.update.mockImplementation((args: {
-    where: { id: number };
-    data: Record<string, unknown>;
-  }) => {
-    const row = expenses.find((item) => item.id === args.where.id);
-    if (!row) throw new Error("Expense not found");
-    Object.assign(row, args.data);
-    return row;
-  });
-
-  prismaMock.metaAdExpense.deleteMany.mockImplementation((args: {
-    where?: WhereMap;
-  }) => {
-    const before = expenses.length;
-    expenses = expenses.filter((row) => !matches(row, args.where));
-    return { count: before - expenses.length };
-  });
-
-  prismaMock.expenseHead.upsert.mockImplementation((args: {
-    where: { shopId_title: { shopId: number; title: string } };
-    create: Record<string, unknown>;
-    update: Record<string, unknown>;
-  }) => {
-    const key = args.where.shopId_title;
-    let row = heads.find(
-      (item) => item.shopId === key.shopId && item.title === key.title,
-    );
-    if (row) {
-      Object.assign(row, args.update);
       return row;
-    }
-    row = { id: nextId++, shopId: key.shopId, title: key.title, ...args.create };
-    heads.push(row);
-    return row;
-  });
+    },
+  );
 
-  prismaMock.expenseVoucher.create.mockImplementation((args: {
-    data: Record<string, unknown>;
-  }) => {
-    const data = { ...args.data };
-    if (data.amount !== undefined) data.amount = toDec(data.amount);
-    const row: VoucherRow = {
-      id: nextId++,
-      shopId: SHOP_ID,
-      headId: 0,
-      createdById: null,
-      expenseDate: TODAY,
-      amount: new Prisma.Decimal(0),
-      details: "",
-      ...data,
-    };
-    vouchers.push(row);
-    return row;
-  });
+  prismaMock.metaAdsAccountLimits.upsert.mockImplementation(
+    (args: {
+      where: { shopId: number };
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    }) => {
+      const shopId = args.where.shopId;
+      let row = limits.find((item) => item.shopId === shopId);
+      if (row) {
+        Object.assign(row, args.update);
+        return row;
+      }
+      row = limitsRow({ id: nextId++, shopId, ...args.create });
+      limits.push(row);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdsAccountLimits.findUnique.mockImplementation(
+    (args: { where: { shopId: number } }) =>
+      limits.find((item) => item.shopId === args.where.shopId) ?? null,
+  );
+
+  prismaMock.metaAdsAccountLimits.update.mockImplementation(
+    (args: { where: { shopId: number }; data: Record<string, unknown> }) => {
+      const row = limits.find((item) => item.shopId === args.where.shopId);
+      if (!row) throw new Error("Limits not found");
+      Object.assign(row, args.data);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdCampaign.findMany.mockImplementation(
+    (args: { where?: WhereMap }) =>
+      campaigns.filter((row) => matches(row, args.where)),
+  );
+
+  prismaMock.metaAdCampaign.findFirst.mockImplementation(
+    (args: { where?: WhereMap; select?: SelectMap }) => {
+      const row = campaigns.find((item) => matches(item, args.where));
+      return row ? applySelect(row, args.select) : null;
+    },
+  );
+
+  prismaMock.metaAdCampaign.count.mockImplementation(
+    (args: { where?: WhereMap }) =>
+      campaigns.filter((row) => matches(row, args.where)).length,
+  );
+
+  prismaMock.metaAdCampaign.create.mockImplementation(
+    (args: { data: Record<string, unknown> }) => {
+      const data = { ...args.data };
+      if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
+      if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
+      const row = campaignRow({ id: nextId++, ...data });
+      campaigns.push(row);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdCampaign.update.mockImplementation(
+    (args: { where: { id: number }; data: Record<string, unknown> }) => {
+      const row = campaigns.find((item) => item.id === args.where.id);
+      if (!row) throw new Error("Campaign not found");
+      const data = { ...args.data };
+      if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
+      if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
+      Object.assign(row, data);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdCampaign.deleteMany.mockImplementation(
+    (args: { where?: WhereMap }) => {
+      const before = campaigns.length;
+      campaigns = campaigns.filter((row) => !matches(row, args.where));
+      return { count: before - campaigns.length };
+    },
+  );
+
+  prismaMock.metaAdCreative.findMany.mockImplementation(
+    (args: { where?: WhereMap }) =>
+      creatives.filter((row) => matches(row, args.where)),
+  );
+
+  prismaMock.metaAdCreative.findFirst.mockImplementation(
+    (args: { where?: WhereMap; select?: SelectMap }) => {
+      const row = creatives.find((item) => matches(item, args.where));
+      return row ? applySelect(row, args.select) : null;
+    },
+  );
+
+  prismaMock.metaAdCreative.create.mockImplementation(
+    (args: { data: Record<string, unknown> }) => {
+      const data = { ...args.data };
+      if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
+      if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
+      const row = creativeRow({ id: nextId++, ...data });
+      creatives.push(row);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdCreative.update.mockImplementation(
+    (args: { where: { id: number }; data: Record<string, unknown> }) => {
+      const row = creatives.find((item) => item.id === args.where.id);
+      if (!row) throw new Error("Creative not found");
+      const data = { ...args.data };
+      if (data.spendUsd !== undefined) data.spendUsd = toDec(data.spendUsd);
+      if (data.ctr !== undefined) data.ctr = toDec(data.ctr);
+      Object.assign(row, data);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdCreative.deleteMany.mockImplementation(
+    (args: { where?: WhereMap }) => {
+      const before = creatives.length;
+      creatives = creatives.filter((row) => !matches(row, args.where));
+      return { count: before - creatives.length };
+    },
+  );
+
+  prismaMock.metaAdExpense.findMany.mockImplementation(
+    (args: { where?: WhereMap }) =>
+      expenses.filter((row) => matches(row, args.where)),
+  );
+
+  prismaMock.metaAdExpense.findFirst.mockImplementation(
+    (args: { where?: WhereMap; select?: SelectMap }) => {
+      const row = expenses.find((item) => matches(item, args.where));
+      return row ? applySelect(row, args.select) : null;
+    },
+  );
+
+  prismaMock.metaAdExpense.create.mockImplementation(
+    (args: { data: Record<string, unknown> }) => {
+      const data = { ...args.data };
+      if (data.amountUsd !== undefined) data.amountUsd = toDec(data.amountUsd);
+      const row = expenseRow({ id: nextId++, ...data });
+      expenses.push(row);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdExpense.updateMany.mockImplementation(
+    (args: { where?: WhereMap; data: Record<string, unknown> }) => {
+      let count = 0;
+      for (const row of expenses) {
+        if (!matches(row, args.where)) continue;
+        Object.assign(row, args.data);
+        count += 1;
+      }
+      return { count };
+    },
+  );
+
+  prismaMock.metaAdExpense.update.mockImplementation(
+    (args: { where: { id: number }; data: Record<string, unknown> }) => {
+      const row = expenses.find((item) => item.id === args.where.id);
+      if (!row) throw new Error("Expense not found");
+      Object.assign(row, args.data);
+      return row;
+    },
+  );
+
+  prismaMock.metaAdExpense.deleteMany.mockImplementation(
+    (args: { where?: WhereMap }) => {
+      const before = expenses.length;
+      expenses = expenses.filter((row) => !matches(row, args.where));
+      return { count: before - expenses.length };
+    },
+  );
+
+  prismaMock.expenseHead.upsert.mockImplementation(
+    (args: {
+      where: { shopId_title: { shopId: number; title: string } };
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    }) => {
+      const key = args.where.shopId_title;
+      let row = heads.find(
+        (item) => item.shopId === key.shopId && item.title === key.title,
+      );
+      if (row) {
+        Object.assign(row, args.update);
+        return row;
+      }
+      row = {
+        id: nextId++,
+        shopId: key.shopId,
+        title: key.title,
+        ...args.create,
+      };
+      heads.push(row);
+      return row;
+    },
+  );
+
+  prismaMock.expenseVoucher.create.mockImplementation(
+    (args: { data: Record<string, unknown> }) => {
+      const data = { ...args.data };
+      if (data.amount !== undefined) data.amount = toDec(data.amount);
+      const row: VoucherRow = {
+        id: nextId++,
+        shopId: SHOP_ID,
+        headId: 0,
+        createdById: null,
+        expenseDate: TODAY,
+        amount: new Prisma.Decimal(0),
+        details: "",
+        ...data,
+      };
+      vouchers.push(row);
+      return row;
+    },
+  );
 }
 
 describe("Meta Ads backend", () => {
@@ -819,7 +841,7 @@ describe("Meta Ads backend", () => {
     });
     expect(res.body.data.alerts).toEqual({
       topScale: 1,
-      highReturn: 1,
+      highReturn: 0,
       fatigueCount: 1,
     });
     expect(res.body.data.usdRate).toBe("122.0000");
@@ -993,15 +1015,15 @@ describe("Meta Ads backend", () => {
     expect(created.status).toBe(201);
     expect(created.body.data.status).toBe("pending");
     expect(created.body.data.expenseVoucherId).toBeNull();
-    expect(created.body.data.expenseDate).toBe(
-      "2026-12-24T00:00:00.000Z",
-    );
+    expect(created.body.data.expenseDate).toBe("2026-12-24T00:00:00.000Z");
 
     const deleteSynced = await request(app)
       .delete(`${BASE}/expenses/302`)
       .set("Cookie", authCookie());
     expect(deleteSynced.status).toBe(409);
-    expect(deleteSynced.body.message).toBe("Synced expenses cannot be deleted.");
+    expect(deleteSynced.body.message).toBe(
+      "Synced expenses cannot be deleted.",
+    );
 
     const deletePending = await request(app)
       .delete(`${BASE}/expenses/301`)
@@ -1103,7 +1125,9 @@ describe("Meta Ads backend", () => {
     expect(
       expenses
         .filter((row) => row.shopId === SHOP_ID)
-        .every((row) => row.status === "synced" && row.expenseVoucherId !== null),
+        .every(
+          (row) => row.status === "synced" && row.expenseVoucherId !== null,
+        ),
     ).toBe(true);
     expect(expenses.find((row) => row.id === 901)?.status).toBe("pending");
 

@@ -220,7 +220,8 @@ export async function generateAiContent(req: Request, res: Response) {
   const today = utcDateKey();
 
   try {
-    let product: { id: number; name: string; currentPrice: number } | null = null;
+    let product: { id: number; name: string; currentPrice: number } | null =
+      null;
     if (data.productId != null) {
       product = await prisma.product.findFirst({
         where: {
@@ -277,7 +278,7 @@ export async function generateAiContent(req: Request, res: Response) {
     const drafts = generateAiDrafts({
       mode: data.mode,
       productId: product?.id ?? null,
-      productName: product?.name ?? data.topic ?? "Your product",
+      productName: product?.name ?? (data.topic || "Your product"),
       currentPrice: product?.currentPrice ?? null,
       topic: data.topic,
       angle: data.angle,
