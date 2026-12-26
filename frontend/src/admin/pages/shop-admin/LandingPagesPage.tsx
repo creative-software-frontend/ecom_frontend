@@ -264,9 +264,9 @@ export default function LandingPagesPage() {
                     Blocked / Inactive
                   </span>
                 ) : null}
-                {row.productIds.length > 1 ? (
+                {(row.productIds?.length ?? 0) > 1 ? (
                   <span className="rounded-md border border-(--border-light) bg-(--bg-surface-hover) px-1.5 py-0.5 text-[10px] font-semibold text-(--text-primary)">
-                    +{row.productIds.length - 1} more
+                    +{(row.productIds?.length ?? 0) - 1} more
                   </span>
                 ) : null}
               </div>
@@ -348,7 +348,8 @@ export default function LandingPagesPage() {
       width: "91px",
       right: true,
       cell: (row) => {
-        const hasBoundProduct = row.productIds.length > 0
+        const hasBoundProduct =
+          (row.productIds?.length ?? 0) > 0 || Boolean(row.productId)
         const isPublished = row.status === "published"
         return (
           <PortalActionMenu
@@ -468,7 +469,9 @@ export default function LandingPagesPage() {
                   item.title,
                   item.slug ?? "",
                   item.product?.name ?? "",
-                  item.products.map((product) => product.name).join(" | "),
+                  (item.products ?? [])
+                    .map((product) => product.name)
+                    .join(" | "),
                   item.template,
                   item.status,
                   item.isPrimary ? "Yes" : "No",
