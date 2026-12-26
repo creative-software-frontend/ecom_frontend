@@ -1,28 +1,24 @@
-import { useMemo } from "react"
 import { ArrowUpRight, Info } from "lucide-react"
+import { ErrorState } from "../../../../components/common/ErrorState"
+import { LoadingState } from "../../../../components/common/LoadingState"
 import { StatusBadge } from "../../../../components/common/StatusBadge"
-import type { StatusBadgeVariant } from "../../../../components/common/StatusBadge"
-import { formatFixed } from "../../../../lib/formatNumber"
 import {
-  calcDeliveryRate,
-  calcRealCpaBdt,
-  calcReturnRate,
-  calcRoas,
+  calcDecimalPercent,
   formatBdt,
+  parseScaledDecimal,
+  formatIsoDate,
+  formatShortDay,
   formatUsd,
-  usdToBdt,
+  formatUsdRate,
+  type MetaAdsSummary,
   type MetaAdsTab,
-  type MetaCampaignRow,
-  type MetaCreativeRow,
-  type MetaDailyTrendPoint,
-  type MetaVerdict,
-} from "./metaAdsMock"
+} from "../../../../types/metaAds"
 
 type SummaryTabProps = {
-  campaigns: MetaCampaignRow[]
-  creatives: MetaCreativeRow[]
-  dailyTrends: MetaDailyTrendPoint[]
-  usdRate: number
+  summary: MetaAdsSummary | undefined
+  isLoading: boolean
+  errorMessage: string | null
+  onRetry: () => void
   onOpenTab: (tab: MetaAdsTab) => void
 }
 
@@ -32,11 +28,7 @@ type KpiCardProps = {
   secondary?: string
 }
 
-function verdictBadgeVariant(verdict: MetaVerdict): StatusBadgeVariant {
-  if (verdict === "scale") return "success"
-  if (verdict === "watch") return "warning"
-  return "danger"
-}
+const panelClassName = "rounded-md border border-(--border-light) bg-(--bg-surface) p-4"
 
 function KpiCard({ label, primary, secondary }: KpiCardProps) {
   return (
@@ -55,84 +47,44 @@ function KpiCard({ label, primary, secondary }: KpiCardProps) {
 }
 
 export function SummaryTab({
-  campaigns,
-  creatives,
-  dailyTrends,
-  usdRate,
+  summary,
+  isLoading,
+  errorMessage,
+  onRetry,
   onOpenTab,
 }: SummaryTabProps) {
-  const metrics = useMemo(() => {
-    const spendUsd = campaigns.reduce((sum, campaign) => sum + campaign.spendUsd, 0)
-    const orders = campaigns.reduce((sum, campaign) => sum + campaign.orders, 0)
-    const delivered = campaigns.reduce(
-      (sum, campaign) => sum + campaign.delivered,
-      0,
+  if (isLoading) {
+    return (
+      <LoadingState className={panelClassName}>
+        <p className="text-sm text-(--text-muted)">Loading Meta Ads summary...</p>
+      </LoadingState>
     )
-    const revenueBdt = campaigns.reduce(
-      (sum, campaign) => sum + campaign.revenueBdt,
-      0,
+  }
+
+  if (errorMessage) {
+    return (
+      <ErrorState
+        className={panelClassName}
+        message={errorMessage}
+        onRetry={onRetry}
+        messageClassName="text-sm text-(--status-cancelled-text)"
+        buttonClassName="mt-3 inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+        role="alert"
+      />
     )
+  }
 
-    return {
-      spendUsd,
-      spendBdt: usdToBdt(spendUsd, usdRate),
-      orders,
-      delivered,
-      deliveryRate: calcDeliveryRate(orders, delivered),
-      realCpaBdt: calcRealCpaBdt(spendUsd, delivered, usdRate),
-      roas: calcRoas(revenueBdt, spendUsd, usdRate),
-    }
-  }, [campaigns, usdRate])
+  if (!summary) return null
 
-  const alerts = useMemo(() => {
-    const roasOf = (campaign: MetaCampaignRow): number =>
-      calcRoas(campaign.revenueBdt, campaign.spendUsd, usdRate) ?? 0
-
-    const scaling = campaigns.filter((campaign) => campaign.verdict === "scale")
-    const topScale =
-      scaling.length > 0
-        ? scaling.reduce((best, current) =>
-            roasOf(current) > roasOf(best) ? current : best,
-          )
-        : null
-
-    const highReturn =
-      campaigns.length > 0
-        ? campaigns.reduce((best, current) =>
-            calcReturnRate(current.orders, current.returned) >
-            calcReturnRate(best.orders, best.returned)
-              ? current
-              : best,
-          )
-        : null
-
-    const fatigueCount = creatives.filter(
-      (creative) => creative.status === "fatigue",
-    ).length
-
-    return {
-      topScale,
-      topScaleRoas: topScale ? roasOf(topScale) : null,
-      highReturn,
-      highReturnRate: highReturn
-        ? calcReturnRate(highReturn.orders, highReturn.returned)
-        : 0,
-      fatigueCount,
-    }
-  }, [campaigns, creatives, usdRate])
-
-  const trendScale = useMemo(() => {
-    return {
-      spend: Math.max(
-        1,
-        ...dailyTrends.map((point) => point.spendUsd),
-      ),
-      delivered: Math.max(1, ...dailyTrends.map((point) => point.delivered)),
-    }
-  }, [dailyTrends])
-
-  const percentOf = (value: number, max: number): number =>
-    Math.max(0, Math.min(100, (value / max) * 100))
+  const { kpis, alerts, dailyTrends } = summary
+  const peakSpendUsd = dailyTrends.reduce(
+    (peak, point) =>
+      parseScaledDecimal(point.spendUsd, 2) > parseScaledDecimal(peak, 2)
+        ? point.spendUsd
+        : peak,
+    "0.00",
+  )
+  const hasSpend = parseScaledDecimal(peakSpendUsd, 2) > 0n
 
   return (
     <div className="space-y-4">
@@ -142,89 +94,88 @@ export function SummaryTab({
       >
         <KpiCard
           label="Ad Spend"
-          primary={formatUsd(metrics.spendUsd)}
-          secondary={formatBdt(metrics.spendBdt)}
+          primary={formatUsd(kpis.spendUsd)}
+          secondary={formatBdt(kpis.spendBdt)}
         />
-        <KpiCard label="Meta Orders" primary={String(metrics.orders)} />
-        <KpiCard label="Delivered Orders" primary={String(metrics.delivered)} />
+        <KpiCard label="Meta Orders" primary={String(kpis.orders)} />
+        <KpiCard label="Delivered Orders" primary={String(kpis.delivered)} />
         <KpiCard
           label="Delivery Rate"
-          primary={`${formatFixed(metrics.deliveryRate, 1)}%`}
-          secondary={`${metrics.delivered} of ${metrics.orders} orders`}
+          primary={`${kpis.deliveryRate}%`}
+          secondary={`${kpis.delivered} of ${kpis.orders} orders`}
         />
         <KpiCard
           label="Real CPA"
           primary={
-            metrics.realCpaBdt === null ? "—" : formatBdt(metrics.realCpaBdt)
+            kpis.realCpaBdt === null ? "—" : formatBdt(kpis.realCpaBdt)
           }
           secondary="per delivered order"
         />
         <KpiCard
           label="Ad ROAS"
-          primary={metrics.roas === null ? "—" : `${formatFixed(metrics.roas, 2)}x`}
-          secondary={formatBdt(metrics.spendBdt)}
+          primary={kpis.roas === null ? "—" : `${kpis.roas}x`}
+          secondary={formatBdt(kpis.spendBdt)}
         />
       </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
+        <section className={panelClassName}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-(--text-primary)">
-                7-Day Spend vs Delivered Orders
+                7-Day Recorded Ad Spend
               </h2>
               <p className="mt-0.5 text-xs text-(--text-muted)">
-                Flat daily comparison from local sample data.
+                Recorded expense entries from your shop database, not live Meta API data.
               </p>
             </div>
-            <div className="flex items-center gap-3 text-xs text-(--text-muted)">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-3 rounded-sm bg-(--primary)" />
-                Spend
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-3 rounded-sm bg-(--primary-soft) ring-1 ring-(--primary)" />
-                Delivered
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs text-(--text-muted)">
+              <span className="h-2 w-3 rounded-sm bg-(--primary)" />
+              USD spend
+            </span>
           </div>
 
-          <div className="mt-4 space-y-3">
-            {dailyTrends.map((point) => (
-              <div key={point.dayLabel} className="flex items-center gap-3">
-                <span className="w-9 shrink-0 text-xs text-(--text-muted)">
-                  {point.dayLabel}
-                </span>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="h-1.5 overflow-hidden rounded-sm bg-(--bg-app)">
-                    <div
-                      className="h-full rounded-sm bg-(--primary)"
-                      style={{
-                        width: `${percentOf(point.spendUsd, trendScale.spend)}%`,
-                      }}
-                    />
+          {dailyTrends.length === 0 || !hasSpend ? (
+            <p className="mt-4 rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-4 text-xs text-(--text-muted)">
+              No ad spend recorded in the last 7 days. Add an expense on the Expenses tab to start tracking daily spend.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {dailyTrends.map((point) => (
+                <div key={point.date} className="flex items-center gap-3">
+                  <span className="w-16 shrink-0 text-xs text-(--text-muted)">
+                    {formatShortDay(point.date)}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="h-2 overflow-hidden rounded-sm bg-(--bg-app)">
+                      <div
+                        className="h-full rounded-sm bg-(--primary)"
+                        style={{
+                          width: `${calcDecimalPercent(point.spendUsd, peakSpendUsd)}%`,
+                        }}
+                      />
+                    </div>
+                    <p className="text-xs text-(--text-muted)">
+                      {formatIsoDate(point.date)}
+                    </p>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-sm bg-(--bg-app)">
-                    <div
-                      className="h-full rounded-sm bg-(--primary-soft) ring-1 ring-(--primary)"
-                      style={{
-                        width: `${percentOf(point.delivered, trendScale.delivered)}%`,
-                      }}
-                    />
-                  </div>
+                  <span className="w-44 shrink-0 text-right text-xs tabular-nums text-(--text-primary)">
+                    {formatUsd(point.spendUsd)} · {formatBdt(point.spendBdt)}
+                    <span className="block text-(--text-muted)">
+                      {point.expenseCount}{" "}
+                      {point.expenseCount === 1 ? "entry" : "entries"}
+                    </span>
+                  </span>
                 </div>
-                <span className="w-32 shrink-0 text-right text-xs tabular-nums text-(--text-primary)">
-                  {formatUsd(point.spendUsd)} · {point.delivered} delivered
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
           <p className="mt-4 text-xs text-(--text-muted)">
-            Bar length is relative to each series' seven-day peak.
+            Bar length is relative to the seven-day USD spend peak.
           </p>
         </section>
 
-        <section className="rounded-md border border-(--border-light) bg-(--bg-surface) p-4">
+        <section className={panelClassName}>
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-(--text-primary)">
               COD Action Alerts
@@ -232,7 +183,7 @@ export function SummaryTab({
             <StatusBadge variant="info" label="3 signals" />
           </div>
           <p className="mt-0.5 text-xs text-(--text-muted)">
-            Derived from spend, delivery and creative status.
+            Computed from your campaigns and creatives on the server.
           </p>
 
           <div className="mt-4 space-y-3">
@@ -244,9 +195,9 @@ export function SummaryTab({
                 <StatusBadge variant="success" label="Scale" />
               </div>
               <p className="mt-1 text-xs text-(--text-muted)">
-                {alerts.topScale
-                  ? `${alerts.topScale.name} is at ${formatFixed(alerts.topScaleRoas, 2)}x ROAS. Increase spend gradually.`
-                  : "No campaign is ready to scale yet."}
+                {alerts.topScale > 0
+                  ? `${alerts.topScale} active campaign${alerts.topScale === 1 ? " is" : "s are"} marked to scale. Review spend gradually.`
+                  : "No active campaign is ready to scale yet."}
               </p>
               <button
                 type="button"
@@ -263,17 +214,12 @@ export function SummaryTab({
                 <p className="text-sm font-semibold text-(--text-primary)">
                   High return-rate warning
                 </p>
-                <StatusBadge
-                  variant={verdictBadgeVariant(
-                    alerts.highReturn?.verdict ?? "watch",
-                  )}
-                  label="Watch"
-                />
+                <StatusBadge variant="warning" label="Watch" />
               </div>
               <p className="mt-1 text-xs text-(--text-muted)">
-                {alerts.highReturn
-                  ? `${alerts.highReturn.name} has ${formatFixed(alerts.highReturnRate, 1)}% returned orders. Check COD notes before scaling.`
-                  : "No return-rate data available yet."}
+                {alerts.highReturn > 0
+                  ? `${alerts.highReturn} campaign${alerts.highReturn === 1 ? " has" : "s have"} crossed your return-rate alert threshold. Check COD notes before scaling.`
+                  : "No campaigns currently exceed the return-rate threshold."}
               </p>
               <button
                 type="button"
@@ -294,8 +240,8 @@ export function SummaryTab({
               </div>
               <p className="mt-1 text-xs text-(--text-muted)">
                 {alerts.fatigueCount > 0
-                  ? `${alerts.fatigueCount} creative${alerts.fatigueCount === 1 ? "" : "s"} show fatigue. Test a fresh hook this week.`
-                  : "No fatigued creatives in the current sample."}
+                  ? `${alerts.fatigueCount} creative${alerts.fatigueCount === 1 ? " shows" : "s show"} fatigue. Test a fresh hook this week.`
+                  : "No fatigued creatives recorded yet."}
               </p>
               <button
                 type="button"
@@ -313,7 +259,7 @@ export function SummaryTab({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-2 text-xs text-(--text-muted)">
         <span className="inline-flex items-center gap-2">
           <Info className="size-4 shrink-0 text-(--primary)" aria-hidden="true" />
-          Real CPA and all BDT values use 1 USD = ৳{usdRate}.
+          Real CPA and all BDT values use 1 USD = ৳{formatUsdRate(summary.usdRate)}.
         </span>
         <button
           type="button"

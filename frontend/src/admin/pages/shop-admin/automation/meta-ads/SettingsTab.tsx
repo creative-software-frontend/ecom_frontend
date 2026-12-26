@@ -2,18 +2,34 @@ import { useState, type FormEvent } from "react"
 import { Link } from "react-router"
 import { ExternalLink, PlugZap, ShieldCheck } from "lucide-react"
 import { ConfirmationDialog } from "../../../../components/common/ConfirmationDialog"
+import { ErrorState } from "../../../../components/common/ErrorState"
+import { LoadingState } from "../../../../components/common/LoadingState"
 import { StatusBadge } from "../../../../components/common/StatusBadge"
-import type { MetaAdsSettings, MetaAttributionWindow, MetaSyncFrequency } from "./metaAdsMock"
+import {
+  formatUsdRate,
+  type MetaAdsSettings,
+  type MetaAttributionWindow,
+  type MetaSyncFrequency,
+  type MetaUpdateSettingsInput,
+} from "../../../../types/metaAds"
 
 type SettingsTabProps = {
-  settings: MetaAdsSettings
-  isPreviewActive: boolean
-  onSave: (next: MetaAdsSettings) => void
-  onDisconnect: () => void
+  settings: MetaAdsSettings | undefined
+  isLoading: boolean
+  errorMessage: string | null
+  onRetry: () => void
+  canUpdate: boolean
+  isSaving: boolean
+  isDisconnecting: boolean
+  saveError: string | null
+  saveSuccess: boolean
+  onSave: (input: MetaUpdateSettingsInput, onDone?: () => void) => void
+  onDisconnect: (onDone?: () => void) => void
+  onOpenManualConnect: () => void
 }
 
 const inputClassName =
-  "h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--primary) focus:outline-none"
+  "h-9 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) placeholder:text-(--text-muted) focus:border-(--primary) focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
 
 const SYNC_FREQUENCY_OPTIONS: { value: MetaSyncFrequency; label: string }[] = [
   { value: "hourly", label: "Every 1 hour" },
@@ -26,72 +42,138 @@ const ATTRIBUTION_WINDOW_OPTIONS: { value: MetaAttributionWindow; label: string 
   { value: "1d_click", label: "1-day click" },
 ]
 
-type FieldErrors = {
-  accountName?: string
-  adAccountId?: string
-  pixelId?: string
-  usdRate?: string
-  targetRealCpaBdt?: string
+const OAUTH_NOTE =
+  "Meta OAuth redirect is coming soon — Facebook app credentials are not configured on this server yet."
+
+function parseRate(
+  raw: string,
+  errors: Record<string, string>,
+): string | undefined {
+  const value = raw.trim()
+  if (!/^\d+(\.\d{1,4})?$/.test(value)) {
+    errors.usdRate = "Enter a decimal rate with up to 4 decimal places."
+    return undefined
+  }
+  const [whole, fraction = ""] = value.split(".")
+  const scaled = BigInt(whole + fraction.padEnd(4, "0").slice(0, 4))
+  if (scaled === 0n) {
+    errors.usdRate = "Exchange rate must be greater than 0."
+    return undefined
+  }
+  if (scaled > 100000000n) {
+    errors.usdRate = "Exchange rate must be 10,000 or fewer."
+    return undefined
+  }
+  return `${whole}.${fraction.padEnd(4, "0").slice(0, 4)}`
 }
 
 export function SettingsTab({
   settings,
-  isPreviewActive,
+  isLoading,
+  errorMessage,
+  onRetry,
+  canUpdate,
+  isSaving,
+  isDisconnecting,
+  saveError,
+  saveSuccess,
   onSave,
   onDisconnect,
+  onOpenManualConnect,
 }: SettingsTabProps) {
-  const [draft, setDraft] = useState<MetaAdsSettings>(settings)
-  const [usdRateInput, setUsdRateInput] = useState(String(settings.usdRate))
-  const [targetCpaInput, setTargetCpaInput] = useState(String(settings.targetRealCpaBdt))
-  const [errors, setErrors] = useState<FieldErrors>({})
-  const [notice, setNotice] = useState<string | null>(null)
+  // Null-override form state: no useEffect syncing from server state.
+  const [draft, setDraft] = useState<MetaUpdateSettingsInput | null>(null)
+  const [textInputs, setTextInputs] = useState<{
+    usdRate?: string
+    targetRealCpaBdt?: string
+  }>({})
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [isDisconnectOpen, setIsDisconnectOpen] = useState(false)
+
+  const setField = <K extends keyof MetaUpdateSettingsInput>(
+    key: K,
+    value: MetaUpdateSettingsInput[K],
+  ) => {
+    setDraft((current) => ({ ...(current ?? {}), [key]: value }))
+    setErrors({})
+  }
+
+  if (isLoading) {
+    return (
+      <LoadingState className="rounded-md border border-(--border-light) bg-(--bg-surface) p-10">
+        <p className="text-sm text-(--text-muted)">Loading Meta Ads settings...</p>
+      </LoadingState>
+    )
+  }
+
+  if (errorMessage) {
+    return (
+      <ErrorState
+        className="rounded-md border border-(--border-light) bg-(--bg-surface) p-10"
+        message={errorMessage}
+        onRetry={onRetry}
+        messageClassName="text-sm text-(--status-cancelled-text)"
+        buttonClassName="mt-3 inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+        role="alert"
+      />
+    )
+  }
+
+  const controlsDisabled = !canUpdate || isSaving
+
+  const accountName = draft?.accountName ?? settings?.accountName ?? ""
+  const adAccountId = draft?.adAccountId ?? settings?.adAccountId ?? ""
+  const usdRate =
+    textInputs.usdRate ?? settings?.usdRate ?? "122.0000"
+  const targetRealCpaBdt =
+    textInputs.targetRealCpaBdt ??
+    String(settings?.targetRealCpaBdt ?? 0)
+  const syncFrequency =
+    draft?.syncFrequency ?? settings?.syncFrequency ?? "hourly"
+  const attributionWindow =
+    draft?.attributionWindow ?? settings?.attributionWindow ?? "7d_click_1d_view"
+  const connected = settings?.connected ?? false
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-
-    const nextErrors: FieldErrors = {}
-    const accountName = draft.accountName.trim()
-    const adAccountId = draft.adAccountId.trim()
-    const pixelId = draft.pixelId.trim()
-    const usdRate = Number(usdRateInput)
-    const targetRealCpaBdt = Number(targetCpaInput)
-
-    if (!accountName) nextErrors.accountName = "Ad account name is required."
-    if (!adAccountId) {
-      nextErrors.adAccountId = "Ad account ID is required."
-    } else if (!/^act_[A-Za-z0-9]+$/.test(adAccountId)) {
+    const nextErrors: Record<string, string> = {}
+    const trimmedName = accountName.trim()
+    const trimmedId = adAccountId.trim()
+    if (!trimmedName) nextErrors.accountName = "Ad account name is required."
+    else if (trimmedName.length > 150)
+      nextErrors.accountName = "Account name must be 150 characters or fewer."
+    if (!/^act_[A-Za-z0-9]+$/.test(trimmedId)) {
       nextErrors.adAccountId = "Use the format act_ followed by account digits."
     }
-    if (!pixelId) nextErrors.pixelId = "Meta Pixel ID is required."
 
-    if (!Number.isFinite(usdRate) || usdRate <= 0) {
-      nextErrors.usdRate = "Enter a valid exchange rate greater than 0."
-    }
-    if (!Number.isFinite(targetRealCpaBdt) || targetRealCpaBdt < 0) {
-      nextErrors.targetRealCpaBdt = "Enter a valid target CPA of 0 or more."
+    const parsedRate = parseRate(usdRate, nextErrors)
+    const rawTargetCpa = targetRealCpaBdt.trim()
+    let targetCpaNumber = 0
+    if (!/^\d+$/.test(rawTargetCpa)) {
+      nextErrors.targetRealCpaBdt = "Enter a whole number of 0 or more."
+    } else {
+      targetCpaNumber = Number(rawTargetCpa)
+      if (targetCpaNumber > 1000000) {
+        nextErrors.targetRealCpaBdt = "Target CPA must be 1,000,000 or fewer."
+      }
     }
 
     setErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) {
-      setNotice(null)
-      return
+    if (Object.keys(nextErrors).length > 0) return
+
+    const payload: MetaUpdateSettingsInput = {
+      accountName: trimmedName,
+      adAccountId: trimmedId,
+      usdRate: parsedRate,
+      targetRealCpaBdt: targetCpaNumber,
+      syncFrequency,
+      attributionWindow,
     }
 
-    const next: MetaAdsSettings = {
-      ...draft,
-      accountName,
-      adAccountId,
-      pixelId,
-      usdRate,
-      targetRealCpaBdt: Math.round(targetRealCpaBdt),
-    }
-
-    setDraft(next)
-    setUsdRateInput(String(next.usdRate))
-    setTargetCpaInput(String(next.targetRealCpaBdt))
-    onSave(next)
-    setNotice("Meta Ads settings saved for this preview session.")
+    onSave(payload, () => {
+      setDraft(null)
+      setTextInputs({})
+    })
   }
 
   return (
@@ -101,7 +183,8 @@ export function SettingsTab({
           Ad Account &amp; Currency Settings
         </h2>
         <p className="mt-1 text-xs text-(--text-muted)">
-          These values control how Meta Ads preview metrics are displayed and converted to BDT.
+          These values control how Meta Ads metrics are converted to BDT and
+          stored in your shop database.
         </p>
 
         <form className="mt-5 space-y-4" onSubmit={handleSubmit} noValidate>
@@ -112,11 +195,9 @@ export function SettingsTab({
             <input
               id="meta-account-name"
               type="text"
-              value={draft.accountName}
-              onChange={(event) => {
-                setDraft((current) => ({ ...current, accountName: event.target.value }))
-                setNotice(null)
-              }}
+              value={accountName}
+              disabled={controlsDisabled}
+              onChange={(event) => setField("accountName", event.target.value)}
               className={inputClassName}
               placeholder="e.g. DZKOM Demo Shop"
             />
@@ -132,37 +213,14 @@ export function SettingsTab({
             <input
               id="meta-account-id"
               type="text"
-              value={draft.adAccountId}
-              onChange={(event) => {
-                setDraft((current) => ({ ...current, adAccountId: event.target.value }))
-                setNotice(null)
-              }}
+              value={adAccountId}
+              disabled={controlsDisabled}
+              onChange={(event) => setField("adAccountId", event.target.value)}
               className={inputClassName}
               placeholder="act_1234567890"
             />
             {errors.adAccountId ? (
               <p className="mt-1 text-xs text-(--status-cancelled-text)">{errors.adAccountId}</p>
-            ) : null}
-          </div>
-
-          <div>
-            <label htmlFor="meta-pixel-id" className="text-xs font-medium text-(--text-primary)">
-              Meta Pixel ID
-            </label>
-            <input
-              id="meta-pixel-id"
-              type="text"
-              inputMode="numeric"
-              value={draft.pixelId}
-              onChange={(event) => {
-                setDraft((current) => ({ ...current, pixelId: event.target.value }))
-                setNotice(null)
-              }}
-              className={inputClassName}
-              placeholder="9876543210"
-            />
-            {errors.pixelId ? (
-              <p className="mt-1 text-xs text-(--status-cancelled-text)">{errors.pixelId}</p>
             ) : null}
           </div>
 
@@ -173,13 +231,16 @@ export function SettingsTab({
               </label>
               <input
                 id="meta-usd-rate"
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={usdRateInput}
+                type="text"
+                inputMode="decimal"
+                value={usdRate}
+                disabled={controlsDisabled}
                 onChange={(event) => {
-                  setUsdRateInput(event.target.value)
-                  setNotice(null)
+                  setTextInputs((current) => ({
+                    ...current,
+                    usdRate: event.target.value,
+                  }))
+                  setErrors({})
                 }}
                 className={inputClassName}
               />
@@ -187,7 +248,7 @@ export function SettingsTab({
                 <p className="mt-1 text-xs text-(--status-cancelled-text)">{errors.usdRate}</p>
               ) : (
                 <p className="mt-1 text-xs text-(--text-muted)">
-                  Updates BDT conversions across Meta Ads tabs immediately after save.
+                  Updates BDT conversions across Meta Ads tabs after save.
                 </p>
               )}
             </div>
@@ -198,18 +259,23 @@ export function SettingsTab({
               </label>
               <input
                 id="meta-target-cpa"
-                type="number"
-                min="0"
-                step="1"
-                value={targetCpaInput}
+                type="text"
+                inputMode="numeric"
+                value={targetRealCpaBdt}
+                disabled={controlsDisabled}
                 onChange={(event) => {
-                  setTargetCpaInput(event.target.value)
-                  setNotice(null)
+                  setTextInputs((current) => ({
+                    ...current,
+                    targetRealCpaBdt: event.target.value,
+                  }))
+                  setErrors({})
                 }}
                 className={inputClassName}
               />
               {errors.targetRealCpaBdt ? (
-                <p className="mt-1 text-xs text-(--status-cancelled-text)">{errors.targetRealCpaBdt}</p>
+                <p className="mt-1 text-xs text-(--status-cancelled-text)">
+                  {errors.targetRealCpaBdt}
+                </p>
               ) : (
                 <p className="mt-1 text-xs text-(--text-muted)">
                   Per delivered COD order.
@@ -225,14 +291,14 @@ export function SettingsTab({
               </label>
               <select
                 id="meta-sync-frequency"
-                value={draft.syncFrequency}
-                onChange={(event) => {
-                  setDraft((current) => ({
-                    ...current,
-                    syncFrequency: event.target.value as MetaSyncFrequency,
-                  }))
-                  setNotice(null)
-                }}
+                value={syncFrequency}
+                disabled={controlsDisabled}
+                onChange={(event) =>
+                  setField(
+                    "syncFrequency",
+                    event.target.value as MetaSyncFrequency,
+                  )
+                }
                 className={inputClassName}
               >
                 {SYNC_FREQUENCY_OPTIONS.map((option) => (
@@ -249,14 +315,14 @@ export function SettingsTab({
               </label>
               <select
                 id="meta-attribution-window"
-                value={draft.attributionWindow}
-                onChange={(event) => {
-                  setDraft((current) => ({
-                    ...current,
-                    attributionWindow: event.target.value as MetaAttributionWindow,
-                  }))
-                  setNotice(null)
-                }}
+                value={attributionWindow}
+                disabled={controlsDisabled}
+                onChange={(event) =>
+                  setField(
+                    "attributionWindow",
+                    event.target.value as MetaAttributionWindow,
+                  )
+                }
                 className={inputClassName}
               >
                 {ATTRIBUTION_WINDOW_OPTIONS.map((option) => (
@@ -268,16 +334,43 @@ export function SettingsTab({
             </div>
           </div>
 
+          {Object.keys(errors).length > 0 ? (
+            <p
+              role="alert"
+              className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+            >
+              Please fix the highlighted fields before saving.
+            </p>
+          ) : null}
+          {saveError ? (
+            <p
+              role="alert"
+              className="rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+            >
+              {saveError}
+            </p>
+          ) : null}
+          {saveSuccess ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-md border border-(--status-delivered-bg) bg-(--status-delivered-bg)/50 px-3 py-2 text-xs text-(--status-delivered-text)"
+            >
+              Meta Ads settings saved.
+            </p>
+          ) : null}
+
           <div className="flex flex-wrap items-center gap-3 border-t border-(--border-light) pt-4">
             <button
               type="submit"
-              className="inline-flex h-8 items-center rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) transition-colors hover:bg-(--primary-hover)"
+              disabled={controlsDisabled}
+              className="inline-flex h-8 items-center rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) transition-colors hover:bg-(--primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Save settings
+              {isSaving ? "Saving..." : "Save settings"}
             </button>
-            {notice ? (
-              <p className="text-xs text-(--status-delivered-text)" role="status" aria-live="polite">
-                {notice}
+            {!canUpdate ? (
+              <p className="text-xs text-(--text-muted)">
+                Marketing update permission is required to save settings.
               </p>
             ) : null}
           </div>
@@ -293,16 +386,11 @@ export function SettingsTab({
                 Pixel &amp; Conversions API (CAPI)
               </h2>
               <p className="mt-1 text-xs text-(--text-muted)">
-                Meta Pixel and server-side CAPI tokens are managed in Marketing Settings so they can be reused across storefront tracking and order events.
+                Meta Pixel and server-side CAPI tokens are managed in Marketing
+                Settings so they can be reused across storefront tracking and
+                order events.
               </p>
             </div>
-          </div>
-
-          <div className="mt-4 rounded-md border border-(--border-light) bg-(--bg-app) p-3">
-            <p className="text-xs text-(--text-muted)">Current Pixel ID (preview)</p>
-            <p className="mt-1 text-sm font-medium tabular-nums text-(--text-primary)">
-              {settings.pixelId || "Not set"}
-            </p>
           </div>
 
           <Link
@@ -323,50 +411,81 @@ export function SettingsTab({
                   Connection Management
                 </h2>
                 <p className="mt-1 text-xs text-(--text-muted)">
-                  Disconnect the preview account to return to the clean empty state. You can reconnect anytime.
+                  Manage your connected Meta ad account or connect a manual
+                  preview ledger.
                 </p>
               </div>
             </div>
             <StatusBadge
-              variant={isPreviewActive ? "success" : "inactive"}
-              label={isPreviewActive ? "Connected" : "Disconnected"}
+              variant={connected ? "success" : "inactive"}
+              label={connected ? "Connected" : "Disconnected"}
             />
           </div>
 
           <div className="mt-4 rounded-md border border-(--border-light) bg-(--bg-app) p-3">
             <p className="text-xs text-(--text-muted)">Connected account</p>
             <p className="mt-1 text-sm font-medium text-(--text-primary)">
-              {settings.accountName}
+              {settings?.accountName || "Not connected"}
             </p>
             <p className="mt-0.5 text-xs tabular-nums text-(--text-muted)">
-              {settings.adAccountId}
+              {settings?.adAccountId || "—"}
             </p>
+            {settings ? (
+              <p className="mt-1 text-xs tabular-nums text-(--text-muted)">
+                Exchange rate: 1 USD = ৳{formatUsdRate(settings.usdRate)}
+              </p>
+            ) : null}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsDisconnectOpen(true)}
-            disabled={!isPreviewActive}
-            className="mt-4 inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--status-cancelled-text) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Disconnect Meta Account
-          </button>
+          <div className="mt-4 space-y-2">
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              title={OAUTH_NOTE}
+              className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-(--primary) px-3 text-xs font-medium text-(--primary-foreground) opacity-50 disabled:cursor-not-allowed"
+            >
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              Continue with Facebook
+            </button>
+            <p className="text-xs text-(--text-muted)">{OAUTH_NOTE}</p>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {canUpdate ? (
+                <button
+                  type="button"
+                  onClick={onOpenManualConnect}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                >
+                  Manual setup (Preview)
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={!connected || !canUpdate || isDisconnecting}
+                onClick={() => setIsDisconnectOpen(true)}
+                className="inline-flex h-8 items-center rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--status-cancelled-text) transition-colors hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isDisconnecting ? "Disconnecting..." : "Disconnect Meta Account"}
+              </button>
+            </div>
+          </div>
         </section>
       </div>
 
       <ConfirmationDialog
         open={isDisconnectOpen}
         title="Disconnect Meta account?"
-        description="This will turn off the Meta Ads preview connection and show the disconnected empty state. You can reconnect or preview sample data again anytime."
+        description="This marks the Meta ad account as disconnected. Your saved campaigns, creatives and expenses remain in your shop database."
         confirmLabel="Disconnect account"
         cancelLabel="Keep connected"
         variant="warning"
         icon={PlugZap}
+        isPending={isDisconnecting}
         onCancel={() => setIsDisconnectOpen(false)}
-        onConfirm={() => {
-          setIsDisconnectOpen(false)
-          onDisconnect()
-        }}
+        onConfirm={() =>
+          onDisconnect(() => setIsDisconnectOpen(false))
+        }
       />
     </div>
   )
