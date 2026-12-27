@@ -1,0 +1,721 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Product {
+  id              Int     @id @default(autoincrement())
+  slug            String
+  name            String
+  brandName       String  @map("brand_name")
+  category        String  @default("Herbal Supplement")
+  currentPrice    Int     @map("current_price")
+  regularPrice    Int     @map("regular_price")
+  discountPercent Int     @default(0) @map("discount_percent")
+  inStock         Boolean @default(true) @map("in_stock")
+  isActive        Boolean @default(true) @map("is_active")
+  stockQuantity   Int     @default(0) @map("stock_quantity")
+  images          Json
+  orderFormConfig Json?   @map("order_form_config")
+  shopId          Int     @map("shop_id") // NOT NULL after backfill
+  shop            Shop    @relation(fields: [shopId], references: [id])
+
+  sku              String?
+  badge            String?
+  subcategory      String?
+  section          String?
+  shortDescription String? @map("short_description") @db.Text
+  description      String? @db.LongText
+
+  buyingPrice Int? @map("buying_price")
+  salesCount  Int  @default(0) @map("sales_count")
+  rank        Int?
+
+  isBlocked Boolean @default(false) @map("is_blocked")
+
+  productType  String           @default("single") @map("product_type")
+  sizeOptions  Json?            @map("size_options") // string[]
+  colorOptions Json?            @map("color_options") // string[]
+  variants     ProductVariant[]
+
+  isPublic         Boolean @default(true) @map("is_public")
+  isFeatured       Boolean @default(false) @map("is_featured")
+  isFreeShipping   Boolean @default(false) @map("is_free_shipping")
+  enableStockAlert Boolean @default(false) @map("enable_stock_alert")
+  stockAlertQty    Int?    @map("stock_alert_qty")
+  maxOrderQty      Int?    @map("max_order_qty")
+
+  seo            Json? // { metaTitle, metaDescription, keywords }
+  specifications Json? // { key: string, value: string }[]
+
+  orders  OrderItem[]
+  reviews Review[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([shopId, slug])
+  @@index([slug])
+  @@index([shopId, isActive])
+  @@index([shopId, isBlocked])
+  @@index([salesCount])
+  @@map("products")
+}
+
+model ProductVariant {
+  id        Int     @id @default(autoincrement())
+  productId Int     @map("product_id")
+  size      String? // "38", "40", etc. — null if no size
+  color     String? // "Red", "Blue" — null if no color
+  sku       String? // optional variant SKU
+  price     Int // override — if 0, use parent Product.currentPrice
+  stock     Int     @default(0)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([productId, size, color])
+  @@index([productId])
+  @@map("product_variants")
+}
+
+// ==================================================================
+// Catalog taxonomy — brands and 2-level categories (shop scoped).
+// Slugs are generated server-side and locked on update.
+// ==================================================================
+
+model Brand {
+  id          Int      @id @default(autoincrement())
+  shopId      Int      @map("shop_id")
+  name        String
+  slug        String
+  logoUrl     String?  @map("logo_url") @db.Text
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id])
+
+  @@unique([shopId, slug])
+  @@index([shopId, isActive])
+  @@map("brands")
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  shopId      Int      @map("shop_id")
+  parentId    Int?     @map("parent_id")
+  name        String
+  slug        String
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  shop     Shop       @relation(fields: [shopId], references: [id])
+  parent   Category?  @relation("CategoryToSubcategory", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryToSubcategory")
+
+  @@unique([shopId, slug])
+  @@index([shopId, parentId, isActive])
+  @@map("categories")
+}
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  orderNumber     String      @unique @map("order_number")
+  customerName    String      @map("customer_name")
+  customerPhone   String      @map("customer_phone")
+  customerAddress String      @map("customer_address")
+  notes           String?
+  deliveryArea    String      @map("delivery_area")
+  deliveryCharge  Int         @map("delivery_charge")
+  subtotal        Int
+  discount        Int         @default(0)
+  advance         Int         @default(0)
+  total           Int
+  paymentMethod   String      @default("cod") @map("payment_method")
+  paymentStatus   String      @default("unpaid") @map("payment_status")
+  status          String      @default("pending")
+  source          String?
+  courier         String?
+  courierNote     String?     @map("courier_note") @db.Text
+  assignedToId    Int?        @map("assigned_to_id")
+  assignedTo      User?       @relation("OrderAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  shopId          Int         @map("shop_id")
+  shop            Shop        @relation(fields: [shopId], references: [id])
+  createdAt       DateTime    @default(now()) @map("created_at")
+  items           OrderItem[]
+  shipments       CourierShipment[]
+  smsLogs         SmsLog[]
+
+  @@index([shopId, createdAt])
+  @@index([assignedToId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+  orderId   Int     @map("order_id")
+  productId Int     @map("product_id")
+  quantity  Int
+  unitPrice Int     @map("unit_price")
+  lineTotal Int     @map("line_total")
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  productId Int      @map("product_id")
+  name      String
+  location  String?
+  rating    Int
+  comment   String   @db.Text
+  status    String   @default("pending")
+  createdAt DateTime @default(now()) @map("created_at")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+model User {
+  id               Int       @id @default(autoincrement())
+  email            String    @unique
+  passwordHash     String    @map("password_hash")
+  name             String    @default("Admin")
+  mobile           String?   @unique
+  roleId           Int       @map("role_id")
+  shopId           Int?      @map("shop_id")
+  status           String    @default("active")
+  emailVerifiedAt  DateTime? @map("email_verified_at")
+  mobileVerifiedAt DateTime? @map("mobile_verified_at")
+  lastLoginAt      DateTime? @map("last_login_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  role                 Role              @relation(fields: [roleId], references: [id])
+  shop                 Shop?             @relation(fields: [shopId], references: [id])
+  auditLogs            AuditLog[]
+  newsPosts            News[]
+  assignedOrders       Order[]           @relation("OrderAssignee")
+  createdSupportTickets SupportTicket[]  @relation("SupportTicketCreator")
+  supportMessages      SupportMessage[]  @relation("SupportMessageSender")
+
+  @@map("users")
+}
+
+// ==================================================================
+// News — platform-wide announcements, authored by super admins.
+// Not shop scoped: published posts are readable by every shop user.
+// ==================================================================
+
+model News {
+  id          Int      @id @default(autoincrement())
+  title       String   @db.VarChar(300)
+  description String?  @db.Text
+  category    String   @default("general") // "charge" | "integration" | "notice" | "general"
+  isPinned    Boolean  @default(false) @map("is_pinned")
+  status      String   @default("published") // "published" | "draft"
+  publishedAt DateTime @default(now()) @map("published_at")
+  createdById Int      @map("created_by_id")
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([status, isPinned, publishedAt])
+  @@index([category])
+  @@map("news")
+}
+
+model MobileVerification {
+  id                    Int       @id @default(autoincrement())
+  mobile                String    @db.VarChar(20)
+  codeHash              String    @map("code_hash") @db.Char(64)
+  verificationTokenHash String?   @map("verification_token_hash") @db.Char(64)
+  attempts              Int       @default(0)
+  expiresAt             DateTime  @map("expires_at")
+  verifiedAt            DateTime? @map("verified_at")
+  consumedAt            DateTime? @map("consumed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  @@index([mobile, createdAt])
+  @@index([expiresAt])
+  @@map("mobile_verifications")
+}
+
+// ==================================================================
+// Settings — one row per shop for store/storefront/orders/marketing.
+// Pattern: upsert on `where: { shopId }` with shopId from req.user.
+// ==================================================================
+
+model StoreSettings {
+  id          Int     @id @default(autoincrement())
+  shopId      Int     @unique @map("shop_id")
+  shop        Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name        String
+  tagline     String
+  description String  @db.Text
+  logo        String?
+
+  phone         String
+  phone2        String? @map("phone_2")
+  whatsapp      String
+  whatsapp2     String? @map("whatsapp_2")
+  email         String
+  address       String  @db.Text
+  googleMapsUrl String? @map("google_maps_url") @db.Text
+
+  facebook  String?
+  instagram String?
+  youtube   String?
+  tiktok    String?
+
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("store_settings")
+}
+
+model StorefrontSettings {
+  id                  Int      @id @default(autoincrement())
+  shopId              Int      @unique @map("shop_id")
+  shop                Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  announcementEnabled Boolean  @default(false) @map("announcement_enabled")
+  announcementText    String?  @map("announcement_text") @db.Text
+  orderNote           String?  @map("order_note") @db.Text
+  primaryColor        String   @default("#0D9488") @map("primary_color")
+  backgroundColor     String   @default("#FAF8FF") @map("background_color")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("storefront_settings")
+}
+
+model OrderSettings {
+  id                    Int     @id @default(autoincrement())
+  shopId                Int     @unique @map("shop_id")
+  shop                  Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  duplicateBlockEnabled Boolean @default(true) @map("duplicate_block_enabled")
+  duplicateBlockMinutes Int     @default(15) @map("duplicate_block_minutes")
+  locationFieldsEnabled Boolean @default(true) @map("location_fields_enabled")
+  deliveryInsideDhaka   Int     @default(70) @map("delivery_inside_dhaka")
+  deliveryOutsideDhaka  Int     @default(120) @map("delivery_outside_dhaka")
+  freeDeliveryAbove     Int     @default(2000) @map("free_delivery_above")
+
+  // Per-status order SMS configuration:
+  // { pending|confirmed|shipped|delivered|cancelled: { enabled, template } }
+  statusSms Json? @map("status_sms")
+
+  // Beta flags — always false in UI, but stored so toggling is one-line change later
+  mobileVerificationEnabled Boolean @default(false) @map("mobile_verification_enabled")
+  smsConfirmationEnabled    Boolean @default(false) @map("sms_confirmation_enabled")
+  vpnProtectionEnabled      Boolean @default(false) @map("vpn_protection_enabled")
+  courierProtectionEnabled  Boolean @default(false) @map("courier_protection_enabled")
+  courierMinSuccessRatio    Int     @default(65) @map("courier_min_success_ratio")
+
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("order_settings")
+}
+
+model MarketingSettings {
+  id       Int     @id @default(autoincrement())
+  shopId   Int     @unique @map("shop_id")
+  isLocked Boolean @default(false) @map("is_locked")
+
+  facebookEnabled        Boolean   @default(false) @map("facebook_enabled")
+  facebookPixelId        String?   @map("facebook_pixel_id")
+  facebookTestEventCode  String?   @map("facebook_test_event_code")
+  // Encrypted with AES-256-GCM before storage. Never returned to client.
+  facebookTokenEncrypted String?   @map("facebook_token_encrypted") @db.Text
+  facebookTokenUpdatedAt DateTime? @map("facebook_token_updated_at")
+
+  tiktokEnabled        Boolean   @default(false) @map("tiktok_enabled")
+  tiktokPixelId        String?   @map("tiktok_pixel_id")
+  tiktokTokenEncrypted String?   @map("tiktok_token_encrypted") @db.Text
+  tiktokTokenUpdatedAt DateTime? @map("tiktok_token_updated_at")
+
+  gtmEnabled     Boolean @default(false) @map("gtm_enabled")
+  gtmContainerId String? @map("gtm_container_id")
+
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("marketing_settings")
+}
+
+// ==================================================================
+// Banners — standalone table (public storefront carousel)
+// ==================================================================
+
+model Banner {
+  id        Int      @id @default(autoincrement())
+  shopId    Int      @map("shop_id")
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  imageUrl  String   @map("image_url") @db.Text
+  altText   String?  @map("alt_text")
+  linkUrl   String?  @map("link_url") @db.Text
+  isActive  Boolean  @default(true) @map("is_active")
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([shopId, isActive, position])
+  @@map("banners")
+}
+
+// ==================================================================
+// Coupons — real entities
+// ==================================================================
+
+model Coupon {
+  id               Int       @id @default(autoincrement())
+  shopId           Int       @map("shop_id") // NOT NULL after backfill
+  shop             Shop      @relation(fields: [shopId], references: [id])
+  code             String
+  discountType     String    @map("discount_type") // "percentage" | "amount"
+  discountValue    Int       @map("discount_value")
+  note             String?
+  used             Int       @default(0)
+  usageLimit       Int?      @map("usage_limit") // null = unlimited
+  maxDiscountValue Int?      @map("max_discount_value")
+  minPurchaseValue Int?      @map("min_purchase_value")
+  expiresAt        DateTime? @map("expires_at")
+  status           String    @default("active") // "active" | "paused" | "expired"
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@unique([shopId, code])
+  @@index([shopId, status])
+  @@index([expiresAt])
+  @@map("coupons")
+}
+
+// ==================================================================
+// Pages — CMS entries + revision history
+// ==================================================================
+
+model Page {
+  id            Int      @id @default(autoincrement())
+  title         String
+  slug          String
+  shopId        Int      @map("shop_id")
+  shop          Shop     @relation(fields: [shopId], references: [id])
+  contentHtml   String   @map("content_html") @db.LongText
+  status        String   @default("draft") // "published" | "draft"
+  language      String   @default("EN")
+  lastEditedBy  String   @map("last_edited_by")
+  revisionCount Int      @default(1) @map("revision_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  revisions PageRevision[]
+
+  @@unique([shopId, slug])
+  @@index([shopId, status])
+  @@map("pages")
+}
+
+model PageRevision {
+  id          Int      @id @default(autoincrement())
+  pageId      Int      @map("page_id")
+  title       String
+  contentHtml String   @map("content_html") @db.LongText
+  editedBy    String   @map("edited_by")
+  editedAt    DateTime @default(now()) @map("edited_at")
+  page        Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, editedAt])
+  @@map("page_revisions")
+}
+
+// ==================================================================
+// Courier settings — one row per shop.
+// Zones are hardcoded in frontend (3 fixed tiers for Bangladesh).
+// Only fee amounts + toggles are stored server-side.
+// ==================================================================
+
+model CourierSettings {
+  id                Int      @id @default(autoincrement())
+  shopId            Int      @unique @map("shop_id")
+  enabled           Boolean  @default(true)
+  flatFeeEnabled    Boolean  @default(true) @map("flat_fee_enabled")
+  insideDhakaFee    Int      @default(60) @map("inside_dhaka_fee")
+  subDhakaFee       Int      @default(100) @map("sub_dhaka_fee")
+  outsideDhakaFee   Int      @default(130) @map("outside_dhaka_fee")
+  freeDeliveryAbove Int      @default(2000) @map("free_delivery_above")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("courier_settings")
+}
+
+// ==================================================================
+// Courier accounts — four per shop (one per supported courier).
+// Credential columns hold AES-256-GCM encrypted values only and are
+// never returned to clients. Connection tests are a later phase.
+// ==================================================================
+
+model CourierAccount {
+  id               Int       @id @default(autoincrement())
+  shopId           Int       @map("shop_id")
+  slug             String    @db.VarChar(30) // steadfast | pathao | redx | carrybee
+  enabled          Boolean   @default(false)
+  isLocked         Boolean   @default(false) @map("is_locked")
+  isSandbox        Boolean   @default(false) @map("is_sandbox")
+  baseUrl          String?   @map("base_url") @db.VarChar(255)
+  apiKey           String?   @map("api_key") @db.Text
+  secretKey        String?   @map("secret_key") @db.Text
+  clientId         String?   @map("client_id") @db.VarChar(255)
+  clientSecret     String?   @map("client_secret") @db.Text
+  username         String?   @db.VarChar(255)
+  password         String?   @db.Text
+  storeId          String?   @map("store_id") @db.VarChar(255)
+  accessToken      String?   @map("access_token") @db.Text
+  clientContext    String?   @map("client_context") @db.VarChar(255)
+  credentialsLegacy String?  @map("credentials_legacy") @db.Text
+  status           String    @default("not_connected") @db.VarChar(20)
+  statusMessage    String?   @map("status_message") @db.VarChar(255)
+  balance          Decimal?  @db.Decimal(12, 2)
+  checkedAt        DateTime? @map("checked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, slug])
+  @@index([shopId, enabled])
+  @@map("courier_accounts")
+}
+
+// ==================================================================
+// Custom HTTP REST SMS gateway — one row per shop.
+// The API key column holds AES-256-GCM ciphertext only and is never
+// returned to clients. `isLocked` is controlled by platform admins.
+// ==================================================================
+
+model SmsGatewayAccount {
+  id            Int       @id @default(autoincrement())
+  shopId        Int       @unique @map("shop_id")
+  enabled       Boolean   @default(false)
+  isLocked      Boolean   @default(false) @map("is_locked")
+  endpointUrl   String?   @map("endpoint_url") @db.VarChar(500)
+  apiKey        String?   @map("api_key") @db.Text
+  senderId      String?   @map("sender_id") @db.VarChar(120)
+  authHeader    String    @default("bearer") @map("auth_header") @db.VarChar(30)
+  status        String    @default("not_connected") @db.VarChar(20)
+  statusMessage String?   @map("status_message") @db.VarChar(255)
+  testedAt      DateTime? @map("tested_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("sms_gateway_accounts")
+}
+
+// ==================================================================
+// Courier shipments — one row per dispatch attempt (success or failure).
+// Raw upstream payloads are sanitized before they reach this table.
+// ==================================================================
+
+// ==================================================================
+// SMS logs — one row per attempted order-status or gateway-test SMS.
+// Secrets are never written here; only the rendered message + outcome.
+// ==================================================================
+
+model SmsLog {
+  id           Int      @id @default(autoincrement())
+  shopId       Int      @map("shop_id")
+  orderId      Int?     @map("order_id")
+  event        String   @db.VarChar(40)
+  title        String   @db.VarChar(180)
+  mobile       String   @db.VarChar(32)
+  message      String   @db.Text
+  status       String   @db.VarChar(20) // "sent" | "failed"
+  errorMessage String?  @map("error_message") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  shop  Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, createdAt])
+  @@index([orderId])
+  @@map("sms_logs")
+}
+
+model CourierShipment {
+  id            Int       @id @default(autoincrement())
+  orderId       Int       @map("order_id")
+  shopId        Int       @map("shop_id")
+  courierSlug   String    @map("courier_slug") @db.VarChar(30)
+  isSandbox     Boolean   @default(false) @map("is_sandbox")
+  consignmentId String?   @map("consignment_id") @db.VarChar(120)
+  trackingCode  String?   @map("tracking_code") @db.VarChar(120)
+  courierStatus String?   @map("courier_status") @db.VarChar(60)
+  deliveryFee   Int?      @map("delivery_fee")
+  cityId        Int?      @map("city_id")
+  zoneId        Int?      @map("zone_id")
+  areaId        Int?      @map("area_id")
+  areaName      String?   @map("area_name") @db.VarChar(150)
+  errorMessage  String?   @map("error_message") @db.VarChar(255)
+  rawResponse   Json?     @map("raw_response")
+  dispatchedAt  DateTime? @map("dispatched_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shop  Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@index([shopId, courierSlug])
+  @@index([consignmentId])
+  @@index([trackingCode])
+  @@map("courier_shipments")
+}
+
+model Shop {
+  id          Int       @id @default(autoincrement())
+  name        String
+  slug        String    @unique
+  status      String    @default("active")
+  division    String    @default("Dhaka")
+  ownerName   String?   @map("owner_name")
+  trialEndsAt DateTime? @map("trial_ends_at")
+  expiryDate  DateTime? @map("expiry_date")
+  mobile      String?
+  address     String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  users     User[]
+  auditLogs AuditLog[]
+
+  products        Product[]
+  brands          Brand[]
+  categories      Category[]
+  smsTemplates    SmsTemplate[]
+  orders          Order[]
+  coupons         Coupon[]
+  pages           Page[]
+  supportTickets       SupportTicket[]
+  courierSettings      CourierSettings?
+  courierAccounts      CourierAccount[]
+  courierShipments     CourierShipment[]
+  smsLogs              SmsLog[]
+  smsGatewayAccount    SmsGatewayAccount?
+  storeSettings        StoreSettings?
+  storefrontSettings   StorefrontSettings?
+  orderSettings        OrderSettings?
+  marketingSettings    MarketingSettings?
+  banners              Banner[]
+
+  @@map("shops")
+}
+
+model SmsTemplate {
+  id        Int      @id @default(autoincrement())
+  shopId    Int      @map("shop_id")
+  name      String
+  message   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
+  @@map("sms_templates")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  displayName String   @map("display_name")
+  scope       String
+  permissions Json     @default("{}")
+  isSystem    Boolean  @default(false) @map("is_system")
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users User[]
+
+  @@map("roles")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  shopId     Int?     @map("shop_id")
+  action     String
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  metadata   Json?
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent") @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User  @relation(fields: [userId], references: [id])
+  shop Shop? @relation(fields: [shopId], references: [id])
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([shopId])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+// ==================================================================
+// Support — shop tickets with messages from both shop and platform.
+// Ticket numbers are generated server-side after the row is inserted.
+// ==================================================================
+
+model SupportTicket {
+  id            Int       @id @default(autoincrement())
+  ticketNumber  String    @unique @map("ticket_number")
+  shopId        Int       @map("shop_id")
+  createdById   Int       @map("created_by_id")
+  title         String    @db.VarChar(200)
+  category      String // "pickup" | "delivery" | "payment" | "billing" | "service" | "other"
+  status        String    @default("open") // "open" | "answered" | "closed"
+  lastMessageAt DateTime  @default(now()) @map("last_message_at")
+  closedAt      DateTime? @map("closed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  shop      Shop             @relation(fields: [shopId], references: [id])
+  createdBy User             @relation("SupportTicketCreator", fields: [createdById], references: [id])
+  messages  SupportMessage[]
+
+  @@index([shopId, status, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id         Int      @id @default(autoincrement())
+  ticketId   Int      @map("ticket_id")
+  senderId   Int      @map("sender_id")
+  senderType String   @map("sender_type") // "shop" | "support"
+  message    String   @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User           @relation("SupportMessageSender", fields: [senderId], references: [id])
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
