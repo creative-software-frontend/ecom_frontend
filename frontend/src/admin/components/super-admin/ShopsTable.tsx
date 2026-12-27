@@ -1,15 +1,18 @@
 import DataTable, { type TableColumn } from "react-data-table-component"
 import {
+  Eye,
   MoreVertical,
   ExternalLink,
   Lock,
+  MessageSquare,
   Pencil,
   Power,
   PowerOff,
 } from "lucide-react"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
-import { formatDate } from "../../lib/formatTime"
+import { formatTaka } from "../../lib/orderStatus"
 import type { SuperAdminShopListItem } from "../../types/superAdmin"
+import type { OwnershipStatus } from "../../types/ownership"
 import { PortalActionMenu } from "../common/PortalActionMenu"
 
 const statusConfig = {
@@ -27,12 +30,36 @@ const statusConfig = {
   },
 }
 
+const ownershipStatusConfig: Record<
+  OwnershipStatus,
+  { label: string; className: string }
+> = {
+  unverified: {
+    label: "Unverified",
+    className: "bg-(--bg-surface-hover) text-(--text-muted)",
+  },
+  pending: {
+    label: "Pending",
+    className: "bg-(--status-pending-bg) text-(--status-pending-text)",
+  },
+  verified: {
+    label: "Verified",
+    className: "bg-(--status-delivered-bg) text-(--status-delivered-text)",
+  },
+  rejected: {
+    label: "Rejected",
+    className: "bg-(--status-cancelled-bg) text-(--status-cancelled-text)",
+  },
+}
+
 type ShopsTableProps = {
   items: SuperAdminShopListItem[]
   isLoading: boolean
   onEdit: (shop: SuperAdminShopListItem) => void
   onToggleStatus: (shop: SuperAdminShopListItem) => void
   onManageCourierLocks?: (shop: SuperAdminShopListItem) => void
+  onMessage?: (shop: SuperAdminShopListItem) => void
+  onViewOwnership?: (shop: SuperAdminShopListItem) => void
 }
 
 export function ShopsTable({
@@ -41,6 +68,8 @@ export function ShopsTable({
   onEdit,
   onToggleStatus,
   onManageCourierLocks,
+  onMessage,
+  onViewOwnership,
 }: ShopsTableProps) {
   const columns: TableColumn<SuperAdminShopListItem>[] = [
     {
@@ -59,11 +88,9 @@ export function ShopsTable({
               href="#"
               className="flex items-center gap-1 text-xs text-(--text-muted) hover:text-primary"
             >
-              {row.slug}.powerzenox.com <ExternalLink className="size-3" />
+              {row.slug}.dzkom.com <ExternalLink className="size-3" />
             </a>
-            <p className="mt-0.5 text-[10px] text-(--text-muted)">
-              {row.division}
-            </p>
+            <p className="mt-0.5 text-xs text-(--text-muted)">{row.division}</p>
           </div>
         </div>
       ),
@@ -84,29 +111,69 @@ export function ShopsTable({
     },
     {
       name: "STATUS",
-      width: "140px",
+      minWidth: "185px",
       cell: (row) => {
         const cfg = statusConfig[row.status] || statusConfig.inactive
+        const ownershipStatus = row.ownershipStatus ?? "unverified"
+        const ownershipCfg =
+          ownershipStatusConfig[ownershipStatus] ?? ownershipStatusConfig.unverified
         return (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${cfg.className}`}
-          >
-            <span className="size-1.5 rounded-full bg-current" />
-            {cfg.label}
-          </span>
+          <div className="flex flex-col items-start gap-1.5 py-1">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${cfg.className}`}
+            >
+              <span className="size-1.5 rounded-full bg-current" />
+              {cfg.label}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${ownershipCfg.className}`}
+              >
+                {ownershipCfg.label}
+              </span>
+              {onViewOwnership ? (
+                <button
+                  type="button"
+                  aria-label={`View ownership details for ${row.name}`}
+                  title="View ownership & NID details"
+                  onClick={() => onViewOwnership(row)}
+                  className="inline-flex size-6 items-center justify-center rounded border border-(--border-light) bg-(--bg-surface) text-(--text-muted) transition-colors hover:bg-(--bg-surface-hover) hover:text-(--text-primary)"
+                >
+                  <Eye className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+          </div>
         )
       },
     },
     {
-      name: "PLAN & EXPIRY",
-      minWidth: "200px",
+      name: "Summary (30 Days)",
+      minWidth: "190px",
       cell: (row) => (
         <div>
-          <p className="text-sm text-(--text-primary)">{row.planName}</p>
+          <p className="text-sm font-semibold tabular-nums text-(--text-primary)">
+            {row.ordersLast30Days} orders
+          </p>
           <p className="text-xs text-(--text-muted)">
-            {row.expiresAt
-              ? `Expires ${formatDate(row.expiresAt)}`
-              : "No expiry"}
+            Last 30 days (excl. cancelled)
+          </p>
+        </div>
+      ),
+    },
+    {
+      name: "BALANCE",
+      minWidth: "160px",
+      cell: (row) => (
+        <div>
+          <p className="text-sm font-semibold tabular-nums text-(--text-primary)">
+            {formatTaka(row.accountBalance)}
+          </p>
+          <p className="text-xs tabular-nums text-(--text-muted)">
+            SMS: {formatTaka(row.smsBalance)}
+          </p>
+          <p className="text-xs tabular-nums text-(--text-muted)">
+            Fee/order: {formatTaka(row.orderFee)}
           </p>
         </div>
       ),
@@ -122,7 +189,7 @@ export function ShopsTable({
     },
     {
       name: "ACTIONS",
-      width: "90px",
+      width: "92px",
       right: true,
       cell: (row) => {
         const isActive = row.status === "active"
@@ -162,6 +229,21 @@ export function ShopsTable({
                   >
                     <Lock className="size-3.5" />
                     API Locks
+                  </button>
+                )}
+
+                {onMessage && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeMenu()
+                      onMessage(row)
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                  >
+                    <MessageSquare className="size-3.5" />
+                    Message
                   </button>
                 )}
 

@@ -26,6 +26,11 @@ import type {
 } from "../../../../types/smsGateway"
 import { ConfirmationDialog } from "../../../common/ConfirmationDialog"
 import { InlineNotice } from "../../../common/InlineNotice"
+import { formatFixed } from "../../../../lib/formatNumber"
+
+function formatCost(value: unknown): string {
+  return formatFixed(value, 2, 0)
+}
 
 const VARIABLES = [
   "{name}",
@@ -33,6 +38,7 @@ const VARIABLES = [
   "{order_id}",
   "{product_name}",
   "{tracking_code}",
+  "{total}",
 ]
 
 type SmsTemplate = {
@@ -43,24 +49,63 @@ type SmsTemplate = {
 
 const DEFAULT_TEMPLATES: SmsTemplate[] = [
   {
-    id: "confirmed",
-    name: "Confirmed Orders",
-    message:
-      "প্রিয় {name}, আপনার অর্ডারটি কনফার্ম হয়েছে। অর্ডারের ট্র্যাকিং কোড {tracking_code}। শীঘ্রই আপনার কাছে পৌঁছাবে।",
-  },
-  {
     id: "pending",
     name: "Pending Orders",
     message:
       "প্রিয় {name}, আপনার অর্ডার #{order_id} পেন্ডিং অবস্থায় আছে। দ্রুত নিশ্চিত করতে আমাদের সাথে যোগাযোগ করুন।",
   },
   {
+    id: "confirmed",
+    name: "Confirmed Orders",
+    message: "প্রিয় {name}, আপনার অর্ডার #{order_id} কনফার্ম হয়েছে।",
+  },
+  {
     id: "delivery",
     name: "Delivery Update",
+    message: "প্রিয় {name}, আপনার {product_name} পাঠানো হয়েছে।",
+  },
+  {
+    id: "delivered",
+    name: "Delivered Orders",
     message:
-      "প্রিয় {name}, আপনার {product_name} পাঠানো হয়েছে। ট্র্যাকিং কোড: {tracking_code}।",
+      "প্রিয় {name}, আপনার অর্ডার #{order_id} সফলভাবে ডেলিভারি হয়েছে। ধন্যবাদ।",
+  },
+  {
+    id: "cancelled",
+    name: "Cancelled Orders",
+    message:
+      "প্রিয় {name}, আপনার অর্ডার #{order_id} বাতিল করা হয়েছে। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন।",
+  },
+  {
+    id: "returned",
+    name: "Returned Orders",
+    message:
+      "প্রিয় {name}, আপনার অর্ডার #{order_id} রিটার্ন করা হয়েছে। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন।",
   },
 ]
+
+type SmsEncoding = "GSM-7" | "Unicode"
+
+const GSM7_BASIC =
+  "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
+const GSM7_BASIC_SET = new Set(Array.from(GSM7_BASIC))
+const GSM7_EXTENDED_SET = new Set(["^", "{", "}", "\\", "[", "~", "]", "|", "€"])
+
+function getSmsEncodingStats(message: string): { encoding: SmsEncoding; chars: number; parts: number } {
+  const charsArr = Array.from(message)
+  const isGsm7 = charsArr.every((char) => GSM7_BASIC_SET.has(char) || GSM7_EXTENDED_SET.has(char))
+  if (isGsm7) {
+    let septets = 0
+    for (const char of charsArr) {
+      septets += GSM7_EXTENDED_SET.has(char) ? 2 : 1
+    }
+    const parts = septets === 0 ? 1 : septets <= 160 ? 1 : Math.ceil(septets / 153)
+    return { encoding: "GSM-7", chars: septets, parts }
+  }
+  const chars = charsArr.length
+  const parts = chars === 0 ? 1 : chars <= 70 ? 1 : Math.ceil(chars / 67)
+  return { encoding: "Unicode", chars, parts }
+}
 
 function renderPreview(
   template: string,
@@ -72,17 +117,30 @@ function renderPreview(
     trackingCode: string
   } | null
 ): string {
-  const name = sample?.name?.trim() || "রহিম"
-  const orderId = sample?.orderNumber?.trim() || "#PZ-88391"
-  const productName = sample?.productName?.trim() || "Ultra Hot Capsules"
-  const trackingCode = sample?.trackingCode?.trim() || "PZ-88391"
+  const name = sample?.name?.trim() || "Customer"
+  const orderId = sample?.orderNumber?.trim() || "#100001"
+  const productName = sample?.productName?.trim() || "your product"
+  const trackingCode = sample?.trackingCode?.trim() || ""
 
-  return template
+  let rendered = template
     .replaceAll("{name}", name)
-    .replaceAll("{shop_name}", shopName || "আপনার দোকান")
+    .replaceAll("{shop_name}", shopName || "Your Shop")
     .replaceAll("{order_id}", orderId)
     .replaceAll("{product_name}", productName)
-    .replaceAll("{tracking_code}", trackingCode)
+    .replaceAll("{total}", "0")
+
+  if (trackingCode) {
+    rendered = rendered.replaceAll("{tracking_code}", trackingCode)
+  } else {
+    rendered = rendered
+      .replace(
+        /(?:[।.!?,]?\s*)?(?:অর্ডারের\s*)?ট্র্যাকিং\s*কোড[:：]?\s*\{tracking_code\}\s*[।.!?]?/gi,
+        ""
+      )
+      .replaceAll("{tracking_code}", "")
+  }
+
+  return rendered.replace(/\s{2,}/g, " ").replace(/\s+([।.!?,])/g, "$1").trim()
 }
 
 export function SmsCampaignCard() {
@@ -139,7 +197,7 @@ export function SmsCampaignCard() {
       })
       .catch((error) => {
         if (error instanceof DOMException && error.name === "AbortError") return
-        setSaveError("টেমপ্লেট লোড করা যায়নি।")
+        setSaveError(getErrorMessage(error, "Failed to load SMS templates."))
       })
 
     return () => controller.abort()
@@ -206,8 +264,8 @@ export function SmsCampaignCard() {
       setEditingTemplateId(null)
       setTemplateName("")
       setShowSaveTemplate(false)
-    } catch {
-      setSaveError("টেমপ্লেট সেভ করা যায়নি। আবার চেষ্টা করুন।")
+    } catch (error) {
+      setSaveError(getErrorMessage(error, "Failed to save template. Please try again."))
     } finally {
       setSavingTemplate(false)
     }
@@ -238,8 +296,8 @@ export function SmsCampaignCard() {
       setSelectedTemplateId(String(nextTemplate.id))
       setTemplate(nextTemplate.message)
       setShowDeleteConfirm(false)
-    } catch {
-      setDeleteError("টেমপ্লেট ডিলিট করা যায়নি। আবার চেষ্টা করুন।")
+    } catch (error) {
+      setDeleteError(getErrorMessage(error, "Failed to delete template. Please try again."))
     } finally {
       setDeletingTemplate(false)
     }
@@ -256,21 +314,41 @@ export function SmsCampaignCard() {
     selectedTemplate && typeof selectedTemplate.id === "number"
 
   const previewText = renderPreview(template, shopName, audience?.sample ?? null)
-  const charCount = template.length
-  const smsCount = Math.max(1, Math.ceil(charCount / 70))
+  const smsStats = getSmsEncodingStats(template)
+  const charCount = smsStats.chars
+  const smsCount = smsStats.parts
   const totalRecipients = audience?.totalRecipients ?? 0
   const exceedsLimit = audience?.exceedsLimit ?? false
-  const senderLabel = gateway?.senderId?.trim() || shopName || "Shop SMS"
-  const gatewayStatusLabel = gateway?.enabled
-    ? "Custom SMS Gateway Ready"
-    : "Enable SMS Gateway in Gateway API"
+  const isPlatformMode = gateway?.smsMode === "platform_sms"
+  const platformSmsAvailable = gateway?.platformSmsAvailable === true
+  const rawSmsBalance = Number(gateway?.smsBalance ?? 0)
+  const smsBalance = Number.isFinite(rawSmsBalance) ? rawSmsBalance : 0
+  const rawPlatformRate = Number(gateway?.platformSmsRatePerPart ?? 0)
+  const platformRate = Number.isFinite(rawPlatformRate) ? rawPlatformRate : 0
+  const estimatedCost = Number(formatCost(totalRecipients * smsCount * platformRate))
+  const insufficientBalance = isPlatformMode && estimatedCost > smsBalance
+  const senderLabel = isPlatformMode
+    ? shopName || "Platform SMS"
+    : gateway?.senderId?.trim() || shopName || "Shop SMS"
+  const gatewayStatusLabel = isPlatformMode
+    ? platformSmsAvailable
+      ? "Platform SMS Ready"
+      : "Platform SMS Unavailable"
+    : gateway?.enabled
+      ? "Custom SMS Gateway Ready"
+      : "Enable SMS Gateway in Gateway API"
+  const audienceSynced = productSearch.trim() === debouncedQ.trim()
   const canBroadcast =
     canUpdate &&
     !broadcastMutation.isPending &&
     !audienceQuery.isLoading &&
+    audienceSynced &&
     totalRecipients > 0 &&
     !exceedsLimit &&
-    template.trim().length > 0
+    template.trim().length > 0 &&
+    (isPlatformMode
+      ? platformSmsAvailable && !insufficientBalance
+      : Boolean(gateway?.enabled))
 
   const resetFilters = () => {
     setProductSearch("")
@@ -313,13 +391,19 @@ export function SmsCampaignCard() {
       const result = await broadcastMutation.mutateAsync({
         title: selectedTemplate?.name,
         message: template,
-        q: debouncedQ.trim() || undefined,
+        q: productSearch.trim() || undefined,
         source,
         days,
       })
+      const chargedText =
+        typeof result.chargedAmount === "number" &&
+        Number.isFinite(result.chargedAmount) &&
+        result.chargedAmount > 0
+          ? ` Charged: ৳${formatCost(result.chargedAmount)}.`
+          : ""
       setBroadcastNotice({
         variant: result.failedCount > 0 ? "error" : "success",
-        message: `Broadcast complete: ${result.sentCount}/${result.totalRecipients} sent${result.failedCount > 0 ? `, ${result.failedCount} failed` : ""}.`,
+        message: `Broadcast complete: ${result.sentCount}/${result.totalRecipients} sent${result.failedCount > 0 ? `, ${result.failedCount} failed` : ""}.${chargedText}`,
       })
       setShowBroadcastConfirm(false)
     } catch (error) {
@@ -348,17 +432,25 @@ export function SmsCampaignCard() {
         </div>
         <span
           className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-            gateway?.enabled
+            (isPlatformMode ? platformSmsAvailable : gateway?.enabled)
               ? "bg-(--status-delivered-bg) text-(--status-delivered-text)"
               : "bg-(--status-pending-bg) text-(--status-pending-text)"
           }`}
         >
           <span
             className={`size-1.5 rounded-full ${
-              gateway?.enabled ? "bg-(--status-delivered-text)" : "bg-(--status-pending-text)"
+              (isPlatformMode ? platformSmsAvailable : gateway?.enabled)
+                ? "bg-(--status-delivered-text)"
+                : "bg-(--status-pending-text)"
             }`}
           />
-          {gateway?.enabled ? "Ready to Broadcast" : "Gateway Not Ready"}
+          {isPlatformMode
+            ? platformSmsAvailable
+              ? "Platform SMS Ready"
+              : "Platform SMS Unavailable"
+            : gateway?.enabled
+              ? "Ready to Broadcast"
+              : "Gateway Not Ready"}
         </span>
       </div>
 
@@ -438,6 +530,28 @@ export function SmsCampaignCard() {
           />
         ) : null}
 
+        {isPlatformMode && insufficientBalance ? (
+          <InlineNotice
+            variant="error"
+            message={`Insufficient SMS balance for this campaign. Estimated cost: ৳${formatCost(estimatedCost)} · Available: ৳${formatCost(smsBalance)}.`}
+            onDismiss={() => undefined}
+            dismissLabel="Dismiss insufficient balance warning"
+            className="flex items-start justify-between gap-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/40 px-3 py-2 text-xs text-(--status-cancelled-text)"
+            dismissClassName="hidden"
+          />
+        ) : null}
+
+        {!audienceSynced ? (
+          <InlineNotice
+            variant="error"
+            message="Audience is updating for the current product filter. Wait a moment before broadcasting."
+            onDismiss={() => undefined}
+            dismissLabel="Dismiss audience sync warning"
+            className="flex items-start justify-between gap-3 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/40 px-3 py-2 text-xs text-(--status-pending-text)"
+            dismissClassName="hidden"
+          />
+        ) : null}
+
         <div>
           <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -458,7 +572,7 @@ export function SmsCampaignCard() {
                   key={v}
                   type="button"
                   onClick={() => setTemplate((prev) => `${prev} ${v}`)}
-                  className="rounded border border-(--border-light) bg-(--bg-app) px-2 py-0.5 font-mono text-[11px] text-(--text-primary) hover:border-(--primary)"
+                  className="rounded border border-(--border-light) bg-(--bg-app) px-2 py-0.5 font-mono text-xs text-(--text-primary) hover:border-(--primary)"
                 >
                   {v}
                 </button>
@@ -473,7 +587,7 @@ export function SmsCampaignCard() {
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-(--text-muted)">
             <div className="flex items-center gap-3">
-              <span>অ Unicode (Bengali)</span>
+              <span>{smsStats.encoding}</span>
               <span>• {charCount} characters</span>
               <span>• {smsCount} SMS parts / recipient</span>
             </div>
@@ -484,6 +598,11 @@ export function SmsCampaignCard() {
               <span className="rounded bg-(--primary-soft) px-2 py-0.5 font-medium text-(--primary)">
                 {totalRecipients} recipients · {smsCount} SMS parts/recipient
               </span>
+              {isPlatformMode ? (
+                <span className="rounded border border-(--border-light) bg-(--bg-surface) px-2 py-0.5 font-medium text-(--text-primary) tabular-nums">
+                  Est. cost: ৳{formatCost(estimatedCost)} · Balance: ৳{formatCost(smsBalance)}
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
@@ -505,7 +624,7 @@ export function SmsCampaignCard() {
               onKeyDown={(event) => {
                 if (event.key === "Enter") void saveTemplate()
               }}
-              placeholder="যেমন: Payment Reminder"
+              placeholder="e.g. Payment Reminder"
               className="h-9 flex-1 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm outline-none focus:border-(--primary)"
             />
             <div className="flex gap-2">
@@ -539,11 +658,11 @@ export function SmsCampaignCard() {
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-(--text-primary)">
               Recipient Handset View{" "}
-              <span className="ml-1 rounded border border-(--border-light) bg-(--bg-surface) px-1.5 py-0.5 text-[10px] text-(--text-muted)">
+              <span className="ml-1 rounded border border-(--border-light) bg-(--bg-surface) px-1.5 py-0.5 text-xs text-(--text-muted)">
                 Live Preview
               </span>
             </span>
-            <span className="text-[10px] text-(--text-muted)">
+            <span className="text-xs text-(--text-muted)">
               Sender ID: {senderLabel}
             </span>
           </div>
@@ -552,12 +671,12 @@ export function SmsCampaignCard() {
               <span className="flex items-center gap-1 text-xs font-bold text-(--text-primary)">
                 <Smartphone className="size-3 text-(--primary)" /> {senderLabel} SMS
               </span>
-              <span className="text-[10px] text-(--text-muted)">Just now</span>
+              <span className="text-xs text-(--text-muted)">Just now</span>
             </div>
             <div className="rounded-md bg-(--primary-soft) p-2.5 text-sm text-(--text-primary)">
               {previewText}
             </div>
-            <p className="mt-2 text-center text-[10px] text-(--text-muted)">
+            <p className="mt-2 text-center text-xs text-(--text-muted)">
               {gatewayStatusLabel}
             </p>
           </div>
@@ -593,19 +712,26 @@ export function SmsCampaignCard() {
           />
         ) : null}
 
+        {isPlatformMode ? (
+          <p className="text-xs text-(--text-muted)">
+            Test SMS uses your own BYO gateway only and never charges Platform SMS balance.
+          </p>
+        ) : null}
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--border-light) pt-4">
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={openCreateTemplate}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+              disabled={!canUpdate}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="size-4" /> New Template
             </button>
             <button
               type="button"
               onClick={openUpdateTemplate}
-              disabled={!canUpdateSelectedTemplate}
+              disabled={!canUpdate || !canUpdateSelectedTemplate}
               className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
               title={
                 canUpdateSelectedTemplate
@@ -618,7 +744,7 @@ export function SmsCampaignCard() {
             <button
               type="button"
               onClick={openDeleteTemplate}
-              disabled={!canUpdateSelectedTemplate}
+              disabled={!canUpdate || !canUpdateSelectedTemplate}
               className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--status-cancelled-text) hover:border-(--status-cancelled-bg) hover:bg-(--status-cancelled-bg)/40 disabled:cursor-not-allowed disabled:opacity-50"
               title={
                 canUpdateSelectedTemplate
@@ -642,6 +768,7 @@ export function SmsCampaignCard() {
                 onClick={() => void handleSendTestSms()}
                 disabled={!canUpdate || testSmsMutation.isPending}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+                title={isPlatformMode ? "Test SMS uses your own BYO gateway credentials only (not Platform SMS)." : "Send a test SMS using your own gateway"}
               >
                 <Send className="size-4" />
                 {testSmsMutation.isPending ? "Sending..." : "Send Test SMS to My Number"}
@@ -676,6 +803,11 @@ export function SmsCampaignCard() {
               Send this campaign to <strong>{totalRecipients}</strong> recipient
               {totalRecipients === 1 ? "" : "s"} matching the current filters?
             </p>
+            {isPlatformMode ? (
+              <p className="text-xs text-(--text-muted) tabular-nums">
+                Estimated max cost: <strong className="text-(--text-primary)">৳{formatCost(estimatedCost)}</strong> (charged only for delivered sends; failed sends are refunded).
+              </p>
+            ) : null}
             <div className="rounded-md border border-(--border-light) bg-(--bg-app) p-2 text-xs text-(--text-primary)">
               <p className="mb-1 font-semibold text-(--text-muted)">Message preview</p>
               <p className="whitespace-pre-wrap">{previewText}</p>

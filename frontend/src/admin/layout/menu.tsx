@@ -1,11 +1,20 @@
 import {
   Archive,
+  BarChart3,
+  Bot,
   LayoutGridCircles,
+  LayoutTemplate,
   LifeBuoy,
+  Megaphone,
+  MessageSquare,
   Newspaper,
   Package,
+  Puzzle,
+  ReceiptText,
   Settings,
+  Sparkles,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react"
 import type { PermissionCheck } from "../lib/permissions"
@@ -25,8 +34,11 @@ export type MenuItem =
   | {
       type: "group"
       label: string
+      icon: LucideIcon
       items: MenuItem[]
       disabled?: boolean
+      anyPermission?: readonly PermissionCheck[]
+      shopAdminOnly?: boolean
     }
 
 /** Shop-admin sidebar menu. Super admin uses `superAdminMenu` instead. */
@@ -56,12 +68,66 @@ export const shopMenu: MenuItem[] = [
   },
   {
     type: "link",
+    label: "Landing",
+    href: "/shop/landing-pages",
+    icon: LayoutTemplate,
+    anyPermission: [["pages", "read"]],
+  },
+  {
+    type: "link",
+    label: "Customers",
+    href: "/shop/customers",
+    icon: UsersRound,
+    anyPermission: [["orders", "read"]],
+  },
+  {
+    type: "link",
+    label: "Expense",
+    href: "/shop/expenses",
+    icon: ReceiptText,
+    anyPermission: [["expenses", "read"]],
+  },
+  {
+    type: "link",
+    label: "Reports",
+    href: "/shop/reports",
+    icon: BarChart3,
+    anyPermission: [["orders", "read"]],
+  },
+  {
+    type: "group",
+    label: "Automation",
+    icon: Bot,
+    items: [
+      {
+        type: "link",
+        label: "Inbox",
+        href: "/shop/automation/inbox",
+        icon: MessageSquare,
+      },
+      {
+        type: "link",
+        label: "AI Studio",
+        href: "/shop/automation/ai-studio",
+        icon: Sparkles,
+      },
+      {
+        type: "link",
+        label: "Meta Ads",
+        href: "/shop/automation/meta-ads",
+        icon: Megaphone,
+      },
+    ],
+  },
+  {
+    type: "link",
     label: "Users",
     href: "/shop/users",
     badge: 0,
     icon: Users,
     shopAdminOnly: true,
   },
+
   {
     type: "link",
     label: "News",
@@ -75,6 +141,13 @@ export const shopMenu: MenuItem[] = [
     icon: LifeBuoy,
   },
   // { type: "section", label: "Configuration" },
+  {
+    type: "link",
+    label: "Wordpress Plugin",
+    href: "/shop/plugin",
+    icon: Puzzle,
+    anyPermission: [["settings", "read"]],
+  },
   {
     type: "link",
     label: "Settings",

@@ -67,7 +67,7 @@ export function UsersTable({
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <p className="truncate text-sm font-semibold text-(--text-primary)">
+                <p className="truncate text-xs font-semibold text-(--text-primary)">
                   {row.name}
                 </p>
                 {isMe && (
@@ -95,7 +95,7 @@ export function UsersTable({
           roleBadgeMap[row.role] || "bg-(--bg-table-header) text-(--text-muted)"
         return (
           <span
-            className={`inline-flex items-center rounded-md px-2 py-1 text-[11px] font-medium tracking-wider uppercase ${badgeClass}`}
+            className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium tracking-wider uppercase ${badgeClass}`}
           >
             {row.roleDisplayName}
           </span>
@@ -106,7 +106,7 @@ export function UsersTable({
       name: "ASSIGNED SHOP",
       minWidth: "160px",
       cell: (row) => (
-        <span className="flex items-center gap-1.5 text-sm text-(--text-primary)">
+        <span className="flex items-center gap-1.5 text-xs text-(--text-primary)">
           {row.shop ? (
             <>
               <Store className="size-3.5 text-(--text-muted)" /> {row.shop.name}
@@ -148,7 +148,7 @@ export function UsersTable({
     },
     {
       name: "ACTIONS",
-      width: "90px",
+      width: "92px",
       right: true,
       cell: (row) => (
         <PortalActionMenu

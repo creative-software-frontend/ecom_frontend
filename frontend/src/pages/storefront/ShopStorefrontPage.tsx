@@ -421,13 +421,17 @@ function Banner({ banner }: { banner: StorefrontResponse["storefront"]["banners"
 
 const ShopStorefrontPage = () => {
   const { shopSlug } = useParams<{ shopSlug: string }>()
+  const slug = shopSlug?.trim() ?? ""
   const load = useCallback(
-    (signal: AbortSignal) => getStorefront(shopSlug ?? "", signal),
-    [shopSlug]
+    (signal: AbortSignal) =>
+      slug === ""
+        ? Promise.reject(new StorefrontApiError(404, "Store not found"))
+        : getStorefront(slug, signal),
+    [slug]
   )
   const { state, retry } = useStorefrontResource(load)
 
-  if (!shopSlug || state.status === "notFound") return <NotFound />
+  if (slug === "" || state.status === "notFound") return <NotFound />
   if (state.status === "loading") {
     return (
       <div className="min-h-screen bg-background">

@@ -49,7 +49,7 @@ export function registerOnUnauthorized(callback: () => void): () => void {
 }
 
 function isAuthEndpoint(path: string): boolean {
-  return /^\/auth\/(?:login|register(?:\/mobile\/(?:request-code|verify-code))?|logout|me)$/.test(
+  return /^\/auth\/(?:admin\/login|login|register(?:\/mobile\/(?:request-code|verify-code))?|logout|me)$/.test(
     path
   )
 }

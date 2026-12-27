@@ -123,7 +123,7 @@ export function ImageUploadField({
               Remove
             </button>
           )}
-          {hint && <p className="w-full text-[10px] text-(--text-muted)">{hint}</p>}
+          {hint && <p className="w-full text-xs text-(--text-muted)">{hint}</p>}
         </div>
       </div>
       {error && <FieldError>{error}</FieldError>}

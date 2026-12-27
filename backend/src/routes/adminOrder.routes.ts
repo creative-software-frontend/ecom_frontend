@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   createShopOrder,
   getOrderById,
+  getOrderOptions,
   listOrders,
   updateOrderStatus,
 } from "../controllers/adminOrder.controller.js";
@@ -25,6 +26,7 @@ const canDispatch = requireAnyPermission([
 ]);
 
 router.post("/", requirePermission("orders", "create"), createShopOrder);
+router.get("/options", requirePermission("orders", "read"), getOrderOptions);
 router.get("/", requirePermission("orders", "read"), listOrders);
 // Bulk route must be registered before /:id so it is never treated as an id.
 router.post("/bulk-dispatch", canDispatch, bulkDispatchOrders);

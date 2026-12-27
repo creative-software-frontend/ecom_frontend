@@ -7,6 +7,7 @@ import {
 } from "../constants/order.js";
 import { logAudit } from "../lib/auditLog.js";
 import { dispatchOrderStatusSms } from "../lib/orderSms.js";
+import { loadShopOrderOptions } from "../lib/orderOptions.js";
 import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
 import { createAdminOrder } from "../lib/createAdminOrder.js";
@@ -88,6 +89,8 @@ async function fetchOrderDetail(id: number) {
     dueAmount: Math.max(0, order.total - order.advance),
     total: order.total,
     source: order.source,
+    externalOrderId: order.externalOrderId,
+    externalRemark: order.externalRemark,
     courier: order.courier,
     courierNote: order.courierNote,
     assignedToId: order.assignedToId,
@@ -156,7 +159,8 @@ export async function superCreateOrder(req: Request, res: Response) {
       });
     }
 
-    const result = await createAdminOrder(req, shopId);
+    // Intentional: Super Admin manual/support orders do not deduct the shop order fee.
+    const result = await createAdminOrder(req, shopId, { deductFee: false });
     if (!result.ok) {
       return res.status(result.status).json(result.body);
     }
@@ -185,6 +189,37 @@ export async function superCreateOrder(req: Request, res: Response) {
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function superGetOrderOptions(req: Request, res: Response) {
+  const shopId = parseId(
+    typeof req.query.shopId === "string" ? req.query.shopId : "",
+  );
+  if (shopId === null) {
+    return res.status(400).json({ success: false, message: "Invalid shop id" });
+  }
+
+  try {
+    const shop = await prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true },
+    });
+    if (!shop) {
+      return res.status(404).json({
+        success: false,
+        message: "Shop not found",
+      });
+    }
+
+    const data = await loadShopOrderOptions(shopId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    console.error("Error fetching super admin order options:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
   }
 }
 
@@ -227,6 +262,8 @@ export async function superListOrders(req: Request, res: Response) {
       { orderNumber: { contains: trimmedQ } },
       { customerName: { contains: trimmedQ } },
       { customerPhone: { contains: trimmedQ } },
+      { externalOrderId: { contains: trimmedQ } },
+      { externalRemark: { contains: trimmedQ } },
     ];
   }
 
@@ -256,6 +293,9 @@ export async function superListOrders(req: Request, res: Response) {
             status: true,
             paymentStatus: true,
             paymentMethod: true,
+            source: true,
+            externalOrderId: true,
+            externalRemark: true,
             shopId: true,
             createdAt: true,
             shop: { select: { id: true, name: true, slug: true } },
@@ -316,6 +356,9 @@ export async function superListOrders(req: Request, res: Response) {
           status: o.status,
           paymentStatus: o.paymentStatus,
           paymentMethod: o.paymentMethod,
+          source: o.source,
+          externalOrderId: o.externalOrderId,
+          externalRemark: o.externalRemark,
           shopId: o.shopId,
           shop: o.shop,
           createdAt: o.createdAt,
@@ -422,18 +465,29 @@ export async function superUpdateOrderStatus(req: Request, res: Response) {
 
     const updateResult = await prisma.$transaction(async (tx) => {
       const updated = await tx.order.updateMany({
-        where: { id, status: currentOrder.status },
+        where: {
+          id,
+          status: currentOrder.status,
+          paymentStatus: currentOrder.paymentStatus,
+        },
         data: updateData,
       });
 
       if (updated.count === 1 && restoresStock) {
         const lines = await tx.orderItem.findMany({
           where: { orderId: id },
-          select: { productId: true, quantity: true },
+          select: { productId: true, quantity: true, variantId: true },
         });
         for (const line of lines) {
+          if (typeof line.variantId === "number") {
+            await tx.productVariant.updateMany({
+              where: { id: line.variantId, productId: line.productId },
+              data: { stock: { increment: line.quantity } },
+            });
+            continue;
+          }
           await tx.product.updateMany({
-            where: { id: line.productId },
+            where: { id: line.productId, shopId: currentOrder.shopId },
             data: {
               stockQuantity: { increment: line.quantity },
               inStock: true,

@@ -13,6 +13,7 @@ import type {
   SmsLogsFilter,
   SmsLogsQueryParams,
 } from "../../../../api/smsGatewayApi"
+import { formatFixed } from "../../../../lib/formatNumber"
 
 const PAGE_SIZE = 10
 
@@ -27,6 +28,10 @@ function csvCell(value: string | number | null | undefined): string {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
+function formatCost(value: unknown): string {
+  return formatFixed(value, 2, 0)
+}
+
 function downloadLogsCsv(items: SmsLog[]) {
   const headers = [
     "Title",
@@ -34,6 +39,9 @@ function downloadLogsCsv(items: SmsLog[]) {
     "Order",
     "Mobile",
     "Message",
+    "Mode",
+    "Parts",
+    "Cost",
     "Status",
     "Error",
     "Created At",
@@ -41,9 +49,12 @@ function downloadLogsCsv(items: SmsLog[]) {
   const rows = items.map((item) => [
     item.title,
     item.event,
-    item.orderId === null ? "" : item.orderId,
+    item.orderId == null ? "" : item.orderId,
     item.mobile,
     item.message,
+    item.providerMode ?? "own_gateway",
+    item.smsParts ?? 1,
+    formatCost(item.cost),
     item.status,
     item.errorMessage ?? "",
     item.createdAt,
@@ -58,6 +69,10 @@ function downloadLogsCsv(items: SmsLog[]) {
   link.download = `sms-logs-${new Date().toISOString().slice(0, 10)}.csv`
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+function modeLabel(mode: SmsLog["providerMode"] | null | undefined): string {
+  return mode === "platform_sms" ? "Platform" : "Own"
 }
 
 export function SmsLogsTable() {
@@ -84,7 +99,7 @@ export function SmsLogsTable() {
           </p>
           <p className="mt-0.5 text-xs text-(--text-muted)">
             {row.event}
-            {row.orderId !== null ? ` · Order #${row.orderId}` : ""}
+            {row.orderId != null ? ` · Order #${row.orderId}` : ""}
           </p>
         </div>
       ),
@@ -100,17 +115,29 @@ export function SmsLogsTable() {
     },
     {
       name: "MESSAGE",
-      minWidth: "280px",
+      minWidth: "260px",
       cell: (row) => (
         <div className="py-2">
           <p className="line-clamp-2 max-w-md text-xs text-(--text-primary)">
             {row.message}
           </p>
           {row.errorMessage && (
-            <p className="mt-1 line-clamp-2 max-w-md text-[11px] text-(--status-cancelled-text)">
+            <p className="mt-1 line-clamp-2 max-w-md text-xs text-(--status-cancelled-text)">
               {row.errorMessage}
             </p>
           )}
+        </div>
+      ),
+    },
+    {
+      name: "MODE / COST",
+      minWidth: "140px",
+      cell: (row) => (
+        <div className="text-xs text-(--text-primary)">
+          <p className="font-medium">{modeLabel(row.providerMode ?? "own_gateway")}</p>
+          <p className="mt-0.5 text-(--text-muted) tabular-nums">
+            {row.smsParts ?? 1}p · ৳{formatCost(row.cost)}
+          </p>
         </div>
       ),
     },
@@ -167,7 +194,7 @@ export function SmsLogsTable() {
             disabled={items.length === 0}
             className="flex items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 py-1.5 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-app) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="size-3.5" /> Export Logs
+            <Download className="size-3.5" /> Export
           </button>
         </div>
       </div>

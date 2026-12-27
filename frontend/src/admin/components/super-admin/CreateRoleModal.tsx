@@ -140,7 +140,7 @@ export function CreateRoleModal({
             <input
               type="text"
               placeholder="e.g. Customer Support"
-              className="text-xm block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 transition-all outline-none focus:border-primary focus:bg-(--bg-surface) focus:ring-2 focus:ring-(--primary)/20"
+              className="text-sm block h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 transition-all outline-none focus:border-primary focus:bg-(--bg-surface) focus:ring-2 focus:ring-(--primary)/20"
               {...register("displayName")}
             />
             <p className="mt-1 text-xs text-(--text-muted)">
@@ -243,7 +243,7 @@ export function CreateRoleModal({
             <textarea
               rows={2}
               placeholder="What can this role do?"
-              className="text-xm block w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 transition-all outline-none focus:border-primary focus:bg-(--bg-surface) focus:ring-2 focus:ring-(--primary)/20"
+              className="text-sm block w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 py-2 transition-all outline-none focus:border-primary focus:bg-(--bg-surface) focus:ring-2 focus:ring-(--primary)/20"
               {...register("description")}
             />
             {errors.description && (
@@ -280,7 +280,7 @@ export function CreateRoleModal({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="text-xm inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 font-medium text-white transition-colors hover:bg-(--primary-hover) disabled:opacity-50"
+            className="text-sm inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 font-medium text-white transition-colors hover:bg-(--primary-hover) disabled:opacity-50"
           >
             <Plus className="size-3.5" />
             {isSubmitting ? "Creating..." : "Create role"}

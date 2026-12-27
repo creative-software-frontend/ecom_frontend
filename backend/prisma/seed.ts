@@ -88,7 +88,9 @@ function requireString(value: unknown, field: string): string {
 
 function requireInteger(value: unknown, field: string, min = 0): number {
   if (!Number.isInteger(value) || (value as number) < min) {
-    throw new Error(`${field} must be a whole number greater than or equal to ${min}`);
+    throw new Error(
+      `${field} must be a whole number greater than or equal to ${min}`,
+    );
   }
 
   return value as number;
@@ -101,7 +103,7 @@ interface ShopRef {
 async function resolveDefaultShop(): Promise<ShopRef> {
   const namedShop = await prisma.shop.findFirst({
     where: {
-      OR: [{ slug: "power-zenox" }, { name: "Power Zenox" }],
+      OR: [{ slug: "dzkom" }, { name: "DZKOM" }],
     },
     select: { id: true },
   });
@@ -139,12 +141,11 @@ async function seedProducts(shop: ShopRef) {
         shopId: shop.id,
         slug,
         name: p.name,
-        brandName: p.brand_name || p.brandName || "Power Zenox",
-        category: p.category || "Herbal Supplement",
+        brandName: p.brand_name || p.brandName || "DZKOM",
+        category: p.category || "General",
         currentPrice: p.price?.current || p.currentPrice || 0,
         regularPrice: p.price?.regular || p.regularPrice || 0,
-        discountPercent:
-          p.price?.discount_percent || p.discountPercent || 0,
+        discountPercent: p.price?.discount_percent || p.discountPercent || 0,
         inStock: p.in_stock ?? true,
         isActive: p.isActive ?? p.is_active ?? true,
         stockQuantity: p.stock_quantity || 100,
@@ -155,6 +156,13 @@ async function seedProducts(shop: ShopRef) {
 
     console.log(`  Synced product: ${p.name}`);
   }
+}
+
+function parseOrderSequence(orderNumber: string): number | null {
+  const match = /^\d{6,}$/.exec(orderNumber.trim());
+  if (!match) return null;
+  const seq = Number(orderNumber.slice(-5));
+  return Number.isInteger(seq) && seq > 0 ? seq : null;
 }
 
 async function seedOrders(shop: ShopRef) {
@@ -173,7 +181,9 @@ async function seedOrders(shop: ShopRef) {
     where: { shopId: shop.id },
     select: { id: true, slug: true, name: true },
   });
-  const productBySlug = new Map(products.map((product) => [product.slug, product]));
+  const productBySlug = new Map(
+    products.map((product) => [product.slug, product]),
+  );
 
   if (products.length === 0) {
     throw new Error(
@@ -185,10 +195,7 @@ async function seedOrders(shop: ShopRef) {
   console.log(`Seeding ${orders.length} order(s)...`);
 
   for (const order of orders) {
-    const orderNumber = requireString(
-      order.orderNumber,
-      "Order orderNumber",
-    );
+    const orderNumber = requireString(order.orderNumber, "Order orderNumber");
 
     if (seenOrderNumbers.has(orderNumber)) {
       throw new Error(`Duplicate order number in orders.json: ${orderNumber}`);
@@ -232,7 +239,9 @@ async function seedOrders(shop: ShopRef) {
 
     const paymentMethod = order.paymentMethod ?? "cod";
     if (typeof paymentMethod !== "string" || paymentMethod.trim() === "") {
-      throw new Error(`${orderNumber}.paymentMethod must be a non-empty string`);
+      throw new Error(
+        `${orderNumber}.paymentMethod must be a non-empty string`,
+      );
     }
 
     const createdAt = order.createdAt ? new Date(order.createdAt) : new Date();
@@ -328,6 +337,24 @@ async function seedOrders(shop: ShopRef) {
     console.log(
       `  Upserted order: ${orderNumber} (${items.length} item(s), ${status})`,
     );
+  }
+
+  const seededMaxSeq = orders.reduce((maxSeq, order) => {
+    const seq = parseOrderSequence(order.orderNumber);
+    return seq && seq > maxSeq ? seq : maxSeq;
+  }, 0);
+
+  if (seededMaxSeq > 0) {
+    const existingShop = await prisma.shop.findUnique({
+      where: { id: shop.id },
+      select: { lastOrderSeq: true },
+    });
+    const nextSeq = Math.max(existingShop?.lastOrderSeq ?? 0, seededMaxSeq);
+    await prisma.shop.update({
+      where: { id: shop.id },
+      data: { lastOrderSeq: nextSeq },
+    });
+    console.log(`  Updated shop.lastOrderSeq to ${nextSeq}`);
   }
 }
 

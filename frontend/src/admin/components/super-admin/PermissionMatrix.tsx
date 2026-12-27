@@ -18,6 +18,7 @@ export const PERMISSION_MODULES = [
   { key: "pages", label: "Pages", scope: "shop" },
   { key: "marketing", label: "Marketing", scope: "shop" },
   { key: "courier", label: "Courier", scope: "shop" },
+  { key: "expenses", label: "Expenses", scope: "shop" },
   { key: "users", label: "Users", scope: "platform" },
   { key: "roles", label: "Roles", scope: "platform" },
   { key: "shops", label: "Shops", scope: "platform" },
@@ -127,7 +128,7 @@ export function PermissionMatrix({
             Permissions
           </span>
           <span
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-all ${
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold transition-all ${
               accent === "platform"
                 ? "border border-indigo-200 bg-indigo-50 text-indigo-700"
                 : "border border-blue-200 bg-blue-50 text-primary"

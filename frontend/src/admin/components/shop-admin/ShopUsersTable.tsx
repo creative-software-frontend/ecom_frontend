@@ -46,7 +46,7 @@ export function ShopUsersTable({
                   {row.name}
                 </p>
                 {isSelf && (
-                  <span className="rounded bg-(--bg-surface-hover) px-1.5 py-0.5 text-[10px] font-medium text-(--text-muted)">
+                  <span className="rounded bg-(--bg-surface-hover) px-1.5 py-0.5 text-xs font-medium text-(--text-muted)">
                     You
                   </span>
                 )}
@@ -95,7 +95,7 @@ export function ShopUsersTable({
     },
     {
       name: "ACTIONS",
-      width: "90px",
+      width: "92px",
       right: true,
       cell: (row) => {
         const isSelf = row.id === currentUserId

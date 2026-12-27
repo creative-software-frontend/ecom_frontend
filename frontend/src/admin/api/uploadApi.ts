@@ -1,6 +1,14 @@
 import { apiRequest } from "./client"
 
-export type UploadFolder = "products" | "brands" | "banners" | "logos"
+export type UploadFolder =
+  | "products"
+  | "brands"
+  | "banners"
+  | "logos"
+  | "recharges"
+  | "support"
+  | "landing"
+  | "expenses"
 
 export type UploadedImageResult = {
   url: string

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CheckCircle2, X, Download, UserPlus } from "lucide-react"
+import { CheckCircle2, X, Download, UserPlus, UserShield } from "lucide-react"
 import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { UsersToolbar } from "../../components/super-admin/UsersToolbar"
 import { UsersTable } from "../../components/super-admin/UsersTable"
@@ -17,6 +17,8 @@ import {
 import { useAuth } from "../../auth/AuthProvider"
 import { getErrorMessage } from "../../lib/errors"
 import type { SuperAdminUser } from "../../types/superAdmin"
+import { useNavigate } from "react-router"
+import { downloadCsv } from "../../lib/csvExport"
 
 const DEFAULT_LIMIT = 10
 
@@ -31,6 +33,8 @@ export default function UsersPage() {
   const [status, setStatus] = useState<"active" | "inactive" | undefined>()
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(DEFAULT_LIMIT)
+
+  const navigate = useNavigate()
 
   const debouncedSearch = useDebouncedValue(search, 300)
 
@@ -84,17 +88,43 @@ export default function UsersPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-(--text-primary)">
-            Admin Users
-          </h1>
+          <h1 className="text-xl font-bold text-(--text-primary)">Users</h1>
           <p className="mt-0.5 text-sm text-(--text-muted)">
             Manage panel access, roles, and account statuses across the
             platform.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
-            <Download className="size-4" /> Export CSV
+          <button
+            type="button"
+            disabled={(data?.items.length ?? 0) === 0}
+            onClick={() =>
+              downloadCsv(
+                "users.csv",
+                ["ID", "Name", "Email", "Mobile", "Role", "Shop", "Status", "Last Login", "Created"],
+                (data?.items ?? []).map((user) => [
+                  user.id,
+                  user.name,
+                  user.email,
+                  user.mobile,
+                  user.roleDisplayName,
+                  user.shop?.name ?? "",
+                  user.status,
+                  user.lastLoginAt ?? "",
+                  user.createdAt,
+                ]),
+              )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="size-4" /> Export
+          </button>
+          <button
+            // to=
+            onClick={() => navigate("/admin/roles")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+          >
+            <UserShield className="size-4" /> Roles
           </button>
           <button
             onClick={() => setInviteOpen(true)}

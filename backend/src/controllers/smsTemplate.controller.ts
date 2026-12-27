@@ -51,10 +51,22 @@ export async function createSmsTemplate(req: Request, res: Response) {
   }
 
   try {
+    const name = parsed.data.name.trim();
+    const existing = await prisma.smsTemplate.findFirst({
+      where: { shopId, name },
+      select: { id: true },
+    });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: "A template with this name already exists for this shop.",
+      });
+    }
+
     const template = await prisma.smsTemplate.create({
       data: {
         shopId,
-        name: parsed.data.name,
+        name,
         message: parsed.data.message,
       },
     });
@@ -95,6 +107,7 @@ export async function updateSmsTemplate(req: Request, res: Response) {
   try {
     const existing = await prisma.smsTemplate.findFirst({
       where: { id: templateId, shopId },
+      select: { id: true },
     });
     if (!existing) {
       return res.status(404).json({
@@ -103,10 +116,22 @@ export async function updateSmsTemplate(req: Request, res: Response) {
       });
     }
 
+    const name = parsed.data.name.trim();
+    const duplicate = await prisma.smsTemplate.findFirst({
+      where: { shopId, name, NOT: { id: templateId } },
+      select: { id: true },
+    });
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: "A template with this name already exists for this shop.",
+      });
+    }
+
     const template = await prisma.smsTemplate.update({
       where: { id: templateId },
       data: {
-        name: parsed.data.name,
+        name,
         message: parsed.data.message,
       },
     });

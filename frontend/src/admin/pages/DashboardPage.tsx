@@ -20,7 +20,7 @@ export default function DashboardPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-lg font-bold text-(--text-primary)">
+            <h1 className="text-xl font-bold text-(--text-primary)">
               Dashboard
             </h1>
             <span className="flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs text-emerald-800">
@@ -50,21 +50,21 @@ export default function DashboardPage() {
           </button>
           <Link
             to="/shop/orders"
-            className="admin-template-button admin-template-button--primary admin-text-dense h-8 px-3"
+            className="admin-template-button admin-template-button--primary h-8 px-3 text-xs"
           >
             <ClipboardList className="icon-size" />
             View Orders
           </Link>
           <Link
             to="/shop/orders/new"
-            className="admin-template-button admin-template-button--secondary admin-text-dense h-8 px-3"
+            className="admin-template-button admin-template-button--secondary h-8 px-3 text-xs"
           >
             <Plus className="icon-size" />
             Create Order
           </Link>
           <Link
             to="/shop/products"
-            className="admin-template-button admin-template-button--secondary admin-text-dense h-8 px-3"
+            className="admin-template-button admin-template-button--secondary h-8 px-3 text-xs"
           >
             <Archive className="icon-size" />
             Products

@@ -32,7 +32,7 @@ const ProductStickyActions = ({
         <div className="mx-auto grid max-w-5xl grid-cols-[1fr_1fr_1.4fr] gap-2">
           <a
             href={phoneUrl}
-            className={`flex min-h-12 flex-col items-center justify-center rounded-lg border text-[11px] font-semibold ${isLightTheme ? "border-gray-200 text-gray-800" : "border-white/10 text-amber-300"}`}
+            className={`flex min-h-12 flex-col items-center justify-center rounded-lg border text-xs font-semibold ${isLightTheme ? "border-gray-200 text-gray-800" : "border-white/10 text-amber-300"}`}
           >
             <Phone className="size-4" /> কল
           </a>
@@ -40,7 +40,7 @@ const ProductStickyActions = ({
             href={whatsappUrl}
             target="_blank"
             rel="noreferrer"
-            className={`flex min-h-12 flex-col items-center justify-center rounded-lg border text-[11px] font-semibold ${isLightTheme ? "border-gray-200 text-emerald-600" : "border-white/10 text-emerald-400"}`}
+            className={`flex min-h-12 flex-col items-center justify-center rounded-lg border text-xs font-semibold ${isLightTheme ? "border-gray-200 text-emerald-600" : "border-white/10 text-emerald-400"}`}
           >
             <MessageCircle className="size-4" /> WhatsApp
           </a>

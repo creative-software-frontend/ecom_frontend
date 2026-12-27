@@ -1,19 +1,23 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { logAudit } from "../lib/auditLog.js";
 import { encryptSecret, maskSecret } from "../lib/crypto.js";
 import {
   assertSafeSmsEndpointUrl,
   sendTestSms,
+  type SmsGatewayTestResult,
 } from "../lib/smsGatewayTester.js";
 import { prisma } from "../lib/prisma.js";
 import { sendValidationError } from "../lib/validation.js";
 import {
+  normalizeSmsRequestConfig,
+  smsModeSchema,
   testSmsGatewaySchema,
   toggleSmsGatewaySchema,
   upsertSmsGatewaySchema,
 } from "../schemas/smsGateway.schema.js";
+import { calculateSmsParts } from "../lib/smsParts.js";
 
 /* ================================================================
    Shop-scoped Custom HTTP REST SMS gateway.
@@ -72,13 +76,68 @@ export async function ensureShopSmsGatewayAccount(
   });
 }
 
+function isConfigured(row: {
+  endpointUrl: string | null;
+  apiKey: string | null;
+}): boolean {
+  return hasValue(row.endpointUrl) && hasValue(row.apiKey);
+}
+
+function isPlatformConfigured(row: {
+  enabled: boolean;
+  endpointUrl: string | null;
+  apiKey: string | null;
+  shopSmsEnabled: boolean;
+}): boolean {
+  return (
+    row.enabled === true &&
+    row.shopSmsEnabled === true &&
+    hasValue(row.endpointUrl) &&
+    hasValue(row.apiKey)
+  );
+}
+
+async function getPlatformSmsMeta() {
+  const platform = await prisma.platformSmsConfig.findUnique({
+    where: { id: 1 },
+    select: {
+      enabled: true,
+      endpointUrl: true,
+      apiKey: true,
+      shopSmsEnabled: true,
+      smsRatePerPart: true,
+    },
+  });
+  return {
+    platformSmsAvailable: platform ? isPlatformConfigured(platform) : false,
+    platformSmsRatePerPart: platform ? Number(platform.smsRatePerPart) : 0.5,
+  };
+}
+
+async function getShopSmsBalance(shopId: number): Promise<number> {
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { smsBalance: true },
+  });
+  return shop ? Number(shop.smsBalance) : 0;
+}
+
 /** Serializer whitelist: no ciphertext and no plaintext secret is exposed. */
-export function toSafeSmsGatewayAccount(row: SmsGatewayRow) {
+export function toSafeSmsGatewayAccount(
+  row: SmsGatewayRow,
+  meta?: {
+    platformSmsAvailable?: boolean;
+    platformSmsRatePerPart?: number;
+    smsBalance?: number;
+  },
+) {
+  const requestConfig = normalizeSmsRequestConfig(row.requestConfig);
   return {
     id: row.id,
     shopId: row.shopId,
     enabled: row.enabled,
     isLocked: row.isLocked,
+    smsMode: row.smsMode === "platform_sms" ? "platform_sms" : "own_gateway",
     endpointUrl: row.endpointUrl,
     senderId: row.senderId,
     authHeader: row.authHeader,
@@ -87,16 +146,44 @@ export function toSafeSmsGatewayAccount(row: SmsGatewayRow) {
     testedAt: row.testedAt,
     hasApiKey: row.apiKey !== null,
     apiKeyPreview: maskSecret(row.apiKey).preview,
+    hasSecretKey: row.secretKey !== null,
+    secretKeyPreview: maskSecret(row.secretKey ?? null).preview,
+    requestConfig,
+    platformSmsAvailable: meta?.platformSmsAvailable ?? false,
+    platformSmsRatePerPart: meta?.platformSmsRatePerPart ?? 0.5,
+    smsBalance: meta?.smsBalance ?? 0,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
-function isConfigured(row: {
-  endpointUrl: string | null;
-  apiKey: string | null;
-}): boolean {
-  return hasValue(row.endpointUrl) && hasValue(row.apiKey);
+async function buildSafeSmsGatewayResponse(shopId: number, row: SmsGatewayRow) {
+  const [platformMeta, smsBalance] = await Promise.all([
+    getPlatformSmsMeta(),
+    getShopSmsBalance(shopId),
+  ]);
+  return toSafeSmsGatewayAccount(row, { ...platformMeta, smsBalance });
+}
+
+/** Compact, secret-safe status text for the account row and SMS log. */
+function compactTestStatusMessage(result: SmsGatewayTestResult): string | null {
+  if (result.ok) return null;
+
+  const base = result.message.trim() || "SMS gateway test failed.";
+  const code = result.errorCode ?? "";
+  const alreadyHasStatus =
+    result.httpStatus !== null && base.includes(`HTTP ${result.httpStatus}`);
+
+  let prefix = "";
+  if (code && !alreadyHasStatus && !base.includes(code)) {
+    if (code.startsWith("HTTP_") && result.httpStatus !== null) {
+      prefix = `[HTTP ${result.httpStatus}] `;
+    } else if (!code.startsWith("HTTP_")) {
+      prefix = `[${code}] `;
+    }
+  }
+
+  return `${prefix}${base}`.slice(0, 255);
 }
 
 export async function getSmsGateway(req: Request, res: Response) {
@@ -105,7 +192,10 @@ export async function getSmsGateway(req: Request, res: Response) {
 
   try {
     const row = await ensureShopSmsGatewayAccount(shopId);
-    return res.json({ success: true, data: toSafeSmsGatewayAccount(row) });
+    return res.json({
+      success: true,
+      data: await buildSafeSmsGatewayResponse(shopId, row),
+    });
   } catch (error) {
     console.error("Error loading SMS gateway:", error);
     return res
@@ -141,6 +231,9 @@ export async function listSmsLogs(req: Request, res: Response) {
           message: true,
           status: true,
           errorMessage: true,
+          providerMode: true,
+          smsParts: true,
+          cost: true,
           createdAt: true,
         },
       }),
@@ -149,7 +242,15 @@ export async function listSmsLogs(req: Request, res: Response) {
 
     return res.json({
       success: true,
-      data: { items, total, page, limit },
+      data: {
+        items: items.map((item) => ({
+          ...item,
+          cost: Number(item.cost),
+        })),
+        total,
+        page,
+        limit,
+      },
     });
   } catch (error) {
     console.error("Error loading SMS logs:", error);
@@ -176,27 +277,43 @@ export async function upsertSmsGateway(req: Request, res: Response) {
         .json({ success: false, message: SMS_GATEWAY_LOCKED_MESSAGE });
     }
 
+    const nextRequestConfig =
+      input.requestConfig !== undefined
+        ? normalizeSmsRequestConfig(input.requestConfig)
+        : normalizeSmsRequestConfig(existing.requestConfig);
+
+    const endpointCandidate =
+      input.endpointUrl !== undefined
+        ? (input.endpointUrl?.trim() ?? "")
+        : (existing.endpointUrl?.trim() ?? "");
+
     let nextEndpointUrl = existing.endpointUrl;
     if (input.endpointUrl !== undefined) {
-      const candidate = input.endpointUrl?.trim() ?? "";
-      if (candidate === "") {
-        nextEndpointUrl = null;
-      } else {
-        try {
-          nextEndpointUrl = await assertSafeSmsEndpointUrl(candidate);
-        } catch (error) {
-          return res.status(422).json({
-            success: false,
-            message: "Validation failed",
-            errors: {
-              endpointUrl:
-                error instanceof Error
-                  ? error.message
+      nextEndpointUrl = endpointCandidate === "" ? null : endpointCandidate;
+    }
+
+    if (endpointCandidate !== "") {
+      try {
+        nextEndpointUrl = await assertSafeSmsEndpointUrl(
+          endpointCandidate,
+          nextRequestConfig.allowHttp,
+        );
+      } catch (error) {
+        return res.status(422).json({
+          success: false,
+          message: "Validation failed",
+          errors: {
+            endpointUrl:
+              error instanceof Error
+                ? error.message
+                : nextRequestConfig.allowHttp
+                  ? "Endpoint URL must point to a public HTTP or HTTPS host."
                   : "Endpoint URL must point to a public HTTPS host.",
-            },
-          });
-        }
+          },
+        });
       }
+    } else {
+      nextEndpointUrl = null;
     }
 
     const nextSenderId =
@@ -207,6 +324,10 @@ export async function upsertSmsGateway(req: Request, res: Response) {
     const apiKeyEncrypted =
       input.apiKey !== undefined && input.apiKey.length > 0
         ? encryptSecret(input.apiKey)
+        : undefined;
+    const secretKeyEncrypted =
+      input.secretKey !== undefined && input.secretKey.length > 0
+        ? encryptSecret(input.secretKey)
         : undefined;
 
     const configured = isConfigured({
@@ -225,8 +346,10 @@ export async function upsertSmsGateway(req: Request, res: Response) {
     const credentialsChanged =
       input.endpointUrl !== undefined ||
       apiKeyEncrypted !== undefined ||
+      secretKeyEncrypted !== undefined ||
       input.senderId !== undefined ||
-      input.authHeader !== undefined;
+      input.authHeader !== undefined ||
+      input.requestConfig !== undefined;
 
     const status = !configured
       ? "not_connected"
@@ -242,6 +365,10 @@ export async function upsertSmsGateway(req: Request, res: Response) {
       status,
       statusMessage: credentialsChanged ? null : existing.statusMessage,
       ...(apiKeyEncrypted !== undefined && { apiKey: apiKeyEncrypted }),
+      ...(secretKeyEncrypted !== undefined && { secretKey: secretKeyEncrypted }),
+      ...(input.requestConfig !== undefined && {
+        requestConfig: nextRequestConfig as Prisma.InputJsonValue,
+      }),
     };
 
     const updated = await prisma.smsGatewayAccount.update({
@@ -261,15 +388,87 @@ export async function upsertSmsGateway(req: Request, res: Response) {
         configured,
         hasEndpointUrl: hasValue(updated.endpointUrl),
         hasApiKey: updated.apiKey !== null,
+        hasSecretKey: updated.secretKey !== null,
+        authHeader: updated.authHeader,
+        httpMethod: nextRequestConfig.httpMethod,
+        contentType: nextRequestConfig.contentType,
+        phoneFormat: nextRequestConfig.phoneFormat,
+        allowHttp: nextRequestConfig.allowHttp,
+        hasSuccessCheck:
+          nextRequestConfig.successCheck.statusField.trim().length > 0,
       },
     });
 
     return res.json({
       success: true,
-      data: toSafeSmsGatewayAccount(updated),
+      data: await buildSafeSmsGatewayResponse(shopId, updated),
     });
   } catch (error) {
     console.error("Error updating SMS gateway:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function updateSmsMode(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  const parsed = smsModeSchema.safeParse(req.body);
+  if (!parsed.success) return sendValidationError(res, parsed.error);
+
+  try {
+    const existing = await ensureShopSmsGatewayAccount(shopId);
+    if (existing.isLocked === true) {
+      return res
+        .status(423)
+        .json({ success: false, message: SMS_GATEWAY_LOCKED_MESSAGE });
+    }
+
+    if (parsed.data.smsMode === "platform_sms") {
+      const platform = await prisma.platformSmsConfig.findUnique({
+        where: { id: 1 },
+        select: {
+          enabled: true,
+          endpointUrl: true,
+          apiKey: true,
+          shopSmsEnabled: true,
+        },
+      });
+      const available =
+        platform?.enabled === true &&
+        platform.shopSmsEnabled === true &&
+        hasValue(platform.endpointUrl) &&
+        hasValue(platform.apiKey);
+      if (!available) {
+        return res.status(422).json({
+          success: false,
+          message: "Platform SMS service is currently unavailable.",
+        });
+      }
+    }
+
+    const updated = await prisma.smsGatewayAccount.update({
+      where: { id: existing.id },
+      data: { smsMode: parsed.data.smsMode },
+    });
+
+    void logAudit({
+      req,
+      action: "sms.mode_update",
+      entityType: "sms_gateway_account",
+      entityId: updated.id,
+      targetShopId: shopId,
+      metadata: { smsMode: updated.smsMode },
+    });
+
+    return res.json({
+      success: true,
+      data: await buildSafeSmsGatewayResponse(shopId, updated),
+    });
+  } catch (error) {
+    console.error("Error updating SMS mode:", error);
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
@@ -312,7 +511,7 @@ export async function toggleSmsGateway(req: Request, res: Response) {
 
     return res.json({
       success: true,
-      data: toSafeSmsGatewayAccount(updated),
+      data: await buildSafeSmsGatewayResponse(shopId, updated),
     });
   } catch (error) {
     console.error("Error toggling SMS gateway:", error);
@@ -331,6 +530,7 @@ export async function testSmsGateway(req: Request, res: Response) {
 
   try {
     // Intentionally allowed while locked: testing does not mutate credentials.
+    // IMPORTANT: test always uses the shop's own BYO gateway, never platform SMS.
     const existing = await ensureShopSmsGatewayAccount(shopId);
 
     if (!isConfigured(existing)) {
@@ -344,18 +544,23 @@ export async function testSmsGateway(req: Request, res: Response) {
       {
         endpointUrl: existing.endpointUrl,
         apiKey: existing.apiKey,
+        secretKey: existing.secretKey ?? null,
         senderId: existing.senderId,
         authHeader: existing.authHeader,
+        requestConfig: existing.requestConfig ?? null,
       },
       parsed.data.mobile,
       parsed.data.message,
     );
 
+    const statusMessage = compactTestStatusMessage(result);
+    const smsParts = calculateSmsParts(parsed.data.message).parts;
+
     const updated = await prisma.smsGatewayAccount.update({
       where: { id: existing.id },
       data: {
         status: result.status,
-        statusMessage: result.ok ? null : result.message,
+        statusMessage,
         testedAt: new Date(),
       },
     });
@@ -370,7 +575,10 @@ export async function testSmsGateway(req: Request, res: Response) {
           mobile: parsed.data.mobile,
           message: parsed.data.message,
           status: result.ok ? "sent" : "failed",
-          errorMessage: result.ok ? null : result.message.slice(0, 255),
+          errorMessage: statusMessage,
+          providerMode: "own_gateway",
+          smsParts,
+          cost: new Prisma.Decimal(0),
         },
       });
     } catch (logError) {
@@ -392,7 +600,11 @@ export async function testSmsGateway(req: Request, res: Response) {
       data: {
         ok: result.ok,
         message: result.message,
-        account: toSafeSmsGatewayAccount(updated),
+        httpStatus: result.httpStatus,
+        responsePreview: result.responsePreview,
+        errorCode: result.errorCode,
+        unverifiedSuccessCheck: result.unverifiedSuccessCheck === true,
+        account: await buildSafeSmsGatewayResponse(shopId, updated),
       },
     });
   } catch (error) {
@@ -420,6 +632,8 @@ export async function disconnectSmsGateway(req: Request, res: Response) {
       data: {
         endpointUrl: null,
         apiKey: null,
+        secretKey: null,
+        requestConfig: Prisma.DbNull,
         senderId: null,
         enabled: false,
         status: "not_connected",
@@ -439,7 +653,7 @@ export async function disconnectSmsGateway(req: Request, res: Response) {
 
     return res.json({
       success: true,
-      data: toSafeSmsGatewayAccount(updated),
+      data: await buildSafeSmsGatewayResponse(shopId, updated),
     });
   } catch (error) {
     console.error("Error disconnecting SMS gateway:", error);

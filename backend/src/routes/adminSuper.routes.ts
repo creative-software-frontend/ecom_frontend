@@ -17,7 +17,10 @@ import {
   createShop,
   updateShop,
 } from "../controllers/adminShop.controller.js";
-import { listAuditLogs } from "../controllers/adminAudit.controller.js";
+import {
+  listAuditFilterOptions,
+  listAuditLogs,
+} from "../controllers/adminAudit.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireSuperAdmin } from "../middleware/requireSuperAdmin.js";
 import {
@@ -38,8 +41,43 @@ import adminSuperProductRoutes from "./adminSuperProduct.routes.js";
 import adminSuperOrderRoutes from "./adminSuperOrder.routes.js";
 import adminSuperNewsRoutes from "./adminSuperNews.routes.js";
 import adminSuperSupportRoutes from "./adminSuperSupport.routes.js";
+import adminSuperOwnershipRoutes from "./adminSuperOwnership.routes.js";
+import {
+  approveRecharge,
+  listSuperRecharges,
+  rejectRecharge,
+  updateRechargeAmount,
+} from "../controllers/adminSuperRecharge.controller.js";
+import {
+  getSuperCompanyInfo,
+  updateSuperCompanyInfo,
+} from "../controllers/platformSettings.controller.js";
+import {
+  disconnectPlatformSmsGateway,
+  getPlatformSmsGateway,
+  testPlatformSmsGateway,
+  togglePlatformSmsGateway,
+  updatePlatformOtpSettings,
+  upsertPlatformSmsGateway,
+} from "../controllers/adminSuperSmsGateway.controller.js";
+import {
+  deleteSuperDemoRequest,
+  listSuperDemoRequests,
+  updateSuperDemoRequest,
+} from "../controllers/demoRequest.controller.js";
+import {
+  disconnectPlatformOAuthProvider,
+  getPlatformOAuthConfig,
+  updatePlatformOAuthConfig,
+} from "../controllers/adminSuperOAuthConfig.controller.js";
 
 const router = Router();
+const rechargeRouter = Router();
+
+rechargeRouter.get("/", listSuperRecharges);
+rechargeRouter.patch("/:id/amount", updateRechargeAmount);
+rechargeRouter.post("/:id/approve", approveRecharge);
+rechargeRouter.post("/:id/reject", rejectRecharge);
 
 // Everything under /api/admin/super requires both auth AND super_admin role.
 router.use(requireAuth);
@@ -100,7 +138,36 @@ router.use("/news", adminSuperNewsRoutes);
 // Support inbox
 router.use("/support", adminSuperSupportRoutes);
 
-// Audit log
+// Shop ownership KYC — private documents, approve / reject
+router.use("/ownership", adminSuperOwnershipRoutes);
+
+// Shop recharge requests — list, adjust, approve, reject
+router.use("/recharges", rechargeRouter);
+
+// Demo requests — homepage leads
+router.get("/demo-requests", listSuperDemoRequests);
+router.patch("/demo-requests/:id", updateSuperDemoRequest);
+router.delete("/demo-requests/:id", deleteSuperDemoRequest);
+
+// Audit log — list + toolbar filter options (users/shops/actions)
+router.get("/audit/options", listAuditFilterOptions);
 router.get("/audit", listAuditLogs);
+
+// Platform settings — company information (public read via /api/public/company-info)
+router.get("/company-info", getSuperCompanyInfo);
+router.put("/company-info", updateSuperCompanyInfo);
+
+// Platform SMS gateway — singleton, Super Admin only (never shop-scoped)
+router.get("/sms-gateway", getPlatformSmsGateway);
+router.put("/sms-gateway", upsertPlatformSmsGateway);
+router.patch("/sms-gateway/toggle", togglePlatformSmsGateway);
+router.patch("/sms-gateway/otp-settings", updatePlatformOtpSettings);
+router.post("/sms-gateway/test", testPlatformSmsGateway);
+router.delete("/sms-gateway", disconnectPlatformSmsGateway);
+
+// Platform OAuth App configuration — singleton, Super Admin only
+router.get("/oauth-config", getPlatformOAuthConfig);
+router.put("/oauth-config", updatePlatformOAuthConfig);
+router.delete("/oauth-config/:provider", disconnectPlatformOAuthProvider);
 
 export default router;

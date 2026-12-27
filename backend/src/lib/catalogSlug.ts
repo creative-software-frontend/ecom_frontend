@@ -6,7 +6,7 @@
  */
 export function buildCatalogSlug(
   name: string,
-  kind: "brand" | "category",
+  kind: "brand" | "category" | "section" | "variant",
 ): string {
   const base = name
     .toLowerCase()

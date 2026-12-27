@@ -161,7 +161,7 @@ export default function ProductEditPage() {
           <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-(--status-cancelled-bg) text-(--status-cancelled-text)">
             <Ban className="size-6" />
           </span>
-          <h1 className="mt-4 text-lg font-semibold text-(--text-primary)">
+          <h1 className="mt-4 text-xl font-bold text-(--text-primary)">
             Product is blocked
           </h1>
           <p className="mt-1 text-sm text-(--text-muted)">

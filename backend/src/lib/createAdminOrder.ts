@@ -1,11 +1,17 @@
 import type { Request } from "express";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import {
   createAdminOrderSchema,
   DELIVERY_AREAS,
   formatOrderValidationErrors,
 } from "../schemas/order.schema.js";
+import { generateShopOrderNumber } from "./orderNumber.js";
 import { prisma } from "./prisma.js";
+import {
+  autoSuspendShopForInsufficientBalance,
+  chargeShopOrderFeeInTx,
+  InsufficientShopBalanceError,
+} from "./shopOrderFee.js";
 
 type ErrorBody = {
   success: false;
@@ -14,8 +20,33 @@ type ErrorBody = {
 };
 
 export type CreateAdminOrderResult =
-  | { ok: true; order: { id: number; orderNumber: string; total: number; source: string | null; shopId: number } }
+  | {
+      ok: true;
+      order: {
+        id: number;
+        orderNumber: string;
+        total: number;
+        source: string | null;
+        shopId: number;
+      };
+    }
   | { ok: false; status: number; body: ErrorBody };
+
+class AdminOrderError extends Error {
+  readonly status: number;
+  readonly errors?: Record<string, string>;
+
+  constructor(
+    status: number,
+    message: string,
+    errors?: Record<string, string>,
+  ) {
+    super(message);
+    this.name = "AdminOrderError";
+    this.status = status;
+    this.errors = errors;
+  }
+}
 
 function failure(
   status: number,
@@ -33,6 +64,10 @@ function failure(
   };
 }
 
+type CreateAdminOrderOptions = {
+  deductFee?: boolean;
+};
+
 /**
  * Shared manual-order writer for Shop Admin and Super Admin.
  * Caller resolves/authorizes `targetShopId` before invoking this function.
@@ -40,6 +75,7 @@ function failure(
 export async function createAdminOrder(
   req: Request,
   targetShopId: number,
+  options: CreateAdminOrderOptions = {},
 ): Promise<CreateAdminOrderResult> {
   const parsed = createAdminOrderSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -135,15 +171,22 @@ export async function createAdminOrder(
           isActive: true,
           isBlocked: false,
         },
-        select: { id: true, name: true, currentPrice: true, stockQuantity: true },
+        select: {
+          id: true,
+          name: true,
+          currentPrice: true,
+          stockQuantity: true,
+        },
       });
 
       if (products.length !== productIds.length) {
-        return failure(422, "Validation failed", {
+        throw new AdminOrderError(422, "Validation failed", {
           items: "One or more selected products are unavailable for this shop.",
         });
       }
-      const productById = new Map(products.map((product) => [product.id, product]));
+      const productById = new Map(
+        products.map((product) => [product.id, product]),
+      );
 
       const pricedItems = items.map((item) => {
         const product = productById.get(item.productId)!;
@@ -161,19 +204,21 @@ export async function createAdminOrder(
         0,
       );
       if (data.discount > subtotal + deliveryCharge) {
-        return failure(422, "Validation failed", {
+        throw new AdminOrderError(422, "Validation failed", {
           discount: "Discount cannot exceed subtotal plus shipping fee.",
         });
       }
       const total = subtotal + deliveryCharge - data.discount;
       if (data.advance > total) {
-        return failure(422, "Validation failed", {
+        throw new AdminOrderError(422, "Validation failed", {
           advance: "Advance payment cannot exceed order total.",
         });
       }
-      const paymentStatus = total === 0 || data.advance >= total ? "paid" : "unpaid";
+      const paymentStatus =
+        total === 0 || data.advance >= total ? "paid" : "unpaid";
 
-      // Atomic conditional decrement — nothing is reserved without stock.
+      // Atomic conditional decrement — throwing ensures Prisma rolls back earlier
+      // items if any subsequent item lacks stock.
       for (const item of pricedItems) {
         const decremented = await tx.product.updateMany({
           where: {
@@ -188,7 +233,7 @@ export async function createAdminOrder(
         if (decremented.count === 0) {
           const product = productById.get(item.productId)!;
           const message = `Insufficient stock for ${product.name}. Only ${product.stockQuantity} available.`;
-          return failure(422, message, { items: message });
+          throw new AdminOrderError(422, message, { items: message });
         }
       }
 
@@ -202,7 +247,12 @@ export async function createAdminOrder(
         data: { inStock: false },
       });
 
-      const orderNumber = await generateOrderNumber(tx);
+      const orderFee =
+        options.deductFee === false
+          ? new Prisma.Decimal(0)
+          : await chargeShopOrderFeeInTx(tx, targetShopId);
+
+      const orderNumber = await generateShopOrderNumber(tx, targetShopId);
       const created = await tx.order.create({
         data: {
           orderNumber,
@@ -216,6 +266,7 @@ export async function createAdminOrder(
           discount: data.discount,
           advance: data.advance,
           total,
+          orderFee,
           paymentMethod: "cod",
           paymentStatus,
           status: "pending",
@@ -247,21 +298,17 @@ export async function createAdminOrder(
 
     return result;
   } catch (error) {
+    if (error instanceof AdminOrderError) {
+      return failure(error.status, error.message, error.errors);
+    }
+    if (error instanceof InsufficientShopBalanceError) {
+      await autoSuspendShopForInsufficientBalance(targetShopId, req);
+      return failure(
+        422,
+        "Insufficient shop balance. Please recharge to continue.",
+      );
+    }
     console.error("createAdminOrder failed:", error);
     return failure(500, "Internal server error");
   }
-}
-
-async function generateOrderNumber(
-  tx: Prisma.TransactionClient,
-): Promise<string> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    const candidate = `PZ-${Math.floor(100000 + Math.random() * 900000)}`;
-    const existing = await tx.order.findUnique({
-      where: { orderNumber: candidate },
-      select: { id: true },
-    });
-    if (!existing) return candidate;
-  }
-  throw new Error("Unable to generate a unique order number");
 }

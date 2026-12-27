@@ -10,6 +10,11 @@ import type {
   BulkDispatchPayload,
   BulkDispatchResponse,
   CourierShipmentSummary,
+  CourierService,
+  DeliveryArea,
+  OrderSource,
+  ShippingZone,
+  TeamMember,
 } from "../types/order"
 
 export type DispatchOrderResponse = {
@@ -17,7 +22,18 @@ export type DispatchOrderResponse = {
   order: OrderDetail | null
 }
 
+export type OrderOptionsResponse = {
+  sources: OrderSource[]
+  shippingZones: ShippingZone[]
+  deliveryAreas: DeliveryArea[]
+  couriers: CourierService[]
+  teamMembers: TeamMember[]
+}
+
 export const ordersApi = {
+  getOptions(signal?: AbortSignal): Promise<OrderOptionsResponse> {
+    return apiRequest<OrderOptionsResponse>("/shop/orders/options", { signal })
+  },
   create(body: CreateOrderPayload): Promise<OrderDetail> {
     return apiRequest<OrderDetail>("/shop/orders", { method: "POST", body })
   },

@@ -10,7 +10,8 @@ const prismaMock = {
     findUnique: vi.fn(),
     upsert: vi.fn(),
   },
-  smsLog: { createMany: vi.fn() },
+  platformSmsConfig: { findUnique: vi.fn() },
+  smsLog: { create: vi.fn(), createMany: vi.fn() },
   auditLog: { create: vi.fn() },
 };
 
@@ -32,10 +33,12 @@ type GatewayRow = {
   shopId: number;
   enabled: boolean;
   isLocked: boolean;
+  smsMode: string;
   endpointUrl: string | null;
   apiKey: string | null;
   senderId: string | null;
   authHeader: string;
+  requestConfig: unknown;
   status: string;
   statusMessage: string | null;
   testedAt: Date | null;
@@ -49,10 +52,12 @@ function gatewayRow(overrides: Partial<GatewayRow> = {}): GatewayRow {
     shopId: 7,
     enabled: true,
     isLocked: false,
+    smsMode: "own_gateway",
     endpointUrl: "https://sms.provider.com/send",
     apiKey: encryptSecret(RAW_API_KEY),
     senderId: "PowerZenox",
     authHeader: "bearer",
+    requestConfig: null,
     status: "connected",
     statusMessage: null,
     testedAt: null,
@@ -129,9 +134,22 @@ describe("SMS campaign audience and broadcast", () => {
     vi.clearAllMocks();
     dnsMock.lookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
     prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
-    prismaMock.shop.findUnique.mockResolvedValue({ id: 7, name: "Shop 7" });
+    prismaMock.shop.findUnique.mockResolvedValue({ id: 7, name: "Shop 7", smsBalance: 0 });
     prismaMock.smsGatewayAccount.upsert.mockResolvedValue(gatewayRow());
+    prismaMock.smsGatewayAccount.findUnique = vi.fn();
+    prismaMock.platformSmsConfig.findUnique.mockResolvedValue({
+      enabled: false,
+      endpointUrl: null,
+      apiKey: null,
+      secretKey: null,
+      senderId: null,
+      authHeader: "bearer",
+      requestConfig: null,
+      shopSmsEnabled: false,
+      smsRatePerPart: 0.5,
+    });
     prismaMock.smsLog.createMany.mockResolvedValue({ count: 0 });
+    prismaMock.smsLog.create.mockResolvedValue({ id: 1 });
     prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
   });
 
@@ -139,7 +157,7 @@ describe("SMS campaign audience and broadcast", () => {
     vi.unstubAllGlobals();
   });
 
-  it("deduplicates repeat orders from the same phone within shopId for audience", async () => {
+  it("deduplicates repeat orders from the same phone within shopId for audience (including BD format variants)", async () => {
     prismaMock.order.findMany.mockResolvedValue([
       makeOrder({
         id: 102,
@@ -154,10 +172,19 @@ describe("SMS campaign audience and broadcast", () => {
         id: 101,
         orderNumber: "PZ-101",
         customerName: "Rahim Old",
-        customerPhone: "01712345678",
+        customerPhone: "8801712345678",
         total: 500,
         productNames: ["Old Product"],
         trackingCode: "TRK-OLD",
+      }),
+      makeOrder({
+        id: 100,
+        orderNumber: "PZ-100",
+        customerName: "Rahim Oldest",
+        customerPhone: "+8801712345678",
+        total: 400,
+        productNames: ["Oldest Product"],
+        trackingCode: "TRK-OLDEST",
       }),
       makeOrder({
         id: 103,
@@ -262,7 +289,7 @@ describe("SMS campaign audience and broadcast", () => {
     expect(prismaMock.order.findMany).not.toHaveBeenCalled();
   });
 
-  it("renders per-customer placeholders, dispatches via fetch, writes campaign logs, and returns counts", async () => {
+  it("renders per-customer placeholders, dispatches via fetch, writes campaign logs incrementally, and returns counts", async () => {
     prismaMock.order.findMany.mockResolvedValue([
       makeOrder({
         id: 201,
@@ -288,6 +315,7 @@ describe("SMS campaign audience and broadcast", () => {
       new Response(JSON.stringify({ ok: true }), { status: 200 }),
     );
     vi.stubGlobal("fetch", fetchMock);
+    prismaMock.smsLog.create.mockResolvedValue({ id: 1 });
 
     const res = await request(app)
       .post("/api/shop/settings/sms/campaign/broadcast")
@@ -305,6 +333,9 @@ describe("SMS campaign audience and broadcast", () => {
       totalRecipients: 2,
       sentCount: 2,
       failedCount: 0,
+      smsMode: "own_gateway",
+      chargedAmount: 0,
+      remainingSmsBalance: 0,
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -330,12 +361,10 @@ describe("SMS campaign audience and broadcast", () => {
       ]),
     );
 
-    expect(prismaMock.smsLog.createMany).toHaveBeenCalledTimes(1);
-    const createManyArgs = prismaMock.smsLog.createMany.mock.calls[0]?.[0] as {
-      data: Array<Record<string, unknown>>;
-    };
-    expect(createManyArgs.data).toHaveLength(2);
-    expect(createManyArgs.data).toEqual(
+    expect(prismaMock.smsLog.create).toHaveBeenCalledTimes(2);
+    expect(prismaMock.smsLog.createMany).not.toHaveBeenCalled();
+    const createArgs = prismaMock.smsLog.create.mock.calls.map((call) => (call[0] as { data: Record<string, unknown> }).data);
+    expect(createArgs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           shopId: 7,
@@ -373,5 +402,56 @@ describe("SMS campaign audience and broadcast", () => {
         }),
       }),
     );
+  });
+
+
+  it("rejects duplicate template names (409) but allows saving a custom template with a built-in name", async () => {
+    const { createSmsTemplate, updateSmsTemplate } = await import("../src/controllers/smsTemplate.controller.js");
+
+    const smsTemplateMock = { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() };
+    (prismaMock as unknown as { smsTemplate: typeof smsTemplateMock }).smsTemplate = smsTemplateMock;
+
+    const makeRes = () => {
+      const body: { status?: number; payload?: unknown } = {};
+      const res = {
+        status(code: number) {
+          body.status = code;
+          return this;
+        },
+        json(payload: unknown) {
+          body.payload = payload;
+          return this;
+        },
+      };
+      return { res, body };
+    };
+
+    smsTemplateMock.findFirst.mockResolvedValueOnce({ id: 99 });
+    const dup = makeRes();
+    await createSmsTemplate(
+      { user: { shopId: 7 }, body: { name: "Promo", message: "Hi" } } as unknown as import("express").Request,
+      dup.res as unknown as import("express").Response,
+    );
+    expect(dup.body.status).toBe(409);
+
+    smsTemplateMock.findFirst.mockResolvedValueOnce(null);
+    smsTemplateMock.create.mockResolvedValueOnce({ id: 5, name: "Confirmed Orders", message: "custom" });
+    const ok = makeRes();
+    await createSmsTemplate(
+      { user: { shopId: 7 }, body: { name: "Confirmed Orders", message: "custom" } } as unknown as import("express").Request,
+      ok.res as unknown as import("express").Response,
+    );
+    expect(ok.body.status).toBe(201);
+    expect((ok.body.payload as { data: { name: string } }).data.name).toBe("Confirmed Orders");
+
+    smsTemplateMock.findFirst
+      .mockResolvedValueOnce({ id: 5 })
+      .mockResolvedValueOnce({ id: 6 });
+    const upd = makeRes();
+    await updateSmsTemplate(
+      { user: { shopId: 7 }, params: { id: "5" }, body: { name: "Other", message: "x" } } as unknown as import("express").Request,
+      upd.res as unknown as import("express").Response,
+    );
+    expect(upd.body.status).toBe(409);
   });
 });

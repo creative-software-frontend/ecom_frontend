@@ -101,7 +101,7 @@ export function EditBrandDrawer({
     <DialogShell
       title="Edit Brand"
       placement="drawer"
-      subtitle={<p className="text-[11px] text-(--text-muted)">{brand.name}</p>}
+      subtitle={<p className="text-xs text-(--text-muted)">{brand.name}</p>}
       icon={<Layers className="size-4" />}
       closeButtonClassName="rounded p-1 text-(--text-muted) hover:bg-(--bg-surface-hover) hover:text-(--text-primary) disabled:opacity-50"
       closeDisabled={busy}
@@ -167,7 +167,7 @@ export function EditBrandDrawer({
               </span>
               <Lock className="ml-auto size-3.5 text-(--text-muted)" />
             </div>
-            <p className="mt-1 text-[10px] text-(--text-muted)">
+            <p className="mt-1 text-xs text-(--text-muted)">
               Auto-generated from name. Cannot be edited.
             </p>
           </div>
@@ -194,7 +194,7 @@ export function EditBrandDrawer({
               <p className="text-xs font-semibold text-(--text-primary)">
                 Active
               </p>
-              <p className="text-[10px] text-(--text-muted)">
+              <p className="text-xs text-(--text-muted)">
                 Visible in product forms and storefront filters
               </p>
             </div>

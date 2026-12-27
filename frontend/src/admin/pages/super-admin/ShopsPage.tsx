@@ -1,12 +1,13 @@
 import { useState } from "react"
 import {
   Plus,
-  Download,
   CheckCircle2,
   X,
-  ChevronDown,
-  ChevronUp,
+  // ChevronDown,
+  // ChevronUp,
   List,
+  ShoppingCart,
+  Archive,
 } from "lucide-react"
 import { useNavigate } from "react-router"
 import {
@@ -39,7 +40,7 @@ export default function ShopsPage() {
   // Modal state
   const [createOpen, setCreateOpen] = useState(false)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const [insightsExpanded, setInsightsExpanded] = useState(true)
+  // const [insightsExpanded, setInsightsExpanded] = useState(true)
 
   return (
     <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
@@ -48,12 +49,23 @@ export default function ShopsPage() {
         <div>
           <h1 className="text-xl font-bold text-(--text-primary)">Shops</h1>
           <p className="mt-0.5 text-sm text-(--text-muted)">
-            Manage multi-tenant shops, subscriptions, and active statuses.
+            Manage multi-tenant shops, balances, and active statuses.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)">
-            <Download className="size-4" /> Export CSV
+          <button
+            type="button"
+            onClick={() => navigate("/admin/orders")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+          >
+            <ShoppingCart className="size-4" /> Orders
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/products")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+          >
+            <Archive className="size-4" /> Products
           </button>
           <button
             type="button"
@@ -104,7 +116,7 @@ export default function ShopsPage() {
               divisions
             </p>
           </div>
-          <button
+          {/* <button
             type="button"
             aria-expanded={insightsExpanded}
             aria-controls="shop-summary-content"
@@ -120,43 +132,42 @@ export default function ShopsPage() {
                 Expand <ChevronDown className="size-3.5" />
               </>
             )}
-          </button>
+          </button> */}
         </div>
-        {insightsExpanded ? (
-          <div id="shop-summary-content" className="space-y-4">
-            {summaryLoading && !shopSummary ? (
-              <LoadingState className="rounded-md border border-(--border-light) bg-(--bg-surface) py-12 text-center text-xs text-(--text-muted)">
-                Loading shop summary…
-              </LoadingState>
-            ) : summaryError && !shopSummary ? (
-              <ErrorState
-                message={getErrorMessage(
-                  summaryError,
-                  "Failed to load shop summary"
-                )}
-                onRetry={() => void refetchSummary()}
-                className="flex flex-col items-center gap-3 rounded-md border border-red-200 bg-red-50 py-10 text-center"
-                messageClassName="text-sm font-medium text-red-600"
-                buttonClassName="rounded-md bg-(--primary) px-4 py-2 text-xs font-medium text-white hover:bg-(--primary-hover)"
-              />
-            ) : shopSummary ? (
-              <>
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  <StoreDensityCard divisions={shopSummary.divisions} />
-                  <DivisionSalesCard divisions={shopSummary.divisions} />
-                </div>
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  <TopSellingItemsCard items={shopSummary.topItems} />
-                  <TopVerticalsCard
-                    categories={shopSummary.categories}
-                    totalSkus={shopSummary.totalSkus}
-                  />
-                </div>
-                <TopShopsCard shops={shopSummary.topShops} />
-              </>
-            ) : null}
-          </div>
-        ) : null}
+
+        <div id="shop-summary-content" className="space-y-4">
+          {summaryLoading && !shopSummary ? (
+            <LoadingState className="rounded-md border border-(--border-light) bg-(--bg-surface) py-12 text-center text-xs text-(--text-muted)">
+              Loading shop summary…
+            </LoadingState>
+          ) : summaryError && !shopSummary ? (
+            <ErrorState
+              message={getErrorMessage(
+                summaryError,
+                "Failed to load shop summary"
+              )}
+              onRetry={() => void refetchSummary()}
+              className="flex flex-col items-center gap-3 rounded-md border border-red-200 bg-red-50 py-10 text-center"
+              messageClassName="text-sm font-medium text-red-600"
+              buttonClassName="rounded-md bg-(--primary) px-4 py-2 text-xs font-medium text-white hover:bg-(--primary-hover)"
+            />
+          ) : shopSummary ? (
+            <>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <StoreDensityCard divisions={shopSummary.divisions} />
+                <DivisionSalesCard divisions={shopSummary.divisions} />
+              </div>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <TopSellingItemsCard items={shopSummary.topItems} />
+                <TopVerticalsCard
+                  categories={shopSummary.categories}
+                  totalSkus={shopSummary.totalSkus}
+                />
+              </div>
+              <TopShopsCard shops={shopSummary.topShops} />
+            </>
+          ) : null}
+        </div>
       </section>
       {/* Modals */}
       <CreateShopModal

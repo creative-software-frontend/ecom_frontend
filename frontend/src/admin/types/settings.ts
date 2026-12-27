@@ -83,6 +83,7 @@ export type OrderStatusSmsKey =
   | "shipped"
   | "delivered"
   | "cancelled"
+  | "returned"
 
 export type OrderStatusSmsEntry = {
   enabled: boolean
@@ -140,4 +141,16 @@ export type MarketingSettings = {
   facebook: MarketingIntegration
   tiktok: MarketingIntegration
   gtm: GtmSettings
+}
+
+export type ShopApiKeyStatus = {
+  configured: boolean
+  preview: string | null
+  updatedAt: string | null
+}
+
+export type GeneratedShopApiKey = {
+  apiKey: string
+  preview: string
+  updatedAt: string
 }

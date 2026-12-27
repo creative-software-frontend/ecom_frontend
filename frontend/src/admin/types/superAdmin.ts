@@ -55,6 +55,10 @@ export type SuperAdminShop = {
   trialEndsAt: string | null
   expiryDate: string | null
   userCount: number
+  accountBalance?: number
+  smsBalance?: number
+  orderFee?: number
+  ordersLast30Days?: number
   createdAt: string
   updatedAt: string
 }
@@ -123,6 +127,8 @@ export type SuperAdminDashboardData = {
   shopSummary: ShopSummaryData
 }
 
+import type { OwnershipStatus } from "./ownership"
+
 export type SuperAdminShopListItem = {
   id: number
   name: string
@@ -131,9 +137,12 @@ export type SuperAdminShopListItem = {
   ownerName: string
   ownerMobile: string
   status: "active" | "trial" | "inactive"
-  planName: string
-  expiresAt: string | null
+  ownershipStatus?: OwnershipStatus
   userCount: number
+  accountBalance: number
+  smsBalance: number
+  orderFee: number
+  ordersLast30Days: number
 }
 
 export type ShopsListResponse = {
@@ -149,11 +158,30 @@ export type ShopsListResponse = {
   }
 }
 // audit logs
+export type AuditCategory = "all" | "shop" | "user"
+
+export type AuditDatePreset =
+  | "24h"
+  | "7d"
+  | "30d"
+  | "365d"
+  | "all"
+  | "custom"
+
+export type AuditTabCounts = {
+  all: number
+  shop: number
+  user: number
+}
+
 export type AuditLogListItem = {
-  id: string
+  id: number
   action: string
   entityType: string | null
   entityId: string | null
+  metadata: Record<string, unknown> | null
+  ipAddress: string | null
+  userAgent: string | null
   createdAt: string
   user: { id: number; name: string; email: string }
   shop: { id: number; name: string; slug: string } | null
@@ -164,14 +192,39 @@ export type AuditLogResponse = {
   page: number
   limit: number
   total: number
+  tabCounts: AuditTabCounts
 }
 
 export type AuditLogQueryParams = {
   page: number
   limit: number
   q?: string
+  category?: AuditCategory
   action?: string
+  userId?: number
   shopId?: number
+  dateFrom?: string
+  dateTo?: string
+}
+
+export type AuditFilterUser = {
+  id: number
+  name: string
+  email: string
+  roleName: string
+  shopId: number | null
+  shopName: string | null
+}
+
+export type AuditFilterShop = {
+  id: number
+  name: string
+}
+
+export type AuditFilterOptions = {
+  users: AuditFilterUser[]
+  shops: AuditFilterShop[]
+  actions: string[]
 }
 
 export type CreateShopInput = {
@@ -181,6 +234,7 @@ export type CreateShopInput = {
   status?: "active" | "trial" | "inactive"
   division: string
   ownerName?: string
+  orderFee?: number
 }
 
 export type UpdateShopInput = {
@@ -190,6 +244,8 @@ export type UpdateShopInput = {
   status?: "active" | "trial" | "inactive"
   division?: string
   ownerName?: string
+  orderFee?: number
+  smsBalance?: number
 }
 
 export type ShopListParams = {

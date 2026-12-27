@@ -34,20 +34,56 @@ function requireUploadPermission(req: Request, res: Response, next: NextFunction
   }
 
   const folder = readFolder(req);
-  const checks: readonly (readonly [string, string])[] =
-    folder === "banners" || folder === "logos"
-      ? [
-          ["settings", "update"],
-          ["settings", "create"],
-        ]
-      : [
-          ["products", "create"],
-          ["products", "update"],
-        ];
+  // Support attachments are available to any authenticated shop/staff user.
+  if (folder === "support") {
+    return next();
+  }
+
+  if (folder === "landing") {
+    if (
+      hasAnyPermission(permissions, [
+        ["pages", "create"],
+        ["pages", "update"],
+      ])
+    ) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: "You do not have permission to perform this action.",
+    });
+  }
+
+  if (folder === "expenses") {
+    if (
+      hasAnyPermission(permissions, [
+        ["expenses", "create"],
+        ["expenses", "update"],
+      ])
+    ) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: "You do not have permission to perform this action.",
+    });
+  }
+
+  const settingsFolder =
+    folder === "banners" || folder === "logos" || folder === "recharges";
+  const checks: readonly (readonly [string, string])[] = settingsFolder
+    ? [
+        ["settings", "update"],
+        ["settings", "create"],
+      ]
+    : [
+        ["products", "create"],
+        ["products", "update"],
+      ];
 
   // Unknown folders are rejected by the controller's 422 validation.
   if (
-    !["products", "brands", "banners", "logos"].includes(folder) ||
+    !["products", "brands", "banners", "logos", "recharges"].includes(folder) ||
     hasAnyPermission(permissions, checks)
   ) {
     return next();

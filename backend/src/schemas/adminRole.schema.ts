@@ -15,6 +15,7 @@ const permissionsSchema = z
     pages: z.array(ACTION_SCHEMA).optional(),
     marketing: z.array(ACTION_SCHEMA).optional(),
     courier: z.array(ACTION_SCHEMA).optional(),
+    expenses: z.array(ACTION_SCHEMA).optional(),
     users: z.array(ACTION_SCHEMA).optional(),
     roles: z.array(ACTION_SCHEMA).optional(),
     shops: z.array(ACTION_SCHEMA).optional(),

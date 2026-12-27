@@ -493,27 +493,46 @@ describe("Public storefront — inactive/nonexistent shops", () => {
     expect(prismaMock.page.findFirst).not.toHaveBeenCalled();
   });
 
-  it("404 for empty/overlong slugs without touching the database", async () => {
+  it("404 for blank/unknown shop slugs (no numeric ID fallback) and blank product/page slugs", async () => {
+    prismaMock.shop.findFirst.mockResolvedValue(null);
+
     const blankShop = await request(app).get("/api/storefront/%20%20");
-    const longShop = await request(app).get(`/api/storefront/${"a".repeat(121)}`);
+    const numericShop = await request(app).get("/api/storefront/7");
+    const zeroShop = await request(app).get("/api/storefront/0");
+    const negativeShop = await request(app).get("/api/storefront/-5");
+
+    for (const res of [blankShop, numericShop, zeroShop, negativeShop]) {
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ success: false, message: "Store not found" });
+    }
+
+    // Numeric IDs are treated as literal slugs (no parseId fallback). Since no
+    // shop has slug "7"/"0"/"-5", lookup runs and returns not-found.
+    expect(prismaMock.shop.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: "7", status: "active" } }),
+    );
+    expect(prismaMock.shop.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: "0", status: "active" } }),
+    );
+    expect(prismaMock.shop.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { slug: "-5", status: "active" } }),
+    );
+
     const blankProduct = await request(app).get(
       "/api/storefront/herb-shop/products/%20",
     );
-    const blankPage = await request(app).get(
-      "/api/storefront/herb-shop/pages/%20",
-    );
+    const blankPage = await request(app).get("/api/storefront/herb-shop/pages/%20");
 
-    for (const res of [blankShop, longShop, blankProduct, blankPage]) {
-      expect(res.status).toBe(404);
-      expect(res.body.success).toBe(false);
-    }
-    expect(prismaMock.shop.findFirst).not.toHaveBeenCalled();
+    expect(blankProduct.status).toBe(404);
+    expect(blankProduct.body.message).toBe("Product not found");
+    expect(blankPage.status).toBe(404);
+    expect(blankPage.body.message).toBe("Page not found");
   });
 });
 
 describe("GET /api/storefront/:shopSlug", () => {
-  it("200 with shop-scoped shell, active banners, CourierSettings delivery and safe products", async () => {
-    const res = await request(app).get("/api/storefront/herb-shop");
+  it("200 with shop-scoped shell, active banners, CourierSettings delivery and safe products (accepts mixed-case slug)", async () => {
+    const res = await request(app).get("/api/storefront/ Herb-Shop ");
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);

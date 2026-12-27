@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { Navigate } from "react-router"
@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { ApiError } from "../api/client"
 import { useAuth } from "../auth/AuthProvider"
+import { InlineNotice } from "../components/common/InlineNotice"
 import { APP_NAME } from "@/lib/appConfig"
 
 const loginSchema = z.object({
@@ -24,11 +25,23 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>
 
 export function SuperAdminLoginPage() {
-  const { state, login } = useAuth()
+  const { state, loginSuperAdmin } = useAuth()
 
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const [isRateLimited, setIsRateLimited] = useState(false)
+  const [showIdleNotice, setShowIdleNotice] = useState(false)
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("dzkom_admin_idle_logout") === "1") {
+        sessionStorage.removeItem("dzkom_admin_idle_logout")
+        setShowIdleNotice(true)
+      }
+    } catch {
+      // Storage may be unavailable — simply skip the notice.
+    }
+  }, [])
 
   const {
     register,
@@ -68,12 +81,8 @@ export function SuperAdminLoginPage() {
     setIsRateLimited(false)
     clearErrors()
     try {
-      await login(values.email, values.password)
-      // Redirect handled by the authenticated block above on re-render
-      // But also check role to make sure a shop user didn't sneak in
-      // (role is only known after login, so redirect happens next render)
-      // navigate("/admin/dashboard", { replace: true })
-      // void location // suppress unused warning — 'from' state not used for super login
+      await loginSuperAdmin(values.email, values.password)
+      // Redirect handled by the authenticated block above on re-render.
     } catch (error: unknown) {
       if (error instanceof ApiError) {
         if (error.status === 429) {
@@ -199,6 +208,17 @@ export function SuperAdminLoginPage() {
               </p>
             </div>
 
+            {showIdleNotice && (
+              <InlineNotice
+                message="Your session expired after 30 minutes of inactivity. Please sign in again."
+                variant="error"
+                onDismiss={() => setShowIdleNotice(false)}
+                dismissLabel="Dismiss idle session notice"
+                className="mb-5 flex items-start justify-between gap-3 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg) p-3 text-sm text-(--status-pending-text)"
+                dismissClassName="shrink-0 text-(--status-pending-text) hover:opacity-70"
+              />
+            )}
+
             {errorMessage && !isRateLimited && (
               <div
                 className="mb-5 flex items-start gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
@@ -235,7 +255,7 @@ export function SuperAdminLoginPage() {
                   id="sa-email"
                   type="email"
                   autoComplete="username"
-                  placeholder="admin@powerzenox.com"
+                  placeholder="admin@dzkom.com"
                   aria-invalid={Boolean(
                     errors.email || (errorMessage && !isRateLimited)
                   )}

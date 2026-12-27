@@ -23,7 +23,7 @@ export function MetricsCards({ dashboard }: { dashboard: DashboardData }) {
           subText={`${metrics.newOrdersToday.change} • ${metrics.newOrdersToday.cod} COD, ${metrics.newOrdersToday.bkash} other`}
           icon={<ShoppingBag className="icon-size!" />}
           badge={
-            <span className="flex items-center gap-1.5 text-[10px] font-semibold text-(--text-muted)">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-(--text-muted)">
               <span className="size-1.5 rounded-full bg-emerald-500" />
               COD {metrics.newOrdersToday.cod}
               <span className="size-1.5 rounded-full bg-blue-500" />

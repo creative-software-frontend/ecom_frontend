@@ -81,6 +81,19 @@ export const productFormSchema = z.object({
     .optional(),
   shopId: z.number().nullable().optional(),
 })
+  // Match the backend rule: a variant product must have at least one SKU row.
+  .superRefine((values, ctx) => {
+    if (
+      values.productType === "variant" &&
+      (!values.variants || values.variants.length === 0)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Generate at least one variant for a variant product.",
+        path: ["variants"],
+      })
+    }
+  })
 
 export type ProductFormInput = z.input<typeof productFormSchema>
 export type ProductFormValues = z.output<typeof productFormSchema>

@@ -15,11 +15,68 @@ import type {
   ShopsListResponse,
   AuditLogResponse,
   AuditLogQueryParams,
+  AuditFilterOptions,
   UpdateShopInput,
   CreateShopInput,
   ShopListParams,
   ShopSummaryData,
 } from "../types/superAdmin"
+import type { CompanyInfo } from "@/lib/companyInfo"
+
+export type DemoRequestStatus =
+  | "new"
+  | "contacted"
+  | "scheduled"
+  | "closed"
+  | "spam"
+
+export type DemoRequestRecord = {
+  id: number
+  fullName: string
+  email: string
+  phone: string
+  countryCode: string | null
+  countryName: string | null
+  whatsapp: string | null
+  company: string
+  companySize: string | null
+  service: string | null
+  message: string | null
+  status: DemoRequestStatus
+  adminNote: string | null
+  ipAddress: string | null
+  reviewedAt: string | null
+  createdAt: string
+  updatedAt: string
+  reviewedBy: { id: number; name: string; email: string } | null
+}
+
+export type DemoRequestListParams = {
+  page?: number
+  limit?: number
+  status?: DemoRequestStatus | "all"
+  q?: string
+}
+
+export type DemoRequestListResponse = {
+  items: DemoRequestRecord[]
+  page: number
+  limit: number
+  total: number
+  summary: {
+    newCount: number
+    contactedCount: number
+    scheduledCount: number
+    closedCount: number
+    spamCount: number
+    total: number
+  }
+}
+
+export type UpdateDemoRequestInput = {
+  status?: DemoRequestStatus
+  adminNote?: string | null
+}
 
 const BASE = "/admin/super"
 
@@ -117,22 +174,31 @@ export const superAdminApi = {
       signal?: AbortSignal
     ): Promise<ShopsListResponse> {
       return this.list(signal).then((shops) => {
-        // NOTE: Plan model এখনো যোগ করা হয়নি — planName আপাতত ডামি।
-        const plans = ["Enterprise", "Growth", "Starter", "14-day Free Trial"]
-
         // ব্যাকএন্ড ডেটাকে ফ্রন্টএন্ডের UI মডেলে রূপান্তর
-        let items: SuperAdminShopListItem[] = shops.map((shop, index) => ({
-          id: shop.id,
-          name: shop.name,
-          slug: shop.slug,
-          division: shop.division,
-          ownerName: shop.ownerName || "N/A",
-          ownerMobile: shop.mobile || "N/A",
-          status: (shop.status as "active" | "trial" | "inactive") || "active",
-          planName: plans[index % plans.length], // ডামি
-          expiresAt: shop.expiryDate || shop.trialEndsAt || null,
-          userCount: shop.userCount || 0,
-        }))
+        let items: SuperAdminShopListItem[] = shops.map((shop) => {
+          const raw = shop as unknown as { ownershipStatus?: string; accountBalance?: number; smsBalance?: number; orderFee?: number; ordersLast30Days?: number }
+          const ownershipStatus =
+            raw.ownershipStatus === "pending" ||
+            raw.ownershipStatus === "verified" ||
+            raw.ownershipStatus === "rejected"
+              ? raw.ownershipStatus
+              : "unverified"
+          return {
+            id: shop.id,
+            name: shop.name,
+            slug: shop.slug,
+            division: shop.division,
+            ownerName: shop.ownerName || "N/A",
+            ownerMobile: shop.mobile || "N/A",
+            status: (shop.status as "active" | "trial" | "inactive") || "active",
+            ownershipStatus,
+            userCount: shop.userCount || 0,
+            accountBalance: Number(raw.accountBalance ?? 0),
+            smsBalance: Number(raw.smsBalance ?? 0),
+            orderFee: Number(raw.orderFee ?? 2),
+            ordersLast30Days: Number(raw.ordersLast30Days ?? 0),
+          }
+        })
 
         // সার্চ ফিল্টার (Name বা Slug দিয়ে)
         if (params.q) {
@@ -182,6 +248,38 @@ export const superAdminApi = {
     },
   },
 
+  demoRequests: {
+    list(
+      params: DemoRequestListParams = {},
+      signal?: AbortSignal
+    ): Promise<DemoRequestListResponse> {
+      const qs = buildQueryString({
+        page: params.page,
+        limit: params.limit,
+        status: params.status,
+        q: params.q?.trim(),
+      })
+      return apiRequest<DemoRequestListResponse>(
+        withQuery(`${BASE}/demo-requests`, qs),
+        { signal }
+      )
+    },
+    update(
+      id: number,
+      data: UpdateDemoRequestInput
+    ): Promise<DemoRequestRecord> {
+      return apiRequest<DemoRequestRecord>(`${BASE}/demo-requests/${id}`, {
+        method: "PATCH",
+        body: data,
+      })
+    },
+    remove(id: number): Promise<{ id: number }> {
+      return apiRequest<{ id: number }>(`${BASE}/demo-requests/${id}`, {
+        method: "DELETE",
+      })
+    },
+  },
+
   audit: {
     list(
       params: AuditLogQueryParams,
@@ -190,12 +288,33 @@ export const superAdminApi = {
       const qs = buildQueryString({
         page: params.page,
         limit: params.limit,
-        q: params.q,
+        q: params.q?.trim(),
+        category: params.category,
         action: params.action,
+        userId: params.userId,
         shopId: params.shopId,
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
       })
       return apiRequest<AuditLogResponse>(withQuery(`${BASE}/audit`, qs), {
         signal,
+      })
+    },
+    options(signal?: AbortSignal): Promise<AuditFilterOptions> {
+      return apiRequest<AuditFilterOptions>(`${BASE}/audit/options`, {
+        signal,
+      })
+    },
+  },
+
+  companyInfo: {
+    get(signal?: AbortSignal): Promise<CompanyInfo> {
+      return apiRequest<CompanyInfo>(`${BASE}/company-info`, { signal })
+    },
+    update(data: CompanyInfo): Promise<CompanyInfo> {
+      return apiRequest<CompanyInfo>(`${BASE}/company-info`, {
+        method: "PUT",
+        body: data,
       })
     },
   },

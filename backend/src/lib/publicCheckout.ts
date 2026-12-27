@@ -1,4 +1,3 @@
-import type { Prisma } from "../../generated/prisma/client.js";
 import { DELIVERY_AREAS } from "../schemas/order.schema.js";
 import { prisma } from "./prisma.js";
 
@@ -17,7 +16,11 @@ export class CheckoutError extends Error {
   }
 }
 
-export type CheckoutItemInput = { productId: number; quantity: number };
+export type CheckoutItemInput = {
+  productId: number;
+  quantity: number;
+  variantId?: number;
+};
 
 export type CheckoutProduct = {
   id: number;
@@ -78,21 +81,28 @@ export type CouponEvaluation =
   | { ok: true; coupon: CheckoutCoupon; discount: number }
   | { ok: false; error: CheckoutError };
 
-/** Merge repeated product IDs so stock is reserved exactly once per product. */
+/**
+ * Merge repeated (productId, variantId) pairs so stock is reserved exactly
+ * once per line while distinct variants of the same product stay separate.
+ */
 export function mergeCheckoutItems(
   items: readonly CheckoutItemInput[],
 ): CheckoutItemInput[] {
-  const quantities = new Map<number, number>();
+  const merged = new Map<string, CheckoutItemInput>();
   for (const item of items) {
-    quantities.set(
-      item.productId,
-      (quantities.get(item.productId) ?? 0) + item.quantity,
-    );
+    const key = `${item.productId}:${item.variantId ?? "none"}`;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      merged.set(key, {
+        productId: item.productId,
+        quantity: item.quantity,
+        ...(item.variantId !== undefined ? { variantId: item.variantId } : {}),
+      });
+    }
   }
-  return Array.from(quantities, ([productId, quantity]) => ({
-    productId,
-    quantity,
-  }));
+  return Array.from(merged.values());
 }
 
 /**
@@ -271,19 +281,4 @@ export function evaluateCoupon(
   const discount = Math.max(0, Math.min(cappedDiscount, subtotal));
 
   return { ok: true, coupon, discount };
-}
-
-/** Generate an unused order number while holding the transaction open. */
-export async function generatePublicOrderNumber(
-  tx: Prisma.TransactionClient,
-): Promise<string> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    const candidate = `PZ-${Math.floor(100000 + Math.random() * 900000)}`;
-    const existing = await tx.order.findUnique({
-      where: { orderNumber: candidate },
-      select: { id: true },
-    });
-    if (!existing) return candidate;
-  }
-  throw new Error("Unable to generate a unique order number");
 }

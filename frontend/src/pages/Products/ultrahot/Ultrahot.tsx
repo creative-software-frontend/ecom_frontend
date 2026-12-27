@@ -47,7 +47,7 @@ const Ultrahot = () => {
   // Static content renders immediately; live DB values enhance it when ready.
   useEffect(() => {
     const controller = new AbortController()
-    getStorefrontProduct("power-zenox", "ultrahot", controller.signal)
+    getStorefrontProduct("dzkom", "ultrahot", controller.signal)
       .then((data) => {
         setLive(data)
         initStorefrontTracking(data.marketing)

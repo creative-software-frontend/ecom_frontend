@@ -218,7 +218,7 @@ function DrawerContent({
       title="API Credential Locks"
       titleId="shop-api-locks-title"
       subtitle={
-        <p className="font-mono text-[11px] text-(--text-muted)">{shop.slug}</p>
+        <p className="font-mono text-xs text-(--text-muted)">{shop.slug}</p>
       }
       icon={<Lock className="size-4" />}
       onClose={onClose}
@@ -373,7 +373,7 @@ function DrawerContent({
                   </div>
                 </div>
                 {smsQuery.data.statusMessage && (
-                  <p className="mt-2 text-[11px] text-(--text-muted)">
+                  <p className="mt-2 text-xs text-(--text-muted)">
                     {smsQuery.data.statusMessage}
                   </p>
                 )}
@@ -494,7 +494,7 @@ function DrawerContent({
             )}
           </section>
 
-          <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-2.5 text-[11px] leading-relaxed text-(--text-muted)">
+          <div className="rounded-md border border-(--border-light) bg-(--bg-surface) p-2.5 text-xs leading-relaxed text-(--text-muted)">
             Locked credentials cannot be changed by shop users. Where supported,
             shop users can still enable, disable, and test integrations.
           </div>

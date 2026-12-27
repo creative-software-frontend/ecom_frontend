@@ -23,6 +23,7 @@ export type SupportMessageDto = {
   senderId: number
   senderType: "shop" | "support"
   message: string
+  attachmentUrl: string | null
   createdAt: string
   sender: SupportPerson
 }
@@ -68,6 +69,11 @@ export type CreateTicketInput = {
   category: TicketCategory
   title?: string
   message: string
+  attachmentUrl?: string | null
+}
+
+export type SuperCreateTicketInput = CreateTicketInput & {
+  shopId: number
 }
 
 export type ShopSupportListParams = {
@@ -107,10 +113,13 @@ export const shopSupportApi = {
     })
   },
 
-  reply(id: number, message: string): Promise<SupportTicketDetail> {
+  reply(
+    id: number,
+    input: { message?: string; attachmentUrl?: string | null }
+  ): Promise<SupportTicketDetail> {
     return apiRequest<SupportTicketDetail>(`${SHOP_BASE}/${id}/messages`, {
       method: "POST",
-      body: { message },
+      body: { message: input.message ?? "", attachmentUrl: input.attachmentUrl ?? null },
     })
   },
 
@@ -145,14 +154,24 @@ export const superSupportApi = {
     })
   },
 
+  create(input: SuperCreateTicketInput): Promise<SupportTicketDetail> {
+    return apiRequest<SupportTicketDetail>(SUPER_BASE, {
+      method: "POST",
+      body: input,
+    })
+  },
+
   get(id: number, signal?: AbortSignal): Promise<SupportTicketDetail> {
     return apiRequest<SupportTicketDetail>(`${SUPER_BASE}/${id}`, { signal })
   },
 
-  reply(id: number, message: string): Promise<SupportTicketDetail> {
+  reply(
+    id: number,
+    input: { message?: string; attachmentUrl?: string | null }
+  ): Promise<SupportTicketDetail> {
     return apiRequest<SupportTicketDetail>(`${SUPER_BASE}/${id}/messages`, {
       method: "POST",
-      body: { message },
+      body: { message: input.message ?? "", attachmentUrl: input.attachmentUrl ?? null },
     })
   },
 

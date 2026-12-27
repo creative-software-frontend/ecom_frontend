@@ -417,7 +417,7 @@ export default function BrandsPage() {
         }
         notice={
           deletingBrand && deletingBrand.productCount > 0 ? (
-            <div className="flex items-start gap-2 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/50 p-2.5 text-[11px] text-(--status-pending-text)">
+            <div className="flex items-start gap-2 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/50 p-2.5 text-xs text-(--status-pending-text)">
               <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 This brand is linked to {deletingBrand.productCount} product

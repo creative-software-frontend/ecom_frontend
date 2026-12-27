@@ -20,7 +20,7 @@ describe("HTTP security hardening", () => {
   });
 
   it("sets security headers on GET /api/products and hides x-powered-by", async () => {
-    const res = await request(app).get("/api/products");
+    const res = await request(app).get("/api/products?shopId=1");
 
     expect(res.status).toBe(200);
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
@@ -96,7 +96,7 @@ describe("HTTP security hardening", () => {
 
   it("does not block safe GET requests with a disallowed Origin", async () => {
     const res = await request(app)
-      .get("/api/products")
+      .get("/api/products?shopId=1")
       .set("Origin", "https://evil.example");
 
     expect(res.status).toBe(200);

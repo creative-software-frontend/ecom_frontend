@@ -539,8 +539,16 @@ export function OrderDetailView({
   )
 
   // Clean phone number for tel: / wa.me links
-  const phoneDigits = order.customerPhone.replace(/[^0-9]/g, "")
-  const waLink = `https://wa.me/88${phoneDigits}`
+  const phoneDigits = order.customerPhone.replace(/[^0-9+]/g, "")
+  const waDigits = phoneDigits.replace(/\D/g, "")
+  const waNumber = waDigits.startsWith("01") && waDigits.length === 11
+    ? `880${waDigits.slice(1)}`
+    : waDigits.startsWith("880")
+      ? waDigits
+      : waDigits.startsWith("0")
+        ? `880${waDigits.slice(1)}`
+        : waDigits
+  const waLink = `https://wa.me/${waNumber}`
 
   const shipments: CourierShipmentSummary[] = order.shipments ?? []
   const latestShipment = shipments[0] ?? null
@@ -855,7 +863,7 @@ export function OrderDetailView({
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       {getCourierLabel(latestShipment.courierSlug)}
                       {latestShipment.isSandbox ? (
-                        <span className="rounded bg-(--bg-table-header) px-1.5 py-0.5 text-[10px] font-semibold text-(--text-muted)">
+                        <span className="rounded bg-(--bg-table-header) px-1.5 py-0.5 text-xs font-semibold text-(--text-muted)">
                           Sandbox
                         </span>
                       ) : null}
@@ -954,6 +962,14 @@ export function OrderDetailView({
           <Card title="Order details">
             <dl className="divide-y divide-(--border-light)">
               <Row label="Source">{order.source || "—"}</Row>
+              <Row label="External Order ID">
+                {order.externalOrderId ? (
+                  <span className="font-mono tabular-nums">{order.externalOrderId}</span>
+                ) : (
+                  "—"
+                )}
+              </Row>
+              <Row label="External Remark">{order.externalRemark || "—"}</Row>
               <Row label="Courier">{order.courier || "—"}</Row>
               <Row label="Courier note">
                 {order.courierNote || (

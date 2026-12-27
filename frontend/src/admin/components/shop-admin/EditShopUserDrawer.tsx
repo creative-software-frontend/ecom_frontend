@@ -120,7 +120,7 @@ export function EditShopUserDrawer({
     <DialogShell
       title="Edit User"
       placement="drawer"
-      subtitle={<p className="text-[11px] text-(--text-muted)">{user.email}</p>}
+      subtitle={<p className="text-xs text-(--text-muted)">{user.email}</p>}
       icon={<UserCog className="size-4" />}
       closeDisabled={mutation.isPending}
       onClose={onClose}
@@ -140,7 +140,7 @@ export function EditShopUserDrawer({
             />
           )}
           {roleLocked && (
-            <div className="flex items-start gap-2 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/50 p-2.5 text-[11px] text-(--status-pending-text)">
+            <div className="flex items-start gap-2 rounded-md border border-(--status-pending-bg) bg-(--status-pending-bg)/50 p-2.5 text-xs text-(--status-pending-text)">
               <Lock className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 {user.id === currentUserId
@@ -196,7 +196,7 @@ export function EditShopUserDrawer({
               <p className="text-xs font-semibold text-(--text-primary)">
                 Account Status
               </p>
-              <p className="text-[10px] text-(--text-muted)">
+              <p className="text-xs text-(--text-muted)">
                 {statusValue === "active"
                   ? "User can log in"
                   : "User is blocked"}

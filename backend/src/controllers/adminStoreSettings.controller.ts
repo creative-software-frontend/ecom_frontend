@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { generateApiKey, hashApiKey } from "../lib/apiKey.js";
 import { logAudit } from "../lib/auditLog.js";
 import { prisma } from "../lib/prisma.js";
 import { sendValidationError } from "../lib/validation.js";
@@ -155,3 +156,122 @@ export async function updateStoreSettings(req: Request, res: Response) {
       .json({ success: false, message: "Internal server error" });
   }
 }
+
+/* ================================================================
+   External Shop API key management
+   ================================================================ */
+
+export async function getShopApiKey(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  try {
+    const shop = await prisma.shop.findUnique({
+      where: { id: shopId },
+      select: {
+        apiKeyHash: true,
+        apiKeyPreview: true,
+        apiKeyUpdatedAt: true,
+      },
+    });
+
+    if (!shop) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Shop not found" });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        configured: Boolean(shop.apiKeyHash),
+        preview: shop.apiKeyPreview,
+        updatedAt: shop.apiKeyUpdatedAt,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching shop API key:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function generateShopApiKey(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  const { apiKey: raw, preview } = generateApiKey();
+  const updatedAt = new Date();
+
+  try {
+    await prisma.shop.update({
+      where: { id: shopId },
+      data: {
+        apiKeyHash: hashApiKey(raw),
+        apiKeyPreview: preview,
+        apiKeyUpdatedAt: updatedAt,
+      },
+      select: { id: true },
+    });
+
+    void logAudit({
+      req,
+      action: "settings.api_key_generate",
+      entityType: "shop",
+      entityId: shopId,
+      targetShopId: shopId,
+      metadata: { preview },
+    });
+
+    // The raw key is returned exactly once — only its hash is persisted.
+    return res.status(201).json({
+      success: true,
+      data: { apiKey: raw, preview, updatedAt },
+    });
+  } catch (error) {
+    console.error("Error generating shop API key:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+export async function revokeShopApiKey(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  const updatedAt = new Date();
+
+  try {
+    await prisma.shop.update({
+      where: { id: shopId },
+      data: {
+        apiKeyHash: null,
+        apiKeyPreview: null,
+        apiKeyUpdatedAt: updatedAt,
+      },
+      select: { id: true },
+    });
+
+    void logAudit({
+      req,
+      action: "settings.api_key_revoke",
+      entityType: "shop",
+      entityId: shopId,
+      targetShopId: shopId,
+      metadata: {},
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: { configured: false, preview: null, updatedAt },
+    });
+  } catch (error) {
+    console.error("Error revoking shop API key:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+

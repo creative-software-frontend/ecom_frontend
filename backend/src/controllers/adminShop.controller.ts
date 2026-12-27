@@ -5,6 +5,8 @@ import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
 import { logAudit } from "../lib/auditLog.js";
 import { generateShopSlug, isShopSlugUniqueConflict } from "../lib/shopSlug.js";
+import { createDefaultLandingPageInTx } from "../lib/defaultLandingPage.js";
+import { seedDefaultShopCatalogInTx } from "../lib/defaultShopCatalog.js";
 import {
   createShopSchema,
   updateShopSchema,
@@ -24,8 +26,13 @@ function toApiShape(
     expiryDate: Date | null;
     createdAt: Date;
     updatedAt: Date;
+    accountBalance: Prisma.Decimal;
+    smsBalance: Prisma.Decimal;
+    orderFee: Prisma.Decimal;
   },
   userCount = 0,
+  ordersLast30Days = 0,
+  ownershipStatus = "unverified",
 ) {
   return {
     id: s.id,
@@ -39,6 +46,11 @@ function toApiShape(
     trialEndsAt: s.trialEndsAt,
     expiryDate: s.expiryDate,
     userCount,
+    accountBalance: Number(s.accountBalance),
+    smsBalance: Number(s.smsBalance),
+    orderFee: Number(s.orderFee),
+    ordersLast30Days,
+    ownershipStatus,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   };
@@ -46,13 +58,42 @@ function toApiShape(
 
 export async function listShops(_req: Request, res: Response) {
   try {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const shops = await prisma.shop.findMany({
       orderBy: { createdAt: "desc" },
-      include: { _count: { select: { users: true } } },
+      include: {
+        _count: { select: { users: true } },
+        ownership: { select: { status: true } },
+      },
     });
+
+    const shopIds = shops.map((s) => s.id);
+    const orderCounts =
+      shopIds.length === 0
+        ? []
+        : await prisma.order.groupBy({
+            by: ["shopId"],
+            where: {
+              shopId: { in: shopIds },
+              status: { not: "cancelled" },
+              createdAt: { gte: thirtyDaysAgo },
+            },
+            _count: { _all: true },
+          });
+    const countMap = new Map(
+      orderCounts.map((row) => [row.shopId, row._count._all]),
+    );
+
     return res.json({
       success: true,
-      data: shops.map((s) => toApiShape(s, s._count.users)),
+      data: shops.map((s) =>
+        toApiShape(
+          s,
+          s._count.users,
+          countMap.get(s.id) ?? 0,
+          s.ownership?.status ?? "unverified",
+        ),
+      ),
     });
   } catch (error) {
     console.error("listShops failed:", error);
@@ -73,16 +114,24 @@ export async function createShop(req: Request, res: Response) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const slug = await generateShopSlug(parsed.data.name);
       try {
-        shop = await prisma.shop.create({
-          data: {
-            slug,
-            name: parsed.data.name,
-            mobile: parsed.data.mobile || null,
-            address: parsed.data.address || null,
-            status: parsed.data.status,
-            division: parsed.data.division,
-            ownerName: parsed.data.ownerName || null,
-          },
+        shop = await prisma.$transaction(async (tx) => {
+          const createdShop = await tx.shop.create({
+            data: {
+              slug,
+              name: parsed.data.name,
+              mobile: parsed.data.mobile || null,
+              address: parsed.data.address || null,
+              status: parsed.data.status,
+              division: parsed.data.division,
+              ownerName: parsed.data.ownerName || null,
+              ...(parsed.data.orderFee !== undefined && {
+                orderFee: new Prisma.Decimal(parsed.data.orderFee),
+              }),
+            },
+          });
+          await createDefaultLandingPageInTx(tx, createdShop.id, createdShop.name);
+          await seedDefaultShopCatalogInTx(tx, createdShop.id);
+          return createdShop;
         });
         break;
       } catch (error) {
@@ -140,25 +189,94 @@ export async function updateShop(req: Request, res: Response) {
         .json({ success: false, message: "Shop not found" });
     }
 
-    const updated = await prisma.shop.update({
-      where: { id },
-      data: {
-        ...(parsed.data.name !== undefined && { name: parsed.data.name }),
-        ...(parsed.data.mobile !== undefined && {
-          mobile: parsed.data.mobile || null,
-        }),
-        ...(parsed.data.address !== undefined && {
-          address: parsed.data.address || null,
-        }),
-        ...(parsed.data.status !== undefined && { status: parsed.data.status }),
-        ...(parsed.data.division !== undefined && {
-          division: parsed.data.division,
-        }),
-        ...(parsed.data.ownerName !== undefined && {
-          ownerName: parsed.data.ownerName || null,
-        }),
-      },
-    });
+    const shopData = {
+      ...(parsed.data.name !== undefined && { name: parsed.data.name }),
+      ...(parsed.data.mobile !== undefined && {
+        mobile: parsed.data.mobile || null,
+      }),
+      ...(parsed.data.address !== undefined && {
+        address: parsed.data.address || null,
+      }),
+      ...(parsed.data.status !== undefined && { status: parsed.data.status }),
+      ...(parsed.data.division !== undefined && {
+        division: parsed.data.division,
+      }),
+      ...(parsed.data.ownerName !== undefined && {
+        ownerName: parsed.data.ownerName || null,
+      }),
+      ...(parsed.data.orderFee !== undefined && {
+        orderFee: new Prisma.Decimal(parsed.data.orderFee),
+      }),
+      ...(parsed.data.smsBalance !== undefined && {
+        smsBalance: new Prisma.Decimal(parsed.data.smsBalance),
+      }),
+    };
+
+    // Only a real status transition needs the cross-entity sync transaction.
+    const isStatusTransition =
+      parsed.data.status !== undefined &&
+      parsed.data.status !== existing.status;
+
+    let updated: Awaited<ReturnType<typeof prisma.shop.update>>;
+    if (isStatusTransition) {
+      updated = await prisma.$transaction(async (tx) => {
+        const shop = await tx.shop.update({ where: { id }, data: shopData });
+
+        // Keep Shop.status and the shop_admin account in sync inside the same
+        // transaction as the status change.
+        const nextStatus = parsed.data.status;
+        if (nextStatus === "active" && existing.status !== "active") {
+          const activeAdminCount = await tx.user.count({
+            where: {
+              shopId: id,
+              status: "active",
+              role: { name: "shop_admin" },
+            },
+          });
+          if (activeAdminCount === 0) {
+            // At most one admin is resurrected — never revive a second old owner.
+            const inactiveAdmin = await tx.user.findFirst({
+              where: {
+                shopId: id,
+                status: "inactive",
+                role: { name: "shop_admin" },
+              },
+              orderBy: [{ lastLoginAt: "desc" }, { id: "desc" }],
+            });
+            if (inactiveAdmin) {
+              await tx.user.update({
+                where: { id: inactiveAdmin.id },
+                data: { status: "active" },
+              });
+            }
+          }
+        } else if (nextStatus === "inactive") {
+          const activeAdmins = await tx.user.findMany({
+            where: {
+              shopId: id,
+              status: "active",
+              role: { name: "shop_admin" },
+            },
+            select: { id: true },
+          });
+          const adminIds = activeAdmins.map((admin) => admin.id);
+          if (adminIds.length > 0) {
+            await tx.user.updateMany({
+              where: { id: { in: adminIds } },
+              data: { status: "inactive" },
+            });
+            await tx.refreshToken.updateMany({
+              where: { userId: { in: adminIds }, revokedAt: null },
+              data: { revokedAt: new Date() },
+            });
+          }
+        }
+
+        return shop;
+      });
+    } else {
+      updated = await prisma.shop.update({ where: { id }, data: shopData });
+    }
 
     const action =
       parsed.data.status === "inactive"
@@ -172,7 +290,14 @@ export async function updateShop(req: Request, res: Response) {
       action,
       entityType: "shop",
       entityId: updated.id,
-      metadata: { name: updated.name, status: updated.status },
+      metadata: {
+        name: updated.name,
+        status: updated.status,
+        ...(parsed.data.smsBalance !== undefined && {
+          previousSmsBalance: Number(existing.smsBalance),
+          smsBalance: Number(updated.smsBalance),
+        }),
+      },
       targetShopId: updated.id,
     });
 

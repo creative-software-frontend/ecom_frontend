@@ -65,6 +65,7 @@ export function OrderDetailsCard({
             onChange={(e) => onCourierChange(e.target.value)}
             className="h-10 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
           >
+            {couriers.length === 0 && <option value="">No courier configured</option>}
             <option value="">Select Courier</option>
             {couriers.map((c) => (
               <option key={c.id} value={c.id}>
@@ -83,6 +84,7 @@ export function OrderDetailsCard({
             onChange={(e) => onSourceChange(e.target.value)}
             className="h-10 w-full rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-sm text-(--text-primary) outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
           >
+            <option value="">Select Source</option>
             {sources.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}

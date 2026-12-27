@@ -9,9 +9,11 @@ import type { SmsAudienceQueryParams, SmsLogsQueryParams } from "../api/smsGatew
 import type {
   SmsBroadcastInput,
   SmsGatewayAccount,
+  SmsProviderMode,
   TestSmsGatewayInput,
   UpdateSmsGatewayInput,
 } from "../types/smsGateway"
+import { rechargeQueryKeys } from "./useRechargeQuery"
 
 export const SMS_GATEWAY_QUERY_KEY = [
   "admin",
@@ -81,6 +83,12 @@ export function useDisconnectSmsGatewayMutation() {
   return useAccountCacheMutation(() => smsGatewayApi.disconnect())
 }
 
+export function useUpdateSmsModeMutation() {
+  return useAccountCacheMutation((smsMode: SmsProviderMode) =>
+    smsGatewayApi.updateMode(smsMode)
+  )
+}
+
 /** Test results carry the refreshed safe account, so no secrets enter the cache. */
 export function useTestSmsGatewayMutation() {
   const qc = useQueryClient()
@@ -111,6 +119,9 @@ export function useBroadcastSmsCampaignMutation() {
     mutationFn: (input: SmsBroadcastInput) => smsGatewayApi.broadcastCampaign(input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: SMS_LOGS_QUERY_KEY })
+      void qc.invalidateQueries({ queryKey: SMS_GATEWAY_QUERY_KEY })
+      void qc.invalidateQueries({ queryKey: rechargeQueryKeys.balance() })
+      void qc.invalidateQueries({ queryKey: rechargeQueryKeys.shopLists() })
     },
   })
 }

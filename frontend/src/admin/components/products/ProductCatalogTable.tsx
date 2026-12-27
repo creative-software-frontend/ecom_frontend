@@ -1,4 +1,10 @@
-import { ImageOff, MoreVertical, Pencil, Trash2 } from "lucide-react"
+import {
+  ImageOff,
+  MoreVertical,
+  PackagePlus,
+  Pencil,
+  Trash2,
+} from "lucide-react"
 import { useState } from "react"
 import DataTable, { type TableColumn } from "react-data-table-component"
 import { Link } from "react-router"
@@ -19,6 +25,7 @@ type ProductCatalogTableProps = {
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   onDelete: (product: Product) => void
+  onQuickStock?: (product: Product) => void
   canUpdate?: boolean
   canDelete?: boolean
 }
@@ -57,6 +64,7 @@ export function ProductCatalogTable({
   onPageChange,
   onPageSizeChange,
   onDelete,
+  onQuickStock,
   canUpdate = true,
   canDelete = true,
 }: ProductCatalogTableProps) {
@@ -71,7 +79,7 @@ export function ProductCatalogTable({
       ? [
           {
             name: "ACTIONS",
-            width: "90px",
+            width: "91px",
             right: true,
             cell: (product) => (
               <PortalActionMenu
@@ -82,6 +90,18 @@ export function ProductCatalogTable({
               >
                 {(closeMenu) => (
                   <>
+                    {canUpdate && onQuickStock ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeMenu()
+                          onQuickStock(product)
+                        }}
+                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+                      >
+                        <PackagePlus className="size-3.5" /> Quick Stock
+                      </button>
+                    ) : null}
                     {canUpdate ? (
                       <Link
                         to={`/shop/products/${product.id}/edit`}
@@ -155,7 +175,7 @@ export function ProductCatalogTable({
             <p className="text-xs font-semibold whitespace-nowrap text-foreground tabular-nums">
               {formatTaka(product.currentPrice)}
               {hasDiscount ? (
-                <span className="ml-1 rounded bg-(--status-pending-bg) px-1 py-0.5 text-[9px] font-bold text-(--status-pending-text)">
+                <span className="ml-1 rounded bg-(--status-pending-bg) px-1 py-0.5 text-xs font-bold text-(--status-pending-text)">
                   -{product.discountPercent}%
                 </span>
               ) : null}

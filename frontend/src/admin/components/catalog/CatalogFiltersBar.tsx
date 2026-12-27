@@ -11,12 +11,14 @@ type CatalogFiltersBarProps = {
   searchValue: string
   onSearchChange: (value: string) => void
   selects: FilterSelect[]
+  searchPlaceholder?: string
 }
 
 export function CatalogFiltersBar({
   searchValue,
   onSearchChange,
   selects,
+  searchPlaceholder = "Search...",
 }: CatalogFiltersBarProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-(--border-light) p-4">
@@ -24,7 +26,7 @@ export function CatalogFiltersBar({
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-(--text-muted)" />
         <input
           type="search"
-          placeholder="Search..."
+          placeholder={searchPlaceholder}
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}
           className="h-8 w-full rounded-md border border-(--border-light) bg-(--bg-surface) pr-3 pl-8 text-xs outline-none focus:border-(--primary)"

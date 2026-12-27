@@ -7,6 +7,7 @@ import { trackProductView } from "@/lib/tracking"
 import NotFound from "@/pages/NotFound"
 import type { Product, ProductTheme } from "@/types/product"
 import {
+  StorefrontApiError,
   getStorefrontProduct,
   productImages,
   productSpecifications,
@@ -82,10 +83,13 @@ const ShopProductPage = () => {
     productSlug: string
   }>()
   const [activeImage, setActiveImage] = useState(0)
+  const slug = shopSlug?.trim() ?? ""
   const load = useCallback(
     (signal: AbortSignal) =>
-      getStorefrontProduct(shopSlug ?? "", productSlug ?? "", signal),
-    [shopSlug, productSlug]
+      slug === ""
+        ? Promise.reject(new StorefrontApiError(404, "Store not found"))
+        : getStorefrontProduct(slug, productSlug ?? "", signal),
+    [slug, productSlug]
   )
   const { state, retry } = useStorefrontResource(load)
 
@@ -99,7 +103,7 @@ const ShopProductPage = () => {
     })
   }, [state])
 
-  if (!shopSlug || !productSlug || state.status === "notFound") {
+  if (slug === "" || !productSlug || state.status === "notFound") {
     return <NotFound />
   }
   if (state.status === "loading") {

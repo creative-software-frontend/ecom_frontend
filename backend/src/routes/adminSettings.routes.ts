@@ -1,6 +1,9 @@
 import { Router } from "express";
 import {
+  generateShopApiKey,
+  getShopApiKey,
   getStoreSettings,
+  revokeShopApiKey,
   updateStoreSettings,
 } from "../controllers/adminStoreSettings.controller.js";
 import {
@@ -33,6 +36,7 @@ import {
   listSmsLogs,
   testSmsGateway,
   toggleSmsGateway,
+  updateSmsMode,
   upsertSmsGateway,
 } from "../controllers/adminSmsGateway.controller.js";
 import {
@@ -54,6 +58,15 @@ router.use(requireAuth);
 // Store settings
 router.get("/store", requirePermission("settings", "read"), getStoreSettings);
 router.put("/store", requirePermission("settings", "update"), updateStoreSettings);
+
+// External Shop API key (hash-only storage; raw key returned once on generate)
+router.get("/api-key", requirePermission("settings", "read"), getShopApiKey);
+router.post("/api-key", requirePermission("settings", "update"), generateShopApiKey);
+router.delete(
+  "/api-key",
+  requirePermission("settings", "update"),
+  revokeShopApiKey
+);
 
 // Storefront settings
 router.get("/storefront", requirePermission("settings", "read"), getStorefrontSettings);
@@ -147,6 +160,11 @@ router.patch(
   "/sms/gateway/toggle",
   requirePermission("settings", "update"),
   toggleSmsGateway
+);
+router.patch(
+  "/sms/gateway/mode",
+  requirePermission("settings", "update"),
+  updateSmsMode
 );
 router.post(
   "/sms/gateway/test",

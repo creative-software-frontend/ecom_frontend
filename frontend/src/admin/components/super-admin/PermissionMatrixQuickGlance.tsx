@@ -22,8 +22,8 @@ export function PermissionMatrixQuickGlance() {
               Module Permission Matrix Quick Glance
             </h3>
             <p className="text-xs text-(--text-muted)">
-              Core security pillars governing Bangladesh herbal logistics &
-              billing gateways
+              Core security controls for orders, inventory, logistics, and
+              billing across the platform
             </p>
           </div>
         </div>

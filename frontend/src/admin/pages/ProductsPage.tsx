@@ -4,7 +4,9 @@ import {
   Archive,
   Banknote,
   Download,
+  Layers,
   LayoutGrid,
+  LayoutList,
   PackageCheck,
   Plus,
   Tags,
@@ -20,6 +22,7 @@ import { LoadingState } from "../components/common/LoadingState"
 import { MetricCard } from "../components/products/MetricCard"
 import { ProductCatalogFilters } from "../components/products/ProductCatalogFilters"
 import { ProductCatalogTable } from "../components/products/ProductCatalogTable"
+import { QuickStockModal } from "../components/products/QuickStockModal"
 import { ProductReplenishmentNotice } from "../components/products/ProductReplenishmentNotice"
 import {
   filterProducts,
@@ -116,6 +119,7 @@ export default function ProductsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [noticeDismissed, setNoticeDismissed] = useState(false)
+  const [stockTarget, setStockTarget] = useState<Product | null>(null)
 
   // product delete
   const deleteState = useProductDelete(() => {
@@ -218,6 +222,21 @@ export default function ProductsPage() {
     setReloadKey((key) => key + 1)
   }
 
+  function applyStockUpdate(updated: Product) {
+    setProducts((current) =>
+      current.map((product) =>
+        product.id === updated.id
+          ? {
+              ...product,
+              stockQuantity: updated.stockQuantity,
+              inStock: updated.inStock,
+              updatedAt: updated.updatedAt,
+            }
+          : product
+      )
+    )
+  }
+
   const formattedStock = new Intl.NumberFormat("en-BD").format(
     metrics.availableStock
   )
@@ -227,17 +246,17 @@ export default function ProductsPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-bold text-foreground">Products</h1>
+            <h1 className="text-xl font-bold text-foreground">Products</h1>
             <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-primary">
               {metrics.activeProducts} SKUs Active
             </span>
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Manage herbal supplement catalog, inventory counts, and pricing
-            across regional channels
+            Manage product details, inventory counts, pricing, and variants
+            across your shops
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -246,7 +265,7 @@ export default function ProductsPage() {
             className="h-8 gap-2 rounded-md bg-card px-3 text-xs hover:border-(--border-hover) disabled:pointer-events-auto disabled:cursor-not-allowed"
           >
             <Download className="size-4" />
-            Export Products
+            Export
           </Button>
           <Link
             to="/shop/brands"
@@ -272,6 +291,30 @@ export default function ProductsPage() {
             </span>
             Categories
           </Link>
+          <Link
+            to="/shop/variants"
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-8 gap-2 rounded-md px-3 text-xs"
+            )}
+          >
+            <span aria-hidden="true">
+              <Layers className="size-4" />
+            </span>
+            Variants
+          </Link>
+          <Link
+            to="/shop/sections"
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-8 gap-2 rounded-md px-3 text-xs"
+            )}
+          >
+            <span aria-hidden="true">
+              <LayoutList className="size-4" />
+            </span>
+            Sections
+          </Link>
           {canCreate ? (
             <Link
               to="/shop/products/new"
@@ -288,7 +331,13 @@ export default function ProductsPage() {
           ) : null}
         </div>
       </header>
-
+      {lowestStockProduct && !noticeDismissed ? (
+        <ProductReplenishmentNotice
+          product={lowestStockProduct}
+          onDismiss={() => setNoticeDismissed(true)}
+          onViewLowStock={viewLowStock}
+        />
+      ) : null}
       <section
         className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4"
         aria-label="Product catalog summary"
@@ -350,7 +399,8 @@ export default function ProductsPage() {
             className="flex flex-col items-center gap-3 py-14 text-center"
           />
         ) : (
-          <div className="min-w-0 space-y-4 bg-(--bg-app) p-4 sm:p-6">
+          //  p-4 sm:p-6
+          <div className="min-w-0 space-y-4 bg-(--bg-app)">
             <ProductCatalogTable
               products={visibleProducts}
               page={page}
@@ -359,6 +409,7 @@ export default function ProductsPage() {
               onPageChange={changePage}
               onPageSizeChange={changePageSize}
               onDelete={deleteState.open}
+              onQuickStock={canUpdate ? setStockTarget : undefined}
               canUpdate={canUpdate}
               canDelete={canDelete}
             />
@@ -380,17 +431,17 @@ export default function ProductsPage() {
               onCancel={deleteState.close}
               onConfirm={deleteState.confirm}
             />
+            {stockTarget ? (
+              <QuickStockModal
+                key={stockTarget.id}
+                product={stockTarget}
+                onClose={() => setStockTarget(null)}
+                onSuccess={applyStockUpdate}
+              />
+            ) : null}
           </div>
         )}
       </section>
-
-      {lowestStockProduct && !noticeDismissed ? (
-        <ProductReplenishmentNotice
-          product={lowestStockProduct}
-          onDismiss={() => setNoticeDismissed(true)}
-          onViewLowStock={viewLowStock}
-        />
-      ) : null}
     </div>
   )
 }

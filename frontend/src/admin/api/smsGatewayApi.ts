@@ -7,6 +7,7 @@ import type {
   SmsBroadcastResult,
   SmsGatewayAccount,
   SmsGatewayTestResult,
+  SmsProviderMode,
   TestSmsGatewayInput,
   UpdateSmsGatewayInput,
 } from "../types/smsGateway"
@@ -26,6 +27,9 @@ export type SmsLog = {
   message: string
   status: SmsLogStatus
   errorMessage: string | null
+  providerMode: SmsProviderMode
+  smsParts: number
+  cost: number
   createdAt: string
 }
 
@@ -64,6 +68,13 @@ export const smsGatewayApi = {
     return apiRequest<SmsGatewayAccount>(`${BASE}/toggle`, {
       method: "PATCH",
       body: { enabled },
+    })
+  },
+
+  updateMode(smsMode: SmsProviderMode): Promise<SmsGatewayAccount> {
+    return apiRequest<SmsGatewayAccount>(`${BASE}/mode`, {
+      method: "PATCH",
+      body: { smsMode },
     })
   },
 

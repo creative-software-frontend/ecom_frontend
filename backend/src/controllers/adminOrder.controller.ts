@@ -7,6 +7,7 @@ import {
 } from "../constants/order.js";
 import { logAudit } from "../lib/auditLog.js";
 import { createAdminOrder } from "../lib/createAdminOrder.js";
+import { loadShopOrderOptions } from "../lib/orderOptions.js";
 import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
 import { parseId } from "../lib/parseId.js";
@@ -94,6 +95,8 @@ export async function fetchOrderDetail(id: number, shopId?: number) {
     dueAmount: Math.max(0, order.total - order.advance),
     total: order.total,
     source: order.source,
+    externalOrderId: order.externalOrderId,
+    externalRemark: order.externalRemark,
     courier: order.courier,
     courierNote: order.courierNote,
     assignedToId: order.assignedToId,
@@ -134,7 +137,7 @@ export async function createShopOrder(req: Request, res: Response) {
   const shopId = getShopIdOrForbid(req, res);
   if (shopId === null) return;
 
-  const result = await createAdminOrder(req, shopId);
+  const result = await createAdminOrder(req, shopId, { deductFee: true });
   if (!result.ok) {
     return res.status(result.status).json(result.body);
   }
@@ -171,6 +174,22 @@ export async function createShopOrder(req: Request, res: Response) {
   });
 
   return res.status(201).json({ success: true, data: detail });
+}
+
+export async function getOrderOptions(req: Request, res: Response) {
+  const shopId = getShopIdOrForbid(req, res);
+  if (shopId === null) return;
+
+  try {
+    const data = await loadShopOrderOptions(shopId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    console.error("Error fetching order options:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
 }
 
 export async function listOrders(req: Request, res: Response) {
@@ -211,6 +230,8 @@ export async function listOrders(req: Request, res: Response) {
       { orderNumber: { contains: trimmedQ } },
       { customerName: { contains: trimmedQ } },
       { customerPhone: { contains: trimmedQ } },
+      { externalOrderId: { contains: trimmedQ } },
+      { externalRemark: { contains: trimmedQ } },
     ];
   }
 
@@ -241,6 +262,9 @@ export async function listOrders(req: Request, res: Response) {
             status: true,
             paymentStatus: true,
             paymentMethod: true,
+            source: true,
+            externalOrderId: true,
+            externalRemark: true,
             shopId: true,
             createdAt: true,
             _count: {
@@ -321,6 +345,9 @@ export async function listOrders(req: Request, res: Response) {
       status: o.status,
       paymentStatus: o.paymentStatus,
       paymentMethod: o.paymentMethod,
+      source: o.source,
+      externalOrderId: o.externalOrderId,
+      externalRemark: o.externalRemark,
       shopId: o.shopId,
       createdAt: o.createdAt,
       itemCount: o._count.items,
@@ -454,9 +481,16 @@ export async function updateOrderStatus(req: Request, res: Response) {
       if (updated.count === 1 && restoresStock) {
         const lines = await tx.orderItem.findMany({
           where: { orderId: id },
-          select: { productId: true, quantity: true },
+          select: { productId: true, quantity: true, variantId: true },
         });
         for (const line of lines) {
+          if (typeof line.variantId === "number") {
+            await tx.productVariant.updateMany({
+              where: { id: line.variantId, productId: line.productId },
+              data: { stock: { increment: line.quantity } },
+            });
+            continue;
+          }
           await tx.product.updateMany({
             where: { id: line.productId, shopId },
             data: {

@@ -100,7 +100,7 @@ export function EditCategoryDrawer({
       title="Edit Category"
       placement="drawer"
       subtitle={
-        <p className="text-[11px] text-(--text-muted)">{category.name}</p>
+        <p className="text-xs text-(--text-muted)">{category.name}</p>
       }
       icon={<FolderTree className="size-4" />}
       closeDisabled={busy}
@@ -143,7 +143,7 @@ export function EditCategoryDrawer({
               </span>
               <Lock className="ml-auto size-3.5 text-(--text-muted)" />
             </div>
-            <p className="mt-1 text-[10px] text-(--text-muted)">
+            <p className="mt-1 text-xs text-(--text-muted)">
               Auto-generated from name. Cannot be edited.
             </p>
           </div>
@@ -170,7 +170,7 @@ export function EditCategoryDrawer({
             {errors.parentId && (
               <FieldError>{errors.parentId.message}</FieldError>
             )}
-            <p className="mt-1 text-[10px] text-(--text-muted)">
+            <p className="mt-1 text-xs text-(--text-muted)">
               {hasChildren
                 ? "This category has subcategories. Delete or move them before turning it into a subcategory."
                 : "Only top-level categories can be parents (max 2 levels)."}
@@ -197,7 +197,7 @@ export function EditCategoryDrawer({
               <p className="text-xs font-semibold text-(--text-primary)">
                 Active
               </p>
-              <p className="text-[10px] text-(--text-muted)">
+              <p className="text-xs text-(--text-muted)">
                 Visible in product forms and storefront filters
               </p>
             </div>

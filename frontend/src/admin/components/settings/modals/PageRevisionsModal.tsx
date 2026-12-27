@@ -169,7 +169,7 @@ export function PageRevisionsModal({
                           <Clock className="size-3.5 shrink-0 text-(--text-muted)" />
                           {formatTimestamp(revision.editedAt)}
                           {index === 0 && (
-                            <span className="rounded bg-(--bg-table-header) px-1.5 py-0.5 text-[10px] font-medium text-(--text-muted)">
+                            <span className="rounded bg-(--bg-table-header) px-1.5 py-0.5 text-xs font-medium text-(--text-muted)">
                               Latest
                             </span>
                           )}

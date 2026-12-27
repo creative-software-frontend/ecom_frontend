@@ -16,6 +16,7 @@ import {
   Ban,
   ChevronDown,
   ChevronUp,
+  RotateCcw,
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { SettingsLayout, SettingsCard } from "../SettingsLayout"
@@ -57,6 +58,8 @@ const FORM_FIELD_PATHS: readonly FieldPath<OrderSettingsFormValues>[] = [
   "status_sms.delivered.template",
   "status_sms.cancelled.enabled",
   "status_sms.cancelled.template",
+  "status_sms.returned.enabled",
+  "status_sms.returned.template",
   "mobile_verification.enabled",
   "sms_confirmation.enabled",
   "vpn_protection.enabled",
@@ -68,8 +71,9 @@ const DEFAULT_STATUS_SMS: OrderStatusSmsSettings = {
   pending: { enabled: false, template: "Pending Orders" },
   confirmed: { enabled: false, template: "Confirmed Orders" },
   shipped: { enabled: false, template: "Delivery Update" },
-  delivered: { enabled: false, template: "Delivery Update" },
-  cancelled: { enabled: false, template: "Pending Orders" },
+  delivered: { enabled: false, template: "Delivered Orders" },
+  cancelled: { enabled: false, template: "Cancelled Orders" },
+  returned: { enabled: false, template: "Returned Orders" },
 }
 
 function mergeStatusSms(
@@ -81,6 +85,7 @@ function mergeStatusSms(
     shipped: { ...DEFAULT_STATUS_SMS.shipped, ...input?.shipped },
     delivered: { ...DEFAULT_STATUS_SMS.delivered, ...input?.delivered },
     cancelled: { ...DEFAULT_STATUS_SMS.cancelled, ...input?.cancelled },
+    returned: { ...DEFAULT_STATUS_SMS.returned, ...input?.returned },
   }
 }
 
@@ -148,7 +153,7 @@ function ComingSoonCard({
 }
 
 type OrderSmsStatus =
-  "pending" | "confirmed" | "shipped" | "delivered" | "cancelled"
+  "pending" | "confirmed" | "shipped" | "delivered" | "cancelled" | "returned"
 
 const ORDER_SMS_STATUS_OPTIONS: {
   id: OrderSmsStatus
@@ -183,14 +188,21 @@ const ORDER_SMS_STATUS_OPTIONS: {
     label: "Delivered",
     description: "ডেলিভারি সফল হলে পাঠানো হবে",
     icon: <CircleCheck className="size-3.5" />,
-    defaultTemplate: "Delivery Update",
+    defaultTemplate: "Delivered Orders",
   },
   {
     id: "cancelled",
     label: "Cancelled",
     description: "অর্ডার বাতিল হলে পাঠানো হবে",
     icon: <Ban className="size-3.5" />,
-    defaultTemplate: "Pending Orders",
+    defaultTemplate: "Cancelled Orders",
+  },
+  {
+    id: "returned",
+    label: "Returned",
+    description: "অর্ডার রিটার্ন হলে পাঠানো হবে",
+    icon: <RotateCcw className="size-3.5" />,
+    defaultTemplate: "Returned Orders",
   },
 ]
 
@@ -214,6 +226,10 @@ const STATUS_SMS_FIELDS = {
   cancelled: {
     enabled: "status_sms.cancelled.enabled",
     template: "status_sms.cancelled.template",
+  },
+  returned: {
+    enabled: "status_sms.returned.enabled",
+    template: "status_sms.returned.template",
   },
 } as const satisfies Record<
   OrderSmsStatus,
@@ -299,9 +315,12 @@ export default function OrdersTab() {
   ).length
   const templateOptionNames = Array.from(
     new Set([
-      "Confirmed Orders",
       "Pending Orders",
+      "Confirmed Orders",
       "Delivery Update",
+      "Delivered Orders",
+      "Cancelled Orders",
+      "Returned Orders",
       ...customTemplates.map((template) => template.name.trim()),
     ])
   )
@@ -528,9 +547,6 @@ export default function OrdersTab() {
                 <h2 className="text-sm font-semibold text-(--text-primary)">
                   Fraud & Verification Shields
                 </h2>
-                <span className="rounded bg-(--bg-table-header) px-2 py-0.5 text-xs font-semibold tracking-wider text-(--text-muted)">
-                  BETA ROADMAP
-                </span>
               </div>
               <span className="text-xs text-(--text-muted)">
                 Upcoming automated courier safeguards
@@ -676,7 +692,7 @@ export default function OrdersTab() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-light) px-4 py-3">
-                      <p className="text-[11px] text-(--text-muted)">
+                      <p className="text-xs text-(--text-muted)">
                         SMS পাঠানো হয় অর্ডার status বদলালে। প্রতিটি attempt SMS
                         logs-এ সংরক্ষণ করা হয়।
                       </p>

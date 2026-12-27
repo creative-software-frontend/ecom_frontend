@@ -410,16 +410,16 @@ function CourierAccountPanel({
                 }
               />
               {account.isSandbox ? (
-                <span className="rounded bg-(--status-pending-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--status-pending-text)">
+                <span className="rounded bg-(--status-pending-bg) px-1.5 py-0.5 text-xs font-semibold text-(--status-pending-text)">
                   Sandbox
                 </span>
               ) : configured ? (
-                <span className="rounded bg-(--bg-surface-hover) px-1.5 py-0.5 text-[10px] font-medium text-(--text-muted)">
+                <span className="rounded bg-(--bg-surface-hover) px-1.5 py-0.5 text-xs font-medium text-(--text-muted)">
                   Production
                 </span>
               ) : null}
               {account.isLocked && (
-                <span className="inline-flex items-center gap-1 rounded bg-(--status-pending-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--status-pending-text)">
+                <span className="inline-flex items-center gap-1 rounded bg-(--status-pending-bg) px-1.5 py-0.5 text-xs font-semibold text-(--status-pending-text)">
                   <Lock className="size-2.5" />
                   Locked
                 </span>

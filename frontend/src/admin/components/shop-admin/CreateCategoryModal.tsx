@@ -120,12 +120,12 @@ export function CreateCategoryModal({
             </label>
             <input
               type="text"
-              placeholder="e.g. Herbal Supplement"
+              placeholder="e.g. Electronics"
               className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
               {...register("name")}
             />
             {errors.name && <FieldError>{errors.name.message}</FieldError>}
-            <p className="mt-1 text-[10px] text-(--text-muted)">
+            <p className="mt-1 text-xs text-(--text-muted)">
               URL slug will be auto-generated from this name.
             </p>
           </div>
@@ -151,7 +151,7 @@ export function CreateCategoryModal({
             {errors.parentId && (
               <FieldError>{errors.parentId.message}</FieldError>
             )}
-            <p className="mt-1 text-[10px] text-(--text-muted)">
+            <p className="mt-1 text-xs text-(--text-muted)">
               Only top-level categories can be parents (max 2 levels).
             </p>
           </div>
@@ -176,7 +176,7 @@ export function CreateCategoryModal({
               <p className="text-xs font-semibold text-(--text-primary)">
                 Active
               </p>
-              <p className="text-[10px] text-(--text-muted)">
+              <p className="text-xs text-(--text-muted)">
                 Show this category in product forms immediately
               </p>
             </div>

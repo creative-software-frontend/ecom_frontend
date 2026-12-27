@@ -13,7 +13,7 @@ import { shopUsersApi, shopUserQueryKeys } from "../../api/shopUsersApi"
 import type { ShopUser } from "./ShopUsersTable"
 
 const resetSchema = z.object({
-  password: z.string().min(12, "Password must be at least 12 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
 })
 type ResetFormValues = z.infer<typeof resetSchema>
 
@@ -79,7 +79,7 @@ export function ResetShopUserPasswordModal({
     <DialogShell
       title="Reset Password"
       subtitle={
-        <p className="text-[11px] text-(--text-muted)">
+        <p className="text-xs text-(--text-muted)">
           Set a new password for {user.name}
         </p>
       }
@@ -106,7 +106,7 @@ export function ResetShopUserPasswordModal({
           <input
             type="password"
             autoComplete="new-password"
-            placeholder="At least 12 characters"
+            placeholder="At least 8 characters"
             className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
             {...register("password")}
           />

@@ -44,7 +44,7 @@ export function DivisionSalesCard({
                   </span>
                   <span className="text-(--text-muted) tabular-nums">
                     {formatTaka(item.salesToday)}
-                    <span className="ml-1 text-[10px]">
+                    <span className="ml-1 text-xs">
                       · {item.ordersToday} orders
                     </span>
                   </span>

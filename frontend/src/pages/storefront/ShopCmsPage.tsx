@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react"
 import { Link, useParams } from "react-router"
 import { ArrowLeft } from "lucide-react"
 import NotFound from "@/pages/NotFound"
-import { getStorefrontPage } from "@/lib/storefrontApi"
+import { getStorefrontPage, StorefrontApiError } from "@/lib/storefrontApi"
 import {
   StorefrontError,
   StorefrontLoading,
@@ -119,14 +119,17 @@ const ShopCmsPage = () => {
     shopSlug: string
     pageSlug: string
   }>()
+  const slug = shopSlug?.trim() ?? ""
   const load = useCallback(
     (signal: AbortSignal) =>
-      getStorefrontPage(shopSlug ?? "", pageSlug ?? "", signal),
-    [shopSlug, pageSlug]
+      slug === ""
+        ? Promise.reject(new StorefrontApiError(404, "Store not found"))
+        : getStorefrontPage(slug, pageSlug ?? "", signal),
+    [slug, pageSlug]
   )
   const { state, retry } = useStorefrontResource(load)
 
-  if (!shopSlug || !pageSlug || state.status === "notFound") {
+  if (slug === "" || !pageSlug || state.status === "notFound") {
     return <NotFound />
   }
   if (state.status === "loading") {

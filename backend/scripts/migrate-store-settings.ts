@@ -36,7 +36,7 @@ async function resolveDefaultShop() {
   // Prefer the legacy shop, then fall back to the first shop available.
   const named = await prisma.shop.findFirst({
     where: {
-      OR: [{ slug: "power-zenox" }, { name: "Power Zenox" }],
+      OR: [{ slug: "dzkom" }, { name: "DZKOM" }],
     },
     orderBy: { id: "asc" },
   });
@@ -52,7 +52,7 @@ async function main() {
     throw new Error("No shop found. Create a shop before seeding settings.");
   }
 
-  const name = legacy.name ?? "Power Zenox";
+  const name = legacy.name ?? "DZKOM";
   const tagline =
     legacy.tagline ?? "Natural Herbal Health & Wellness Solutions";
   const phone = legacy.contact?.phone ?? "01712345678";
@@ -72,7 +72,7 @@ async function main() {
       phone2: null,
       whatsapp,
       whatsapp2: null,
-      email: "support@powerzenox.com",
+      email: "support@dzkom.com",
       address: "Dhaka, Bangladesh",
       googleMapsUrl: null,
       facebook: null,

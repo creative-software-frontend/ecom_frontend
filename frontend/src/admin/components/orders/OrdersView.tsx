@@ -34,17 +34,24 @@ import {
   formatTaka,
 } from "../../lib/orderStatus"
 import {
+  ArrowLeft,
   CalendarDays,
   Check,
   Download,
   Eye,
   MoreVertical,
+  Phone,
   Plus,
   Printer,
   Search,
   Truck,
 } from "lucide-react"
 import { adminDataTableStyles } from "../../lib/dataTableStyles"
+import {
+  buildOrderWhatsAppMessage,
+  buildTelHref,
+  buildWhatsAppHref,
+} from "../../lib/phoneLinks"
 import { InlineNotice } from "../common/InlineNotice"
 import { OrdersMetricsCards } from "./OrdersMetricsCards"
 import { useCourierAccountsQuery } from "../../hooks/useCourierQuery"
@@ -56,6 +63,7 @@ import {
 } from "./DispatchCourierModal"
 import { useAuth } from "../../auth/AuthProvider"
 import { can, canAny } from "../../lib/permissions"
+import { SiWhatsapp } from "@icons-pack/react-simple-icons"
 
 const COURIER_ABBR: Record<string, string> = {
   steadfast: "SF",
@@ -420,14 +428,21 @@ export function OrdersView({
         selector: (row) => row.orderNumber,
         sortable: true,
         cell: (row) => (
-          <Link
-            to={`${basePath}/${row.id}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {row.orderNumber}
-          </Link>
+          <div className="flex flex-col gap-0.5 py-1.5">
+            <Link
+              to={`${basePath}/${row.id}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {row.orderNumber}
+            </Link>
+            {row.externalOrderId ? (
+              <span className="font-mono text-xs font-medium text-(--text-primary) tabular-nums">
+                Ref: #{row.externalOrderId}
+              </span>
+            ) : null}
+          </div>
         ),
-        width: "110px",
+        width: "150px",
       },
       ...(showShopColumn
         ? [
@@ -445,6 +460,38 @@ export function OrdersView({
           ]
         : []),
       {
+        name: "Source & Remark",
+        selector: (row) =>
+          [row.source, row.externalRemark].filter(Boolean).join(" · "),
+        minWidth: "170px",
+        maxWidth: "230px",
+        cell: (row) => {
+          const hasSourceRemark = Boolean(row.source || row.externalRemark)
+
+          if (!hasSourceRemark) {
+            return <span className="text-xs text-(--text-muted)">—</span>
+          }
+
+          return (
+            <div className="flex flex-col gap-0.5 py-1.5">
+              {row.source ? (
+                <span className="inline-flex w-fit items-center rounded border border-(--border-light) bg-(--bg-app) px-1.5 py-0.5 text-xs font-medium text-(--text-primary) capitalize">
+                  {row.source}
+                </span>
+              ) : null}
+              {row.externalRemark ? (
+                <span
+                  className="line-clamp-2 text-xs leading-snug text-(--text-muted)"
+                  title={row.externalRemark}
+                >
+                  {row.externalRemark}
+                </span>
+              ) : null}
+            </div>
+          )
+        },
+      },
+      {
         name: "Date & Time",
         selector: (row) => row.createdAt,
         sortable: true,
@@ -458,20 +505,63 @@ export function OrdersView({
         name: "Customer",
         selector: (row) => row.customerName,
         sortable: true,
-        cell: (row) => (
-          <div className="space-y-0.5 py-0.5">
-            <div className="font-medium text-(--text-primary)">
-              {row.customerName}
+        minWidth: "220px",
+        cell: (row) => {
+          const telHref = buildTelHref(row.customerPhone)
+          const waHref = buildWhatsAppHref(
+            row.customerPhone,
+            buildOrderWhatsAppMessage({
+              customerName: row.customerName,
+              shopName: row.shopName || `Shop #${row.shopId}`,
+              shopId: row.shopId,
+              orderNumber: row.orderNumber,
+              totalTaka: formatTaka(row.total),
+            })
+          )
+
+          return (
+            <div className="space-y-0.5 py-0.5">
+              <div className="font-semibold text-(--text-primary)">
+                {row.customerName}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="min-w-0 truncate text-xs text-(--text-muted) tabular-nums">
+                  {row.customerPhone}
+                </div>
+                {telHref ? (
+                  <a
+                    href={telHref}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`Call ${row.customerName}`}
+                    title={`Call ${row.customerPhone}`}
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded border border-(--border-light) text-(--text-muted) transition-colors hover:border-(--primary) hover:text-(--primary)"
+                  >
+                    <Phone className="size-3.5" />
+                  </a>
+                ) : null}
+                {waHref ? (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`WhatsApp ${row.customerName}`}
+                    title="Send WhatsApp message"
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded border border-(--border-light) text-(--text-muted) transition-colors hover:border-(--primary) hover:text-(--primary)"
+                  >
+                    <SiWhatsapp className="size-3.5" />
+                  </a>
+                ) : null}
+              </div>
+              <div
+                className="truncate text-xs text-(--text-muted)"
+                title={row.customerAddress}
+              >
+                {row.customerAddress}
+              </div>
             </div>
-            <div className="text-xs text-(--text-muted) tabular-nums">
-              {row.customerPhone}
-            </div>
-            <div className="text-xs text-(--text-muted) tabular-nums">
-              {row.customerAddress}
-            </div>
-          </div>
-        ),
-        minWidth: "180px",
+          )
+        },
       },
       {
         name: "Delivery Area",
@@ -506,11 +596,11 @@ export function OrdersView({
 
           return (
             <div className="flex flex-col items-end leading-tight">
-              <span className="text-sm font-semibold text-(--text-primary) tabular-nums">
+              <span className="text-xs font-semibold text-(--text-primary) tabular-nums">
                 {formatTaka(selling)}
               </span>
               {buying > 0 ? (
-                <span className="text-[11px] text-(--text-muted) tabular-nums">
+                <span className="text-xs text-(--text-muted) tabular-nums">
                   Buy {formatTaka(buying)}
                   <span
                     className={`ml-1 font-medium ${
@@ -523,7 +613,7 @@ export function OrdersView({
                   </span>
                 </span>
               ) : (
-                <span className="text-[11px] text-(--text-muted) italic">
+                <span className="text-xs text-(--text-muted) italic">
                   No cost set
                 </span>
               )}
@@ -566,7 +656,7 @@ export function OrdersView({
               {shipment && tracking ? (
                 <span
                   title={`${shipment.courierSlug} shipment`}
-                  className="inline-flex items-center gap-1 rounded bg-(--bg-table-header) px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-(--text-muted)"
+                  className="inline-flex items-center gap-1 rounded bg-(--bg-table-header) px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-(--text-muted)"
                 >
                   {COURIER_ABBR[shipment.courierSlug] ??
                     shipment.courierSlug.slice(0, 2).toUpperCase()}{" "}
@@ -580,7 +670,7 @@ export function OrdersView({
       {
         id: "actions",
         name: "Actions",
-        width: "90px",
+        width: "92px",
         right: true,
         ignoreRowClick: true,
         cell: (row) => (
@@ -664,17 +754,24 @@ export function OrdersView({
   })
 
   return (
-    <div className="admin-dashboard-content min-w-0 space-y-6 p-6">
+    <div className="min-w-0 space-y-4 p-4 sm:p-6">
+      <Link
+        to="/admin/shops"
+        className="inline-flex items-center gap-2 text-sm font-medium text-(--text-muted) transition-colors hover:text-primary"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to shops
+      </Link>
       {/* Header Section */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-lg font-bold text-(--text-primary)">Orders</h1>
+            <h1 className="text-xl font-bold text-(--text-primary)">Orders</h1>
             <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-(--text-muted)">
               {total} Total
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-(--text-muted)">
+          <p className="mt-0.5 text-sm text-(--text-muted)">
             Manage and confirm customer orders across Bangladesh
           </p>
         </div>
@@ -684,7 +781,7 @@ export function OrdersView({
             onClick={() => download(exportFileName)}
             className="admin-template-button admin-template-button--secondary h-8 px-3 text-xs"
           >
-            <Download className="icon-size" /> Export CSV
+            <Download className="icon-size" /> Export
           </button>
           {canCreateOrder ? (
             <Link
@@ -714,7 +811,7 @@ export function OrdersView({
             <input
               id="orders-search"
               type="search"
-              placeholder="Search by order number, name or phone"
+              placeholder="Search by order number, external ID, name or phone"
               value={inputValue}
               onChange={handleSearchChange}
               className="h-9 w-full rounded-md border border-(--border-light) bg-white pr-3 pl-9 text-xs text-(--text-primary) outline-none placeholder:text-(--text-muted) focus:border-primary focus:ring-1 focus:ring-primary"

@@ -173,7 +173,7 @@ export default function SuperAdminProductEditPage() {
           <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-(--status-cancelled-bg) text-(--status-cancelled-text)">
             <Ban className="size-6" />
           </span>
-          <h1 className="mt-4 text-lg font-semibold text-(--text-primary)">
+          <h1 className="mt-4 text-xl font-bold text-(--text-primary)">
             Product is blocked
           </h1>
           <p className="mt-1 text-sm text-(--text-muted)">
@@ -193,7 +193,7 @@ export default function SuperAdminProductEditPage() {
               Back to Products
             </button>
           </div>
-          <p className="mt-4 text-[11px] text-(--text-muted)">
+          <p className="mt-4 text-xs text-(--text-muted)">
             Tip: Go to{" "}
             <button
               type="button"

@@ -52,6 +52,10 @@ export const orderSettingsSchema = z.object({
         enabled: z.boolean(),
         template: z.string().trim().min(1).max(120),
       }),
+      returned: z.object({
+        enabled: z.boolean(),
+        template: z.string().trim().min(1).max(120),
+      }),
     })
     .optional(),
   // Beta features — optional in payload; UI sends them disabled (all false, 65).

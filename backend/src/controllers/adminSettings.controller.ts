@@ -37,6 +37,11 @@ export async function changePassword(req: Request, res: Response) {
       where: { id: user.id },
       data: { passwordHash },
     });
+    // A password change invalidates every mobile refresh session immediately.
+    await prisma.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
     return res.status(200).json({
       success: true,
       message: "Password updated successfully",

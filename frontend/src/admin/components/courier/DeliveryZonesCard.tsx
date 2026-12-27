@@ -66,7 +66,7 @@ export function DeliveryZonesCard({
                     </span>
                   </p>
                   {flatFeeEnabled && (
-                    <span className="rounded bg-primary px-1.5 py-0.5 text-[9px] font-bold text-white uppercase">
+                    <span className="rounded bg-primary px-1.5 py-0.5 text-xs font-bold text-white uppercase">
                       Active
                     </span>
                   )}
