@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+} from "react"
 import { Link } from "react-router"
 import {
   CheckCircle2,
@@ -16,6 +22,7 @@ import { uploadImage } from "../api/uploadApi"
 import { InlineNotice } from "./common/InlineNotice"
 import { useSubmitRechargeMutation } from "../hooks/useRechargeQuery"
 import { getErrorMessage } from "../lib/errors"
+import { validateImageFile } from "../lib/imageUpload"
 
 type RechargePaymentCardProps = {
   purpose: "sms" | "general"
@@ -43,6 +50,7 @@ export function RechargePaymentCard({
   const [proofImageUrl, setProofImageUrl] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submittedTrxId, setSubmittedTrxId] = useState<string | null>(null)
   const qrCloseButtonRef = useRef<HTMLButtonElement>(null)
@@ -193,6 +201,44 @@ export function RechargePaymentCard({
     // Keep account/trxId values so user doesn't lose typed corrections
   }
 
+  function handleScreenshotDrop(event: DragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    setIsDragging(false)
+    const file = event.dataTransfer.files[0]
+    if (!file) return
+    const validationMessage = validateImageFile(file)
+    if (validationMessage) {
+      setUploadError(validationMessage)
+      return
+    }
+    void handleScreenshotChange(file)
+  }
+
+  const screenshotDragHandlers = {
+    onDragEnter: (event: DragEvent<HTMLElement>) => {
+      if (!event.dataTransfer.types.includes("Files")) return
+      event.preventDefault()
+      setIsDragging(true)
+    },
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!event.dataTransfer.types.includes("Files")) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = "copy"
+    },
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      if (
+        !(
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        )
+      ) {
+        setIsDragging(false)
+      }
+    },
+    onDrop: handleScreenshotDrop,
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSubmitError(null)
@@ -336,7 +382,12 @@ export function RechargePaymentCard({
             {!proofScreenshot ? (
               <label
                 htmlFor="recharge-proof-screenshot"
-                className="group flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-(--border-light) bg-(--bg-app) px-4 py-6 text-center transition-all hover:border-(--primary) hover:bg-(--primary-soft)/30"
+                {...screenshotDragHandlers}
+                className={`group flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-all ${
+                  isDragging
+                    ? "border-(--primary) bg-(--primary-soft)/30"
+                    : "border-(--border-light) bg-(--bg-app) hover:border-(--primary) hover:bg-(--primary-soft)/30"
+                }`}
               >
                 <span className="flex size-12 items-center justify-center rounded-full bg-(--primary-soft) text-(--primary) transition-transform group-hover:scale-105">
                   <ImagePlus className="size-6" />
@@ -353,12 +404,20 @@ export function RechargePaymentCard({
                 </span>
               </label>
             ) : (
-              <div className="overflow-hidden rounded-lg border border-(--border-light) bg-(--bg-app)">
+              <div
+                {...screenshotDragHandlers}
+                className={`overflow-hidden rounded-lg border transition-colors ${
+                  isDragging
+                    ? "border-(--primary) bg-(--primary-soft)/30"
+                    : "border-(--border-light) bg-(--bg-app)"
+                }`}
+              >
                 <div className="relative">
                   {proofPreviewUrl && (
                     <img
                       src={proofPreviewUrl}
                       alt="পেমেন্ট স্ক্রিনশট প্রিভিউ"
+                      draggable={false}
                       className="max-h-64 w-full object-contain"
                     />
                   )}

@@ -1,11 +1,29 @@
 import { useState } from "react"
 import { Link } from "react-router"
-import { Controller, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form"
+import {
+  Controller,
+  type Control,
+  type FieldErrors,
+  type UseFormRegister,
+} from "react-hook-form"
 import { Code2, ExternalLink, KeyRound, WandSparkles } from "lucide-react"
 import { ImageUploadField } from "../../common/ImageUploadField"
-import { generateLandingSlug, type LandingPageFormValues } from "../../../schemas/landingPageSchema"
-import { resolveLandingSections, type LandingPageConfig, type LandingSeo } from "../../../types/landingPages"
-import { BuilderField, CopyButton, cardClass, inputClass, textareaClass } from "./builderUtils"
+import {
+  generateLandingSlug,
+  type LandingPageFormValues,
+} from "../../../schemas/landingPageSchema"
+import {
+  resolveLandingSections,
+  type LandingPageConfig,
+  type LandingSeo,
+} from "../../../types/landingPages"
+import {
+  BuilderField,
+  CopyButton,
+  cardClass,
+  inputClass,
+  textareaClass,
+} from "./builderUtils"
 
 export type LandingSeoPanelProps = {
   shopSlug: string | null
@@ -61,7 +79,9 @@ export function LandingSeoPanel({
   return (
     <div className="space-y-4">
       <div className={`${cardClass} p-4`}>
-        <h2 className="text-sm font-semibold text-(--text-primary)">URL Slug</h2>
+        <h2 className="text-sm font-semibold text-(--text-primary)">
+          URL Slug
+        </h2>
         <p className="mt-1 text-xs text-(--text-muted)">
           Optional custom URL segment. Leave empty to address the page by ID.
         </p>
@@ -88,8 +108,8 @@ export function LandingSeoPanel({
         </div>
         <p className="mt-2 text-xs text-(--text-muted)">
           2–120 characters, lowercase letters, numbers and single hyphens only
-          (e.g. <span className="font-medium">summer-offer</span>). Slugs must be
-          unique within the shop.
+          (e.g. <span className="font-medium">summer-offer</span>). Slugs must
+          be unique within the shop.
         </p>
       </div>
 
@@ -97,10 +117,7 @@ export function LandingSeoPanel({
         <h2 className="text-sm font-semibold text-(--text-primary)">
           Search & Social Metadata
         </h2>
-        <BuilderField
-          label="Meta Title"
-          error={errors.seo?.metaTitle?.message}
-        >
+        <BuilderField label="Meta Title" error={errors.seo?.metaTitle?.message}>
           <input
             className={inputClass}
             {...register("seo.metaTitle")}
@@ -170,7 +187,8 @@ export function LandingSeoPanel({
                   External Shop API URL
                 </p>
                 <p className="mt-0.5 text-xs text-(--text-muted)">
-                  Requires the <span className="font-mono">X-Api-Key</span> header.
+                  Requires the <span className="font-mono">api-key</span>{" "}
+                  header.
                 </p>
               </div>
               <CopyButton value={externalApiUrl} label="External API URL" />
@@ -187,9 +205,9 @@ export function LandingSeoPanel({
                   External Order Submit URL
                 </p>
                 <p className="mt-0.5 text-xs text-(--text-muted)">
-                  Requires <span className="font-mono">X-Api-Key</span>; include an
-                  optional <span className="font-mono">landingPageId</span> field to
-                  attribute the order to this landing page.
+                  Requires <span className="font-mono">api-key</span>; include
+                  an optional <span className="font-mono">landingPageId</span>{" "}
+                  field to attribute the order to this landing page.
                 </p>
               </div>
               <CopyButton value={orderSubmitUrl} label="Order Submit URL" />

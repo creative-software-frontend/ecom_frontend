@@ -51,7 +51,7 @@ export default function ProductCreatePage() {
         mode="create"
         // Empty specification list avoids the form's default blank row failing
         // the required key/value validation before the API is reached.
-        initialValues={{ specifications: [] }}
+        initialValues={{ images: [], specifications: [] }}
         submitLabel="Create Product"
         isSubmitting={createMutation.isPending}
         onSubmit={onSubmit}

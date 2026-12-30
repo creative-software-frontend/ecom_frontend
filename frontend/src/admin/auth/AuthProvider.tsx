@@ -88,6 +88,7 @@ type AuthContextValue = {
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000
 const LAST_ACTIVITY_KEY = "dzkom_admin_last_activity"
+const SESSION_KEY_STORAGE = "dzkom_admin_session_key"
 const IDLE_LOGOUT_NOTICE_KEY = "dzkom_admin_idle_logout"
 const ACTIVITY_THROTTLE_MS = 10 * 1000
 const IDLE_POLL_INTERVAL_MS = 15 * 1000
@@ -144,6 +145,22 @@ function clearIdleLogoutNotice(): void {
   }
 }
 
+function writeStoredSessionKey(key: string): void {
+  try {
+    localStorage.setItem(SESSION_KEY_STORAGE, key)
+  } catch {
+    // Storage may be unavailable — cross-tab sync is best-effort.
+  }
+}
+
+function clearStoredSessionKey(): void {
+  try {
+    localStorage.removeItem(SESSION_KEY_STORAGE)
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -166,6 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const endSession = useCallback(async () => {
     authenticatedRef.current = false
     lastSessionKeyRef.current = null
+    clearStoredSessionKey()
     clearQueryCache()
     setState({ status: "unauthenticated" })
     try {
@@ -183,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearQueryCache()
         lastSessionKeyRef.current = nextKey
       }
+      writeStoredSessionKey(nextKey)
       authenticatedRef.current = true
       lastActivityRef.current = now
       lastServerContactRef.current = now
@@ -202,6 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active) return
       authenticatedRef.current = false
       lastSessionKeyRef.current = null
+      clearStoredSessionKey()
       clearQueryCache()
       clearStoredLastActivity()
       setState({ status: "unauthenticated" })
@@ -220,6 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // but this browser session was idle too long — drop it immediately.
           markIdleLogoutNotice()
           clearStoredLastActivity()
+          clearStoredSessionKey()
           authenticatedRef.current = false
           lastSessionKeyRef.current = null
           clearQueryCache()
@@ -283,6 +304,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const handleStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_KEY_STORAGE) {
+        if (
+          event.newValue === null ||
+          event.newValue === lastSessionKeyRef.current
+        ) {
+          return
+        }
+        // Another tab logged into a different account — re-check /auth/me so
+        // this tab mirrors the new cookie session instead of showing stale user data.
+        void apiRequest<AdminUser>("/auth/me")
+          .then((user) => {
+            if (active && authenticatedRef.current) startSession(user)
+          })
+          .catch(() => undefined)
+        return
+      }
       if (event.key !== LAST_ACTIVITY_KEY) return
       if (event.newValue === null) {
         // Another tab ended the session — mirror it here.
@@ -340,6 +377,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               // The backend cookie is gone — drop the local session too.
               authenticatedRef.current = false
               lastSessionKeyRef.current = null
+              clearStoredSessionKey()
               clearQueryCache()
               clearStoredLastActivity()
               setState({ status: "unauthenticated" })
@@ -368,7 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("storage", handleStorage)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
     }
-  }, [state.status, endSession, clearQueryCache])
+  }, [state.status, endSession, clearQueryCache, startSession])
 
   const login = useCallback(
     async (email: string, password: string) => {

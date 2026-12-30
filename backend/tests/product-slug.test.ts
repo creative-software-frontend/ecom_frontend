@@ -226,3 +226,38 @@ describe("Product slug uniqueness is per shop", () => {
     });
   });
 });
+
+describe("Product SKU validation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prismaMock.auditLog.create.mockResolvedValue({ id: 1 });
+  });
+
+  it("accepts PROD-001 style SKU (uppercase, numbers, hyphen, underscore)", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(makeShopUser(1));
+    prismaMock.product.findUnique.mockResolvedValue(null);
+    prismaMock.product.create.mockResolvedValue({ id: 10, name: "Ultrahot", slug: "ultrahot", shopId: 1 });
+
+    const res = await request(app)
+      .post("/api/shop/products")
+      .set("Cookie", authCookie(1))
+      .send({ ...ultrahotInput, sku: "PROD-001_A" });
+
+    expect(res.status).toBe(201);
+    expect(prismaMock.product.create).toHaveBeenCalled();
+  });
+
+  it("rejects invalid SKU with 422", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(makeShopUser(1));
+
+    const res = await request(app)
+      .post("/api/shop/products")
+      .set("Cookie", authCookie(1))
+      .send({ ...ultrahotInput, sku: "prod 001!" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.success).toBe(false);
+    expect(res.body.errors.sku).toMatch(/uppercase letters, numbers, hyphens, and underscores/i);
+    expect(prismaMock.product.create).not.toHaveBeenCalled();
+  });
+});

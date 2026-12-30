@@ -22,7 +22,10 @@ const baseProductSchema = z
       .string()
       .trim()
       .max(50)
-      .regex(/^[A-Z0-9]*$/, "SKU must be uppercase letters and numbers only.")
+      .regex(
+        /^[A-Z0-9_-]*$/,
+        "SKU may contain uppercase letters, numbers, hyphens, and underscores only.",
+      )
       .optional(),
     badge: z.string().trim().max(50).optional(),
     category: z.string().trim().min(1, "Enter a category.").max(100),

@@ -13,7 +13,7 @@ function normalizeShopSlug(value: unknown): string | null {
 }
 
 function extractApiKey(req: Request): string | null {
-  const headerKey = req.get("api-key")?.trim() || req.get("x-api-key")?.trim();
+  const headerKey = req.get("api-key")?.trim();
   if (headerKey) return headerKey;
 
   const authorization = req.get("authorization")?.trim();
