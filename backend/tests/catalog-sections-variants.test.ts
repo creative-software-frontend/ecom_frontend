@@ -9,7 +9,12 @@ const txMock = {
   productSection: { createMany: vi.fn() },
   variantOption: { createMany: vi.fn() },
   expenseHead: { createMany: vi.fn() },
-  mobileVerification: { deleteMany: vi.fn(), updateMany: vi.fn(), create: vi.fn(), findFirst: vi.fn() },
+  mobileVerification: {
+    deleteMany: vi.fn(),
+    updateMany: vi.fn(),
+    create: vi.fn(),
+    findFirst: vi.fn(),
+  },
 };
 
 const prismaMock = {
@@ -17,9 +22,9 @@ const prismaMock = {
   role: { findUnique: vi.fn() },
   shop: { findUnique: vi.fn(), findFirst: vi.fn() },
   platformSmsConfig: { findUnique: vi.fn().mockResolvedValue(null) },
-  productSection: {
+  globalProductSection: {
     findMany: vi.fn(),
-    findFirst: vi.fn(),
+    findUnique: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
@@ -33,8 +38,8 @@ const prismaMock = {
   },
   product: { groupBy: vi.fn() },
   productVariant: { findMany: vi.fn() },
-  brand: { findMany: vi.fn() },
-  category: { findMany: vi.fn() },
+  globalBrand: { findMany: vi.fn() },
+  globalCategory: { findMany: vi.fn() },
   auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
   $transaction: vi.fn(),
 };
@@ -70,7 +75,9 @@ function makeShopUser(overrides?: {
       id: 2,
       name: overrides?.roleName ?? "shop_admin",
       displayName: "Shop Admin",
-      permissions: overrides?.permissions ?? { products: ["read", "create", "update", "delete"] },
+      permissions: overrides?.permissions ?? {
+        products: ["read", "create", "update", "delete"],
+      },
     },
     shop:
       shopId === null
@@ -87,26 +94,38 @@ function makeSuperAdmin() {
     status: "active",
     shopId: null,
     roleId: 1,
-    role: { id: 1, name: "super_admin", displayName: "Super Admin", permissions: { "*": ["*"] } },
+    role: {
+      id: 1,
+      name: "super_admin",
+      displayName: "Super Admin",
+      permissions: { "*": ["*"] },
+    },
     shop: null,
   };
 }
 
-function mockAuthed(user: ReturnType<typeof makeShopUser> | ReturnType<typeof makeSuperAdmin>) {
+function mockAuthed(
+  user: ReturnType<typeof makeShopUser> | ReturnType<typeof makeSuperAdmin>,
+) {
   prismaMock.user.findUnique.mockResolvedValue(user);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
-    if (typeof arg === "function") return (arg as (tx: typeof txMock) => unknown)(txMock);
+    if (typeof arg === "function")
+      return (arg as (tx: typeof txMock) => unknown)(txMock);
     return Promise.all(arg as Promise<unknown>[]);
   });
   txMock.productSection.createMany.mockResolvedValue({ count: 4 });
   txMock.variantOption.createMany.mockResolvedValue({ count: 8 });
   txMock.expenseHead.createMany.mockResolvedValue({ count: 3 });
   txMock.landingPage.create.mockResolvedValue({ id: 1 });
-  txMock.shop.create.mockResolvedValue({ id: 77, name: "New Shop", slug: "new-shop" });
+  txMock.shop.create.mockResolvedValue({
+    id: 77,
+    name: "New Shop",
+    slug: "new-shop",
+  });
   txMock.user.create.mockResolvedValue({
     id: 99,
     email: "new@shop.com",
@@ -114,33 +133,56 @@ beforeEach(() => {
     status: "inactive",
     shopId: 77,
     roleId: 2,
-    role: { id: 2, name: "shop_admin", displayName: "Shop Admin", permissions: {} },
-    shop: { id: 77, name: "New Shop", slug: "new-shop", status: "inactive", accountBalance: 0, smsBalance: 0, orderFee: 2 },
+    role: {
+      id: 2,
+      name: "shop_admin",
+      displayName: "Shop Admin",
+      permissions: {},
+    },
+    shop: {
+      id: 77,
+      name: "New Shop",
+      slug: "new-shop",
+      status: "inactive",
+      accountBalance: 0,
+      smsBalance: 0,
+      orderFee: 2,
+    },
     createdAt: new Date(),
     updatedAt: new Date(),
   });
 });
 
-describe("Shop sections", () => {
-  it("lists sections with counts and productCount scoped to shop", async () => {
+describe("Global sections (Super Admin CRUD, Shop Admin read-only)", () => {
+  it("lists global sections for shop with productCount scoped to shop", async () => {
     mockAuthed(makeShopUser());
-    prismaMock.productSection.findMany
+    prismaMock.globalProductSection.findMany
       .mockResolvedValueOnce([
         { id: 1, name: "Flash Sale", isActive: true },
         { id: 2, name: "Old", isActive: false },
       ])
       .mockResolvedValueOnce([
-        { id: 1, shopId: 7, name: "Flash Sale", slug: "flash-sale", description: null, isActive: true, createdAt: new Date(), updatedAt: new Date() },
+        {
+          id: 1,
+          name: "Flash Sale",
+          slug: "flash-sale",
+          description: null,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
       ]);
-    prismaMock.product.groupBy.mockResolvedValue([{ section: "Flash Sale", _count: { _all: 3 } }]);
+    prismaMock.product.groupBy.mockResolvedValue([
+      { section: "Flash Sale", _count: { _all: 3 } },
+    ]);
 
     const res = await request(app)
       .get("/api/shop/sections?q=flash&status=active")
       .set("Cookie", authCookie(10));
 
     expect(res.status).toBe(200);
-    expect(prismaMock.productSection.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { shopId: 7 } }),
+    expect(prismaMock.product.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { shopId: 7, section: { not: null } } }),
     );
     expect(res.body.data.counts).toEqual({
       total: 2,
@@ -149,15 +191,34 @@ describe("Shop sections", () => {
       linkedProducts: 3,
       empty: 1,
     });
-    expect(res.body.data.items[0]).toMatchObject({ name: "Flash Sale", productCount: 3 });
+    expect(res.body.data.items[0]).toMatchObject({
+      name: "Flash Sale",
+      productCount: 3,
+    });
   });
 
-  it("creates a section with server slug and audits", async () => {
+  it("blocks shop admin writes on sections and blocks shop access to super section routes", async () => {
     mockAuthed(makeShopUser());
-    prismaMock.productSection.findFirst.mockResolvedValue(null);
-    prismaMock.productSection.create.mockResolvedValue({
+    for (const [method, url] of [
+      ["post", "/api/shop/sections"],
+      ["put", "/api/shop/sections/1"],
+      ["delete", "/api/shop/sections/1"],
+      ["get", "/api/admin/super/sections"],
+      ["post", "/api/admin/super/sections"],
+    ] as const) {
+      const res = await request(app)
+        [method](url)
+        .set("Cookie", authCookie(10))
+        .send({ name: "Summer Deals" });
+      expect(res.status, `${method.toUpperCase()} ${url}`).toBe(403);
+    }
+  });
+
+  it("allows super admin to create a global section with server slug and audit", async () => {
+    mockAuthed(makeSuperAdmin());
+    prismaMock.globalProductSection.findUnique.mockResolvedValue(null);
+    prismaMock.globalProductSection.create.mockResolvedValue({
       id: 5,
-      shopId: 7,
       name: "Summer Deals",
       slug: "summer-deals",
       description: null,
@@ -165,76 +226,70 @@ describe("Shop sections", () => {
     });
 
     const res = await request(app)
-      .post("/api/shop/sections")
-      .set("Cookie", authCookie(10))
+      .post("/api/admin/super/sections")
+      .set("Cookie", authCookie(1))
       .send({ name: "Summer Deals", isActive: true });
 
     expect(res.status).toBe(201);
-    expect(prismaMock.productSection.create).toHaveBeenCalledWith(
+    expect(prismaMock.globalProductSection.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ shopId: 7, slug: "summer-deals", name: "Summer Deals" }),
+        data: expect.objectContaining({
+          slug: "summer-deals",
+          name: "Summer Deals",
+        }),
       }),
     );
     expect(prismaMock.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ action: "section.create", entityType: "product_section" }),
+        data: expect.objectContaining({
+          action: "section.create",
+          entityType: "global_product_section",
+          shopId: null,
+        }),
       }),
     );
   });
 
-  it("returns 409 for duplicate section slug", async () => {
-    mockAuthed(makeShopUser());
-    prismaMock.productSection.findFirst.mockResolvedValue({ id: 9 });
+  it("returns 409 for duplicate global section slug", async () => {
+    mockAuthed(makeSuperAdmin());
+    prismaMock.globalProductSection.findUnique.mockResolvedValue({ id: 9 });
 
     const res = await request(app)
-      .post("/api/shop/sections")
-      .set("Cookie", authCookie(10))
+      .post("/api/admin/super/sections")
+      .set("Cookie", authCookie(1))
       .send({ name: "Flash Sale" });
 
     expect(res.status).toBe(409);
   });
 
-  it("updates section without changing slug and enforces tenant scope", async () => {
-    mockAuthed(makeShopUser());
-    prismaMock.productSection.findFirst.mockResolvedValue({ id: 5 });
-    prismaMock.productSection.update.mockResolvedValue({
+  it("updates global section without changing slug and returns 404 when missing", async () => {
+    mockAuthed(makeSuperAdmin());
+    prismaMock.globalProductSection.findUnique.mockResolvedValue({ id: 5 });
+    prismaMock.globalProductSection.update.mockResolvedValue({
       id: 5,
-      shopId: 7,
       name: "Renamed",
       slug: "flash-sale",
       isActive: false,
     });
 
     const res = await request(app)
-      .put("/api/shop/sections/5")
-      .set("Cookie", authCookie(10))
-      .send({ name: "Renamed", isActive: false });
+      .put("/api/admin/super/sections/5")
+      .set("Cookie", authCookie(1))
+      .send({ name: "Renamed", isActive: false, slug: "hacked" });
 
     expect(res.status).toBe(200);
-    expect(prismaMock.productSection.findFirst).toHaveBeenCalledWith({
-      where: { id: 5, shopId: 7 },
-      select: { id: true },
-    });
-    const updateArg = prismaMock.productSection.update.mock.calls[0][0];
+    const updateArg = prismaMock.globalProductSection.update.mock.calls[0][0];
     expect(updateArg.where).toEqual({ id: 5 });
     expect(updateArg.data).not.toHaveProperty("slug");
+
+    prismaMock.globalProductSection.findUnique.mockResolvedValue(null);
+    const missing = await request(app)
+      .delete("/api/admin/super/sections/999")
+      .set("Cookie", authCookie(1));
+    expect(missing.status).toBe(404);
   });
 
-  it("returns 404 for cross-shop section access", async () => {
-    mockAuthed(makeShopUser());
-    prismaMock.productSection.findFirst.mockResolvedValue(null);
-
-    const res = await request(app)
-      .delete("/api/shop/sections/999")
-      .set("Cookie", authCookie(10));
-
-    expect(res.status).toBe(404);
-    expect(prismaMock.productSection.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 999, shopId: 7 } }),
-    );
-  });
-
-  it("forbids super admin and missing permission", async () => {
+  it("forbids super admin on shop endpoint and missing permission on shop read", async () => {
     mockAuthed(makeSuperAdmin());
     const superRes = await request(app)
       .get("/api/shop/sections")
@@ -258,7 +313,14 @@ describe("Variant options", () => {
         { id: 2, attribute: "color", isActive: false },
       ])
       .mockResolvedValueOnce([
-        { id: 1, shopId: 7, attribute: "size", name: "S", slug: "s", isActive: true },
+        {
+          id: 1,
+          shopId: 7,
+          attribute: "size",
+          name: "S",
+          slug: "s",
+          isActive: true,
+        },
       ]);
 
     const res = await request(app)
@@ -266,7 +328,13 @@ describe("Variant options", () => {
       .set("Cookie", authCookie(10));
 
     expect(res.status).toBe(200);
-    expect(res.body.data.counts).toEqual({ total: 2, sizes: 1, colors: 1, active: 1, inactive: 1 });
+    expect(res.body.data.counts).toEqual({
+      total: 2,
+      sizes: 1,
+      colors: 1,
+      active: 1,
+      inactive: 1,
+    });
     expect(prismaMock.variantOption.findMany.mock.calls[1][0].where).toEqual(
       expect.objectContaining({ shopId: 7, attribute: "size", isActive: true }),
     );
@@ -276,7 +344,12 @@ describe("Variant options", () => {
     mockAuthed(makeShopUser());
     prismaMock.variantOption.findFirst.mockResolvedValueOnce(null);
     prismaMock.variantOption.create.mockResolvedValue({
-      id: 3, shopId: 7, attribute: "size", name: "M", slug: "m", isActive: true,
+      id: 3,
+      shopId: 7,
+      attribute: "size",
+      name: "M",
+      slug: "m",
+      isActive: true,
     });
 
     const createRes = await request(app)
@@ -285,7 +358,13 @@ describe("Variant options", () => {
       .send({ attribute: "size", name: "M", isActive: true });
     expect(createRes.status).toBe(201);
     expect(prismaMock.variantOption.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ shopId: 7, attribute: "size", slug: "m" }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          shopId: 7,
+          attribute: "size",
+          slug: "m",
+        }),
+      }),
     );
 
     prismaMock.variantOption.findFirst.mockResolvedValueOnce({ id: 3 });
@@ -294,14 +373,21 @@ describe("Variant options", () => {
       .set("Cookie", authCookie(10))
       .send({ attribute: "size", name: "M" });
     expect(dupRes.status).toBe(409);
-    expect(dupRes.body.message).toBe("This option already exists for this attribute.");
+    expect(dupRes.body.message).toBe(
+      "This option already exists for this attribute.",
+    );
   });
 
   it("updates option name/isActive only and enforces tenant scope", async () => {
     mockAuthed(makeShopUser());
     prismaMock.variantOption.findFirst.mockResolvedValue({ id: 2 });
     prismaMock.variantOption.update.mockResolvedValue({
-      id: 2, shopId: 7, attribute: "color", name: "Navy", slug: "blue", isActive: false,
+      id: 2,
+      shopId: 7,
+      attribute: "color",
+      name: "Navy",
+      slug: "blue",
+      isActive: false,
     });
 
     const res = await request(app)
@@ -345,7 +431,14 @@ describe("Product variants list", () => {
           price: 100,
           stock: 0,
           updatedAt: new Date("2026-01-01T00:00:00Z"),
-          product: { id: 10, name: "Polo", slug: "polo", isActive: true, isBlocked: false, currentPrice: 120 },
+          product: {
+            id: 10,
+            name: "Polo",
+            slug: "polo",
+            isActive: true,
+            isBlocked: false,
+            currentPrice: 120,
+          },
         },
       ])
       .mockResolvedValueOnce([
@@ -370,7 +463,11 @@ describe("Product variants list", () => {
       outOfStockVariants: 1,
       totalVariantStock: 5,
     });
-    expect(res.body.data.items[0]).toMatchObject({ productName: "Polo", parentPrice: 120, stock: 0 });
+    expect(res.body.data.items[0]).toMatchObject({
+      productName: "Polo",
+      parentPrice: 120,
+      stock: 0,
+    });
   });
 });
 
@@ -386,15 +483,17 @@ describe("Default catalog seeding and super catalog options", () => {
       .send({ name: "New Shop", status: "active", division: "Chattogram" });
 
     expect(res.status).toBe(201);
-    expect(txMock.productSection.createMany).toHaveBeenCalledWith(
-      expect.objectContaining({ skipDuplicates: true, data: expect.arrayContaining([expect.objectContaining({ shopId: 77, slug: "flash-sale" })]) }),
-    );
+    expect(txMock.productSection.createMany).not.toHaveBeenCalled();
     expect(txMock.variantOption.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
         skipDuplicates: true,
         data: expect.arrayContaining([
           expect.objectContaining({ shopId: 77, attribute: "size", slug: "s" }),
-          expect.objectContaining({ shopId: 77, attribute: "color", slug: "red" }),
+          expect.objectContaining({
+            shopId: 77,
+            attribute: "color",
+            slug: "red",
+          }),
         ]),
       }),
     );
@@ -412,7 +511,11 @@ describe("Default catalog seeding and super catalog options", () => {
 
   it("seeds default sections/options during registration", async () => {
     prismaMock.user.findFirst.mockResolvedValue(null);
-    prismaMock.role.findUnique.mockResolvedValue({ id: 2, name: "shop_admin", scope: "shop" });
+    prismaMock.role.findUnique.mockResolvedValue({
+      id: 2,
+      name: "shop_admin",
+      scope: "shop",
+    });
 
     const res = await request(app).post("/api/auth/register").send({
       shopName: "My Shop",
@@ -423,20 +526,30 @@ describe("Default catalog seeding and super catalog options", () => {
     });
 
     expect(res.status).toBe(201);
-    expect(txMock.productSection.createMany).toHaveBeenCalled();
+    expect(txMock.productSection.createMany).not.toHaveBeenCalled();
     expect(txMock.variantOption.createMany).toHaveBeenCalled();
     expect(txMock.expenseHead.createMany).toHaveBeenCalled();
   });
 
-  it("returns sections and variant options in super catalog-options", async () => {
+  it("returns global taxonomy and shop variant options in super catalog-options", async () => {
     mockAuthed(makeSuperAdmin());
     prismaMock.shop.findUnique.mockResolvedValue({ id: 7 });
-    prismaMock.brand.findMany.mockResolvedValue([{ id: 1, name: "B", slug: "b" }]);
-    prismaMock.category.findMany.mockResolvedValue([{ id: 2, name: "C", slug: "c", parentId: null }]);
-    prismaMock.productSection.findMany.mockResolvedValue([{ id: 3, name: "Flash Sale", slug: "flash-sale" }]);
+    prismaMock.globalBrand.findMany.mockResolvedValue([
+      { id: 1, name: "B", slug: "b" },
+    ]);
+    prismaMock.globalCategory.findMany.mockResolvedValue([
+      { id: 2, name: "C", slug: "c", parentId: null },
+    ]);
+    prismaMock.globalProductSection.findMany.mockResolvedValue([
+      { id: 3, name: "Flash Sale", slug: "flash-sale" },
+    ]);
     prismaMock.variantOption.findMany
-      .mockResolvedValueOnce([{ id: 4, name: "S", slug: "s", attribute: "size" }])
-      .mockResolvedValueOnce([{ id: 5, name: "Red", slug: "red", attribute: "color" }]);
+      .mockResolvedValueOnce([
+        { id: 4, name: "S", slug: "s", attribute: "size" },
+      ])
+      .mockResolvedValueOnce([
+        { id: 5, name: "Red", slug: "red", attribute: "color" },
+      ]);
 
     const res = await request(app)
       .get("/api/admin/super/shops/7/catalog-options")

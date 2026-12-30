@@ -98,6 +98,15 @@ const SuperAdminRechargesPage = lazy(
 const SuperAdminOwnershipPage = lazy(
   () => import("./admin/pages/super-admin/OwnershipPage")
 )
+const SuperAdminBrandsPage = lazy(
+  () => import("./admin/pages/super-admin/BrandsPage")
+)
+const SuperAdminCategoriesPage = lazy(
+  () => import("./admin/pages/super-admin/CategoriesPage")
+)
+const SuperAdminSectionsPage = lazy(
+  () => import("./admin/pages/super-admin/SectionsPage")
+)
 
 // Shop pages (existing)
 const DashboardPage = lazy(() => import("./admin/pages/DashboardPage"))
@@ -274,6 +283,9 @@ export function App() {
               <Route path="roles" element={<SuperAdminRolesPage />} />
               <Route path="shops" element={<SuperAdminShopsPage />} />
               <Route path="shops/all" element={<SuperAdminAllShopsPage />} />
+              <Route path="brands" element={<SuperAdminBrandsPage />} />
+              <Route path="categories" element={<SuperAdminCategoriesPage />} />
+              <Route path="sections" element={<SuperAdminSectionsPage />} />
               <Route path="orders" element={<SuperAdminOrdersPage />} />
               <Route
                 path="orders/new"

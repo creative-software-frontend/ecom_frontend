@@ -30,6 +30,20 @@ import {
 import { getSuperAdminSidebarStats } from "../controllers/adminSuperSidebarStats.controller.js";
 import { getShopCatalogOptions } from "../controllers/adminSuperCatalog.controller.js";
 import {
+  createGlobalBrand,
+  createGlobalCategory,
+  createGlobalSection,
+  deleteGlobalBrand,
+  deleteGlobalCategory,
+  deleteGlobalSection,
+  listGlobalBrands,
+  listGlobalCategories,
+  listGlobalSections,
+  updateGlobalBrand,
+  updateGlobalCategory,
+  updateGlobalSection,
+} from "../controllers/adminSuperGlobalCatalog.controller.js";
+import {
   getShopMarketingSettings,
   getShopSmsGateway,
   listShopCourierAccounts,
@@ -108,15 +122,28 @@ router.get("/shops", listShops);
 router.post("/shops", createShop);
 router.patch("/shops/:id", updateShop);
 
-// Catalog options for the super-admin product form (read-only, per shop)
+// Catalog options for the super-admin product form (global taxonomy + shop variants)
 router.get("/shops/:id/catalog-options", getShopCatalogOptions);
+
+// Global catalog taxonomy — Super Admin only
+router.get("/brands", listGlobalBrands);
+router.post("/brands", createGlobalBrand);
+router.put("/brands/:id", updateGlobalBrand);
+router.delete("/brands/:id", deleteGlobalBrand);
+
+router.get("/categories", listGlobalCategories);
+router.post("/categories", createGlobalCategory);
+router.put("/categories/:id", updateGlobalCategory);
+router.delete("/categories/:id", deleteGlobalCategory);
+
+router.get("/sections", listGlobalSections);
+router.post("/sections", createGlobalSection);
+router.put("/sections/:id", updateGlobalSection);
+router.delete("/sections/:id", deleteGlobalSection);
 
 // Platform-controlled courier credential locks (no secrets in responses)
 router.get("/shops/:id/courier-accounts", listShopCourierAccounts);
-router.patch(
-  "/shops/:id/courier-accounts/:slug/lock",
-  setShopCourierLock,
-);
+router.patch("/shops/:id/courier-accounts/:slug/lock", setShopCourierLock);
 
 // Platform-controlled SMS gateway credential locks
 router.get("/shops/:id/sms-gateway", getShopSmsGateway);

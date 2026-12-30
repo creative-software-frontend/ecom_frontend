@@ -59,8 +59,8 @@ model Product {
   reviews        Review[]
   landingPages   LandingPage[]
   aiContentItems AiContentItem[]
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   @@unique([shopId, slug])
   @@index([slug])
@@ -81,8 +81,8 @@ model ProductVariant {
 
   product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   orderItems OrderItem[]
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
 
   @@unique([productId, size, color])
   @@index([productId])
@@ -149,6 +149,54 @@ model ProductSection {
   @@map("product_sections")
 }
 
+// ==================================================================
+// Global platform catalog taxonomy — managed by Super Admin only.
+// Kept separate from legacy shop-scoped tables so rollback is lossless.
+// ==================================================================
+
+model GlobalBrand {
+  id          Int      @id @default(autoincrement())
+  name        String
+  slug        String   @unique
+  logoUrl     String?  @map("logo_url") @db.Text
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("global_brands")
+}
+
+model GlobalCategory {
+  id          Int              @id @default(autoincrement())
+  parentId    Int?             @map("parent_id")
+  name        String
+  slug        String           @unique
+  description String?          @db.Text
+  isActive    Boolean          @default(true) @map("is_active")
+  parent      GlobalCategory?  @relation("GlobalCategoryToSubcategory", fields: [parentId], references: [id], onDelete: Restrict)
+  children    GlobalCategory[] @relation("GlobalCategoryToSubcategory")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@index([parentId, isActive])
+  @@map("global_categories")
+}
+
+model GlobalProductSection {
+  id          Int      @id @default(autoincrement())
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("global_product_sections")
+}
+
 model VariantOption {
   id        Int      @id @default(autoincrement())
   shopId    Int      @map("shop_id")
@@ -194,9 +242,9 @@ model ExpenseVoucher {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  shop      Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  head      ExpenseHead @relation(fields: [headId], references: [id], onDelete: Restrict)
-  createdBy User?       @relation("ExpenseVoucherCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  head          ExpenseHead    @relation(fields: [headId], references: [id], onDelete: Restrict)
+  createdBy     User?          @relation("ExpenseVoucherCreator", fields: [createdById], references: [id], onDelete: SetNull)
   metaAdExpense MetaAdExpense?
 
   @@index([shopId, expenseDate])
@@ -244,7 +292,6 @@ model Order {
   @@map("orders")
 }
 
-
 model LandingPage {
   id             Int      @id @default(autoincrement())
   shopId         Int      @map("shop_id")
@@ -269,6 +316,7 @@ model LandingPage {
   @@index([productId])
   @@map("landing_pages")
 }
+
 model OrderItem {
   id           Int             @id @default(autoincrement())
   orderId      Int             @map("order_id")
@@ -303,37 +351,37 @@ model Review {
 }
 
 model User {
-  id                    Int               @id @default(autoincrement())
-  email                 String            @unique
-  passwordHash          String            @map("password_hash")
-  name                  String            @default("Admin")
-  mobile                String?           @unique
-  roleId                Int               @map("role_id")
-  shopId                Int?              @map("shop_id")
-  status                String            @default("active")
-  emailVerifiedAt       DateTime?         @map("email_verified_at")
-  mobileVerifiedAt      DateTime?         @map("mobile_verified_at")
-  lastLoginAt           DateTime?         @map("last_login_at")
-  role                  Role              @relation(fields: [roleId], references: [id])
-  shop                  Shop?             @relation(fields: [shopId], references: [id])
-  auditLogs              AuditLog[]
-  newsPosts              News[]
-  assignedOrders         Order[]           @relation("OrderAssignee")
-  createdSupportTickets  SupportTicket[]   @relation("SupportTicketCreator")
-  supportMessages        SupportMessage[]  @relation("SupportMessageSender")
-  submittedRecharges     RechargeRequest[] @relation("RechargeSubmittedBy")
-  reviewedRecharges      RechargeRequest[] @relation("RechargeReviewedBy")
-  reviewedDemoRequests   DemoRequest[]     @relation("DemoRequestReviewedBy")
-  createdExpenseVouchers ExpenseVoucher[] @relation("ExpenseVoucherCreator")
-  submittedOwnerships    ShopOwnership[]   @relation("OwnershipSubmittedBy")
-  reviewedOwnerships     ShopOwnership[]   @relation("OwnershipReviewedBy")
-  refreshTokens         RefreshToken[]
+  id                         Int                 @id @default(autoincrement())
+  email                      String              @unique
+  passwordHash               String              @map("password_hash")
+  name                       String              @default("Admin")
+  mobile                     String?             @unique
+  roleId                     Int                 @map("role_id")
+  shopId                     Int?                @map("shop_id")
+  status                     String              @default("active")
+  emailVerifiedAt            DateTime?           @map("email_verified_at")
+  mobileVerifiedAt           DateTime?           @map("mobile_verified_at")
+  lastLoginAt                DateTime?           @map("last_login_at")
+  role                       Role                @relation(fields: [roleId], references: [id])
+  shop                       Shop?               @relation(fields: [shopId], references: [id])
+  auditLogs                  AuditLog[]
+  newsPosts                  News[]
+  assignedOrders             Order[]             @relation("OrderAssignee")
+  createdSupportTickets      SupportTicket[]     @relation("SupportTicketCreator")
+  supportMessages            SupportMessage[]    @relation("SupportMessageSender")
+  submittedRecharges         RechargeRequest[]   @relation("RechargeSubmittedBy")
+  reviewedRecharges          RechargeRequest[]   @relation("RechargeReviewedBy")
+  reviewedDemoRequests       DemoRequest[]       @relation("DemoRequestReviewedBy")
+  createdExpenseVouchers     ExpenseVoucher[]    @relation("ExpenseVoucherCreator")
+  submittedOwnerships        ShopOwnership[]     @relation("OwnershipSubmittedBy")
+  reviewedOwnerships         ShopOwnership[]     @relation("OwnershipReviewedBy")
+  refreshTokens              RefreshToken[]
   assignedInboxConversations InboxConversation[] @relation("InboxConversationAssignee")
   sentInboxMessages          InboxMessage[]      @relation("InboxMessageSender")
   inboxTeamMemberships       InboxTeamMember[]
   oauthSessions              OAuthSession[]
-  createdAt             DateTime          @default(now()) @map("created_at")
-  updatedAt             DateTime          @updatedAt @map("updated_at")
+  createdAt                  DateTime            @default(now()) @map("created_at")
+  updatedAt                  DateTime            @updatedAt @map("updated_at")
 
   @@map("users")
 }
@@ -529,18 +577,18 @@ model PlatformSmsConfig {
 // ==================================================================
 
 model PlatformOAuthConfig {
-  id                         Int       @id @default(1)
-  publicBaseUrl              String?   @map("public_base_url") @db.VarChar(255)
-  metaEnabled                Boolean   @default(false) @map("meta_enabled")
-  metaAppId                  String?   @map("meta_app_id") @db.VarChar(120)
-  metaAppSecretEncrypted     String?   @map("meta_app_secret_encrypted") @db.Text
-  metaGraphVersion           String    @default("v21.0") @map("meta_graph_version") @db.VarChar(20)
-  tiktokEnabled              Boolean   @default(false) @map("tiktok_enabled")
-  tiktokClientKey            String?   @map("tiktok_client_key") @db.VarChar(120)
+  id                          Int      @id @default(1)
+  publicBaseUrl               String?  @map("public_base_url") @db.VarChar(255)
+  metaEnabled                 Boolean  @default(false) @map("meta_enabled")
+  metaAppId                   String?  @map("meta_app_id") @db.VarChar(120)
+  metaAppSecretEncrypted      String?  @map("meta_app_secret_encrypted") @db.Text
+  metaGraphVersion            String   @default("v21.0") @map("meta_graph_version") @db.VarChar(20)
+  tiktokEnabled               Boolean  @default(false) @map("tiktok_enabled")
+  tiktokClientKey             String?  @map("tiktok_client_key") @db.VarChar(120)
   tiktokClientSecretEncrypted String?  @map("tiktok_client_secret_encrypted") @db.Text
-  tiktokScopes               String    @default("user.info.basic") @map("tiktok_scopes") @db.VarChar(255)
-  createdAt                  DateTime  @default(now()) @map("created_at")
-  updatedAt                  DateTime  @updatedAt @map("updated_at")
+  tiktokScopes                String   @default("user.info.basic") @map("tiktok_scopes") @db.VarChar(255)
+  createdAt                   DateTime @default(now()) @map("created_at")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
 
   @@map("platform_oauth_config")
 }
@@ -879,19 +927,19 @@ model CourierShipment {
 }
 
 model Shop {
-  id          Int       @id @default(autoincrement())
-  name        String
-  slug        String    @unique
-  status      String    @default("active")
+  id              Int       @id @default(autoincrement())
+  name            String
+  slug            String    @unique
+  status          String    @default("active")
   apiKeyHash      String?   @unique @map("api_key_hash") @db.Char(64)
   apiKeyPreview   String?   @map("api_key_preview") @db.VarChar(24)
   apiKeyUpdatedAt DateTime? @map("api_key_updated_at")
-  division    String    @default("Dhaka")
-  ownerName   String?   @map("owner_name")
-  trialEndsAt DateTime? @map("trial_ends_at")
-  expiryDate  DateTime? @map("expiry_date")
-  mobile      String?
-  address     String?   @db.Text
+  division        String    @default("Dhaka")
+  ownerName       String?   @map("owner_name")
+  trialEndsAt     DateTime? @map("trial_ends_at")
+  expiryDate      DateTime? @map("expiry_date")
+  mobile          String?
+  address         String?   @db.Text
 
   accountBalance Decimal @default(0.00) @map("account_balance") @db.Decimal(12, 2)
   smsBalance     Decimal @default(0.00) @map("sms_balance") @db.Decimal(12, 2)
@@ -903,48 +951,48 @@ model Shop {
   recharges RechargeRequest[]
   ownership ShopOwnership?
 
-  products           Product[]
-  brands             Brand[]
-  categories         Category[]
-  sections           ProductSection[]
-  variantOptions     VariantOption[]
-  expenseHeads       ExpenseHead[]
-  expenseVouchers    ExpenseVoucher[]
-  smsTemplates       SmsTemplate[]
-  orders             Order[]
-  coupons            Coupon[]
-  pages              Page[]
-  landingPages       LandingPage[]
-  supportTickets     SupportTicket[]
-  courierSettings    CourierSettings?
-  courierAccounts    CourierAccount[]
-  courierShipments   CourierShipment[]
-  smsLogs            SmsLog[]
-  smsGatewayAccount  SmsGatewayAccount?
-  storeSettings      StoreSettings?
-  storefrontSettings StorefrontSettings?
-  orderSettings      OrderSettings?
-  marketingSettings  MarketingSettings?
-  banners            Banner[]
-  aiStudioSettings   AiStudioSettings?
-  aiContentItems     AiContentItem[]
-  aiGenerationUsages AiGenerationUsage[]
-  aiIdeaDismissals   AiIdeaDismissal[]
+  products             Product[]
+  brands               Brand[]
+  categories           Category[]
+  sections             ProductSection[]
+  variantOptions       VariantOption[]
+  expenseHeads         ExpenseHead[]
+  expenseVouchers      ExpenseVoucher[]
+  smsTemplates         SmsTemplate[]
+  orders               Order[]
+  coupons              Coupon[]
+  pages                Page[]
+  landingPages         LandingPage[]
+  supportTickets       SupportTicket[]
+  courierSettings      CourierSettings?
+  courierAccounts      CourierAccount[]
+  courierShipments     CourierShipment[]
+  smsLogs              SmsLog[]
+  smsGatewayAccount    SmsGatewayAccount?
+  storeSettings        StoreSettings?
+  storefrontSettings   StorefrontSettings?
+  orderSettings        OrderSettings?
+  marketingSettings    MarketingSettings?
+  banners              Banner[]
+  aiStudioSettings     AiStudioSettings?
+  aiContentItems       AiContentItem[]
+  aiGenerationUsages   AiGenerationUsage[]
+  aiIdeaDismissals     AiIdeaDismissal[]
   metaAdsSettings      MetaAdsSettings?
   metaAdsAccountLimits MetaAdsAccountLimits?
   metaAdCampaigns      MetaAdCampaign[]
   metaAdCreatives      MetaAdCreative[]
   metaAdExpenses       MetaAdExpense[]
-  inboxChannels      InboxChannel[]
-  inboxConversations InboxConversation[]
-  inboxMessages      InboxMessage[]
-  inboxAiAgents      InboxAiAgent[]
-  inboxTeams         InboxTeam[]
-  inboxTeamMembers   InboxTeamMember[]
-  inboxTeamChannels  InboxTeamChannel[]
-  oauthSessions      OAuthSession[]
-  createdAt          DateTime            @default(now()) @map("created_at")
-  updatedAt          DateTime            @updatedAt @map("updated_at")
+  inboxChannels        InboxChannel[]
+  inboxConversations   InboxConversation[]
+  inboxMessages        InboxMessage[]
+  inboxAiAgents        InboxAiAgent[]
+  inboxTeams           InboxTeam[]
+  inboxTeamMembers     InboxTeamMember[]
+  inboxTeamChannels    InboxTeamChannel[]
+  oauthSessions        OAuthSession[]
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
 
   @@map("shops")
 }
@@ -1152,22 +1200,22 @@ model AiIdeaDismissal {
 // ==================================================================
 
 model MetaAdsSettings {
-  id                Int       @id @default(autoincrement())
-  shopId            Int       @unique @map("shop_id")
-  connected         Boolean   @default(false)
-  accountName       String    @default("") @map("account_name") @db.VarChar(150)
-  adAccountId       String    @default("") @map("ad_account_id") @db.VarChar(80)
-  usdRate           Decimal   @default(122.0000) @map("usd_rate") @db.Decimal(10, 4)
-  targetRealCpaBdt  Int       @default(350) @map("target_real_cpa_bdt")
-  syncFrequency     String    @default("hourly") @map("sync_frequency") @db.VarChar(30) // "hourly" | "every_6_hours" | "manual"
-  attributionWindow      String    @default("7d_click_1d_view") @map("attribution_window") @db.VarChar(30) // "7d_click_1d_view" | "1d_click"
-  accessTokenEncrypted   String?   @map("access_token_encrypted") @db.Text
-  tokenExpiresAt         DateTime? @map("token_expires_at")
-  connectionMode         String    @default("manual") @map("connection_mode") @db.VarChar(20) // "manual" | "oauth"
-  lastSyncedAt           DateTime? @map("last_synced_at")
-  shop                   Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  id                   Int       @id @default(autoincrement())
+  shopId               Int       @unique @map("shop_id")
+  connected            Boolean   @default(false)
+  accountName          String    @default("") @map("account_name") @db.VarChar(150)
+  adAccountId          String    @default("") @map("ad_account_id") @db.VarChar(80)
+  usdRate              Decimal   @default(122.0000) @map("usd_rate") @db.Decimal(10, 4)
+  targetRealCpaBdt     Int       @default(350) @map("target_real_cpa_bdt")
+  syncFrequency        String    @default("hourly") @map("sync_frequency") @db.VarChar(30) // "hourly" | "every_6_hours" | "manual"
+  attributionWindow    String    @default("7d_click_1d_view") @map("attribution_window") @db.VarChar(30) // "7d_click_1d_view" | "1d_click"
+  accessTokenEncrypted String?   @map("access_token_encrypted") @db.Text
+  tokenExpiresAt       DateTime? @map("token_expires_at")
+  connectionMode       String    @default("manual") @map("connection_mode") @db.VarChar(20) // "manual" | "oauth"
+  lastSyncedAt         DateTime? @map("last_synced_at")
+  shop                 Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
 
   @@map("meta_ads_settings")
 }
@@ -1280,24 +1328,24 @@ model MetaAdExpense {
 // ==================================================================
 
 model InboxChannel {
-  id                   Int                 @id @default(autoincrement())
-  shopId               Int                 @map("shop_id")
-  type                 String              @db.VarChar(20) // "messenger" | "instagram" | "whatsapp" | "tiktok" | "website" | "telegram"
-  name                 String              @db.VarChar(120)
-  handle               String              @db.VarChar(150)
-  externalId           String?             @map("external_id") @db.VarChar(150)
-  status               String              @default("connected") @db.VarChar(20) // "connected" | "disconnected"
-  accessTokenEncrypted String?             @map("access_token_encrypted") @db.Text
-  refreshTokenEncrypted String?            @map("refresh_token_encrypted") @db.Text
-  tokenExpiresAt       DateTime?           @map("token_expires_at")
-  connectionMode       String              @default("manual") @map("connection_mode") @db.VarChar(20) // "manual" | "oauth"
-  metadataJson         Json?               @map("metadata_json")
-  webhookUrl           String?             @map("webhook_url") @db.VarChar(500)
-  shop                 Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  conversations        InboxConversation[]
-  teamLinks            InboxTeamChannel[]
-  createdAt            DateTime            @default(now()) @map("created_at")
-  updatedAt            DateTime            @updatedAt @map("updated_at")
+  id                    Int                 @id @default(autoincrement())
+  shopId                Int                 @map("shop_id")
+  type                  String              @db.VarChar(20) // "messenger" | "instagram" | "whatsapp" | "tiktok" | "website" | "telegram"
+  name                  String              @db.VarChar(120)
+  handle                String              @db.VarChar(150)
+  externalId            String?             @map("external_id") @db.VarChar(150)
+  status                String              @default("connected") @db.VarChar(20) // "connected" | "disconnected"
+  accessTokenEncrypted  String?             @map("access_token_encrypted") @db.Text
+  refreshTokenEncrypted String?             @map("refresh_token_encrypted") @db.Text
+  tokenExpiresAt        DateTime?           @map("token_expires_at")
+  connectionMode        String              @default("manual") @map("connection_mode") @db.VarChar(20) // "manual" | "oauth"
+  metadataJson          Json?               @map("metadata_json")
+  webhookUrl            String?             @map("webhook_url") @db.VarChar(500)
+  shop                  Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  conversations         InboxConversation[]
+  teamLinks             InboxTeamChannel[]
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
 
   @@index([shopId, type])
   @@index([shopId, status])

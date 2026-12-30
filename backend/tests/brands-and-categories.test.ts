@@ -4,16 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = {
   user: { findUnique: vi.fn() },
-  brand: {
+  globalBrand: {
     findMany: vi.fn(),
-    findFirst: vi.fn(),
+    findUnique: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
   },
-  category: {
+  globalCategory: {
     findMany: vi.fn(),
-    findFirst: vi.fn(),
+    findUnique: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
@@ -35,6 +35,22 @@ function authCookie(userId: number): string {
   return `admin_token=${token}`;
 }
 
+const superAdmin = {
+  id: 1,
+  email: "super@dzkom.com",
+  name: "Super Admin",
+  status: "active",
+  shopId: null,
+  roleId: 1,
+  role: {
+    id: 1,
+    name: "super_admin",
+    displayName: "Super Admin",
+    permissions: { "*": ["*"] },
+  },
+  shop: null,
+};
+
 const shopAdmin = {
   id: 10,
   email: "owner@shop42.com",
@@ -51,45 +67,126 @@ const shopAdmin = {
   shop: { id: 42, name: "Shop 42", slug: "shop-42", status: "active" },
 };
 
-const readOnlyUser = {
+const noProductPermUser = {
   ...shopAdmin,
-  id: 11,
+  id: 12,
   role: {
     id: 4,
-    name: "viewer",
-    displayName: "Viewer",
-    permissions: { products: ["read"] },
+    name: "staff",
+    displayName: "Staff",
+    permissions: { orders: ["read"] },
   },
 };
 
-describe("Shop Brands & Categories CRUD, slug locks & hierarchy rules", () => {
+describe("Global Brands & Categories (Super Admin CRUD, Shop Admin read-only)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
+    prismaMock.user.findUnique.mockResolvedValue(superAdmin);
   });
 
-  it("enforces RBAC on brand creation and returns 409 on duplicate shop slug", async () => {
-    prismaMock.user.findUnique.mockResolvedValueOnce(readOnlyUser);
-    const forbidden = await request(app)
-      .post("/api/shop/brands")
-      .set("Cookie", authCookie(11))
-      .send({ name: "Nike" });
-    expect(forbidden.status).toBe(403);
+  it("allows shop admin to read global brands & categories with shop-scoped product counts", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
+    prismaMock.globalBrand.findMany
+      .mockResolvedValueOnce([{ id: 1, name: "Nike", isActive: true }])
+      .mockResolvedValueOnce([
+        {
+          id: 1,
+          name: "Nike",
+          slug: "nike",
+          logoUrl: null,
+          description: null,
+          isActive: true,
+        },
+      ]);
+    prismaMock.product.groupBy.mockResolvedValueOnce([
+      { brandName: "Nike", _count: { _all: 4 } },
+    ]);
 
-    prismaMock.brand.findFirst.mockResolvedValueOnce({ id: 5 });
+    const brandRes = await request(app)
+      .get("/api/shop/brands")
+      .set("Cookie", authCookie(10));
+
+    expect(brandRes.status).toBe(200);
+    expect(prismaMock.product.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { shopId: 42 } }),
+    );
+    expect(brandRes.body.data.items[0]).toMatchObject({
+      name: "Nike",
+      productCount: 4,
+    });
+
+    prismaMock.globalCategory.findMany
+      .mockResolvedValueOnce([
+        { id: 10, name: "Fashion", parentId: null, isActive: true },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 10,
+          name: "Fashion",
+          slug: "fashion",
+          parentId: null,
+          description: null,
+          isActive: true,
+          parent: null,
+          _count: { children: 0 },
+        },
+      ]);
+    prismaMock.product.groupBy
+      .mockResolvedValueOnce([{ category: "Fashion", _count: { _all: 2 } }])
+      .mockResolvedValueOnce([]);
+
+    const catRes = await request(app)
+      .get("/api/shop/categories")
+      .set("Cookie", authCookie(10));
+
+    expect(catRes.status).toBe(200);
+    expect(catRes.body.data.items[0]).toMatchObject({
+      name: "Fashion",
+      productCount: 2,
+    });
+  });
+
+  it("blocks shop admin writes on brands & categories and blocks missing permission reads", async () => {
+    prismaMock.user.findUnique.mockResolvedValue(shopAdmin);
+
+    for (const [method, url] of [
+      ["post", "/api/shop/brands"],
+      ["put", "/api/shop/brands/1"],
+      ["delete", "/api/shop/brands/1"],
+      ["post", "/api/shop/categories"],
+      ["put", "/api/shop/categories/1"],
+      ["delete", "/api/shop/categories/1"],
+      ["get", "/api/admin/super/brands"],
+      ["post", "/api/admin/super/brands"],
+      ["get", "/api/admin/super/categories"],
+      ["post", "/api/admin/super/categories"],
+    ] as const) {
+      const res = await request(app)
+        [method](url)
+        .set("Cookie", authCookie(10))
+        .send({ name: "Test" });
+      expect(res.status, `${method.toUpperCase()} ${url}`).toBe(403);
+    }
+
+    prismaMock.user.findUnique.mockResolvedValueOnce(noProductPermUser);
+    const forbiddenRead = await request(app)
+      .get("/api/shop/brands")
+      .set("Cookie", authCookie(12));
+    expect(forbiddenRead.status).toBe(403);
+  });
+
+  it("enforces unique global brand slug, locks slug on update, and returns 404 when missing", async () => {
+    prismaMock.globalBrand.findUnique.mockResolvedValueOnce({ id: 5 });
     const dup = await request(app)
-      .post("/api/shop/brands")
-      .set("Cookie", authCookie(10))
+      .post("/api/admin/super/brands")
+      .set("Cookie", authCookie(1))
       .send({ name: "Nike" });
     expect(dup.status).toBe(409);
-    expect(prismaMock.brand.create).not.toHaveBeenCalled();
-  });
+    expect(prismaMock.globalBrand.create).not.toHaveBeenCalled();
 
-  it("keeps brand slug locked on update and returns 404 for cross-shop brand", async () => {
-    prismaMock.brand.findFirst.mockResolvedValueOnce({ id: 5 });
-    prismaMock.brand.update.mockResolvedValueOnce({
+    prismaMock.globalBrand.findUnique.mockResolvedValueOnce({ id: 5 });
+    prismaMock.globalBrand.update.mockResolvedValueOnce({
       id: 5,
-      shopId: 42,
       name: "Nike BD",
       slug: "nike",
       logoUrl: null,
@@ -98,59 +195,55 @@ describe("Shop Brands & Categories CRUD, slug locks & hierarchy rules", () => {
     });
 
     const updated = await request(app)
-      .put("/api/shop/brands/5")
-      .set("Cookie", authCookie(10))
+      .put("/api/admin/super/brands/5")
+      .set("Cookie", authCookie(1))
       .send({ name: "Nike BD", slug: "hacked-slug" });
 
     expect(updated.status).toBe(200);
-    const updateArg = prismaMock.brand.update.mock.calls[0]?.[0] as {
+    const updateArg = prismaMock.globalBrand.update.mock.calls[0]?.[0] as {
       data: Record<string, unknown>;
     };
     expect(updateArg.data.slug).toBeUndefined();
 
-    prismaMock.brand.findFirst.mockResolvedValueOnce(null);
-    const crossShop = await request(app)
-      .delete("/api/shop/brands/999")
-      .set("Cookie", authCookie(10));
-    expect(crossShop.status).toBe(404);
+    prismaMock.globalBrand.findUnique.mockResolvedValueOnce(null);
+    const missing = await request(app)
+      .delete("/api/admin/super/brands/999")
+      .set("Cookie", authCookie(1));
+    expect(missing.status).toBe(404);
   });
 
-  it("prevents 3rd-level category nesting and blocks deleting categories with children", async () => {
-    // Parent is already a subcategory -> 422
-    prismaMock.category.findFirst.mockResolvedValueOnce({
+  it("prevents 3rd-level global category nesting and blocks deleting categories with children", async () => {
+    prismaMock.globalCategory.findUnique.mockResolvedValueOnce({
       id: 20,
       parentId: 10,
     });
     const deepNest = await request(app)
-      .post("/api/shop/categories")
-      .set("Cookie", authCookie(10))
+      .post("/api/admin/super/categories")
+      .set("Cookie", authCookie(1))
       .send({ name: "Grandchild", parentId: 20 });
     expect(deepNest.status).toBe(422);
     expect(deepNest.body.errors?.parentId).toMatch(/top-level/i);
 
-    // Self-parent on update -> 422
-    prismaMock.category.findFirst.mockResolvedValueOnce({
+    prismaMock.globalCategory.findUnique.mockResolvedValueOnce({
       id: 10,
-      shopId: 42,
       _count: { children: 0 },
     });
     const selfParent = await request(app)
-      .put("/api/shop/categories/10")
-      .set("Cookie", authCookie(10))
+      .put("/api/admin/super/categories/10")
+      .set("Cookie", authCookie(1))
       .send({ parentId: 10 });
     expect(selfParent.status).toBe(422);
 
-    // Deleting a parent with children -> 409
-    prismaMock.category.findFirst.mockResolvedValueOnce({
+    prismaMock.globalCategory.findUnique.mockResolvedValueOnce({
       id: 10,
       name: "Electronics",
       slug: "electronics",
       _count: { children: 2 },
     });
     const delParent = await request(app)
-      .delete("/api/shop/categories/10")
-      .set("Cookie", authCookie(10));
+      .delete("/api/admin/super/categories/10")
+      .set("Cookie", authCookie(1));
     expect(delParent.status).toBe(409);
-    expect(prismaMock.category.delete).not.toHaveBeenCalled();
+    expect(prismaMock.globalCategory.delete).not.toHaveBeenCalled();
   });
 });
