@@ -7,12 +7,13 @@ const MAX_SLUG_LENGTH = 120;
 function normalizeShopSlug(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase();
-  if (normalized.length === 0 || normalized.length > MAX_SLUG_LENGTH) return null;
+  if (normalized.length === 0 || normalized.length > MAX_SLUG_LENGTH)
+    return null;
   return normalized;
 }
 
 function extractApiKey(req: Request): string | null {
-  const headerKey = req.get("api-key")?.trim();
+  const headerKey = req.get("api-key")?.trim() || req.get("x-api-key")?.trim();
   if (headerKey) return headerKey;
 
   const authorization = req.get("authorization")?.trim();
