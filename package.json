@@ -2,10 +2,10 @@
   "name": "DZKOM-monorepo",
   "version": "1.0.0",
   "scripts": {
-    "build": "npm install && cd frontend && npm install && npm run build && cd ../backend && npm install && npx prisma generate && npm run build",
-    "build:frontend": "cd frontend && npm install && npm run build",
-    "build:backend": "cd backend && npm install",
-    "start": "cd backend && npm start",
+    "build": "node init && npm install && cd frontend && npm install && npm run build && cd ../backend && npm install && npx prisma generate && npm run build",
+    "build:frontend": "node init && cd frontend && npm install && npm run build",
+    "build:backend": "node init && cd backend && npm install",
+    "start": "node init && cd backend && npm start",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed"

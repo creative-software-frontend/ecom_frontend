@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type DragEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useForm, useFieldArray, Controller, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -8,12 +8,15 @@ import {
   Tag,
   Hash,
   Layers,
-  Search,
-  Image as ImageIcon,
+  GripVertical,
+  ImagePlus,
   Plus,
   X,
   Loader2,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Star,
 } from "lucide-react"
 import {
   productFormSchema,
@@ -27,8 +30,8 @@ import {
   FormToggle,
   FieldError,
 } from "../settings/SettingsField"
-import { RichTextToolbar } from "../settings/RichTextToolbar"
 import { InlineNotice } from "../common/InlineNotice"
+import { ImageUploadField } from "../common/ImageUploadField"
 import { uploadImage } from "../../api/uploadApi"
 import {
   IMAGE_ACCEPT_ATTRIBUTE,
@@ -58,7 +61,19 @@ import type {
 type CatalogSelectOption = CatalogOption & { isLegacy: boolean }
 type CategorySelectOption = CategoryOption & { isLegacy: boolean }
 
-const MAX_PRODUCT_IMAGES = 6
+const MAX_PRODUCT_IMAGES = 10
+const MAX_GALLERY_IMAGES = MAX_PRODUCT_IMAGES - 1
+
+function isFileDrag(event: DragEvent<HTMLElement>): boolean {
+  return event.dataTransfer.types.includes("Files")
+}
+
+function isOutsideTarget(event: DragEvent<HTMLElement>): boolean {
+  return !(
+    event.relatedTarget instanceof Node &&
+    event.currentTarget.contains(event.relatedTarget)
+  )
+}
 
 /**
  * Keep an existing product's text value selectable even when the matching
@@ -176,9 +191,17 @@ export function ProductForm({
 
   // Watch fields
   const imageValues = useWatch({ control, name: "images" }) || []
-  const imageInputRef = useRef<HTMLInputElement>(null)
+  const galleryInputRef = useRef<HTMLInputElement>(null)
+  const galleryInputId = useId()
   const [imageUploading, setImageUploading] = useState(false)
   const [imageUploadError, setImageUploadError] = useState<string | null>(null)
+  const [draggedGalleryIndex, setDraggedGalleryIndex] = useState<number | null>(
+    null
+  )
+  const [dragOverGalleryIndex, setDragOverGalleryIndex] = useState<
+    number | null
+  >(null)
+  const [galleryDragActive, setGalleryDragActive] = useState(false)
   const productType = useWatch({ control, name: "productType" })
   const enableStockAlert = useWatch({ control, name: "enableStockAlert" })
   const sellingPrice = useWatch({ control, name: "sellingPrice" }) || 0
@@ -193,6 +216,15 @@ export function ProductForm({
   const metaDescription = useWatch({ control, name: "metaDescription" })
   const categoryValue = useWatch({ control, name: "category" }) || ""
   const subcategoryValue = useWatch({ control, name: "subcategory" }) || ""
+
+  const primaryImage = imageValues[0] ?? null
+  const galleryImages = imageValues.slice(1)
+  const numberOrUndefined = (value: unknown) =>
+    value === "" || value === null || value === undefined
+      ? undefined
+      : Number(value)
+  const numberOrZero = (value: unknown) =>
+    value === "" || value === null || value === undefined ? 0 : Number(value)
 
   // Catalog options. Shop admins use the shop-scoped endpoints; super admins
   // load options for the shop currently selected in the form.
@@ -429,21 +461,40 @@ export function ProductForm({
     replaceVariants(generated)
   }
 
-  async function handleImageUpload(files: FileList | null) {
+  function setImages(next: string[]) {
+    setValue("images", next.slice(0, MAX_PRODUCT_IMAGES), {
+      shouldDirty: true,
+      shouldValidate: true,
+    })
+  }
+
+  function handlePrimaryImageChange(url: string | null) {
+    setImageUploadError(null)
+    if (url) {
+      // Replace primary but keep gallery.
+      const next = [url, ...galleryImages]
+      setImages(next)
+      return
+    }
+    // Remove primary: promote first gallery image (if any) to primary.
+    setImages(galleryImages)
+  }
+
+  async function handleGalleryUpload(files: FileList | null) {
     const selected = Array.from(files ?? [])
-    if (imageInputRef.current) imageInputRef.current.value = ""
+    if (galleryInputRef.current) galleryInputRef.current.value = ""
     if (selected.length === 0) return
 
-    const remaining = MAX_PRODUCT_IMAGES - imageValues.length
+    const remaining = MAX_GALLERY_IMAGES - galleryImages.length
     if (remaining <= 0) {
-      setImageUploadError(`Maximum ${MAX_PRODUCT_IMAGES} images.`)
+      setImageUploadError(`Maximum ${MAX_GALLERY_IMAGES} gallery images.`)
       return
     }
 
     const accepted = selected.slice(0, remaining)
     setImageUploadError(
       selected.length > remaining
-        ? `Only ${remaining} more image${remaining === 1 ? "" : "s"} can be added.`
+        ? `Only ${remaining} more gallery image${remaining === 1 ? "" : "s"} can be added.`
         : null
     )
     setImageUploading(true)
@@ -468,12 +519,124 @@ export function ProductForm({
     }
 
     if (uploaded.length > 0) {
-      setValue("images", [...imageValues, ...uploaded], {
-        shouldDirty: true,
-        shouldValidate: true,
-      })
+      setImages([...(primaryImage ? [primaryImage] : []), ...galleryImages, ...uploaded])
     }
     setImageUploading(false)
+  }
+
+  function removeGalleryImage(index: number) {
+    const nextGallery = galleryImages.filter((_, i) => i !== index)
+    setImages(primaryImage ? [primaryImage, ...nextGallery] : nextGallery)
+  }
+
+  function moveGalleryImage(index: number, direction: -1 | 1) {
+    const target = index + direction
+    if (target < 0 || target >= galleryImages.length) return
+    const nextGallery = [...galleryImages]
+    const [moved] = nextGallery.splice(index, 1)
+    nextGallery.splice(target, 0, moved)
+    setImages(primaryImage ? [primaryImage, ...nextGallery] : nextGallery)
+  }
+
+  function makePrimaryFromGallery(index: number) {
+    const selected = galleryImages[index]
+    if (!selected) return
+    const nextGallery = galleryImages.filter((_, i) => i !== index)
+    const next = [selected, ...(primaryImage ? [primaryImage] : []), ...nextGallery]
+    setImages(next)
+  }
+
+  function handleGalleryDropZoneDrop(event: DragEvent<HTMLElement>) {
+    if (!isFileDrag(event)) return
+    event.preventDefault()
+    setGalleryDragActive(false)
+    if (imageUploading) return
+    void handleGalleryUpload(event.dataTransfer.files)
+  }
+
+  const galleryDropZoneHandlers = {
+    onDragEnter: (event: DragEvent<HTMLElement>) => {
+      if (
+        imageUploading ||
+        galleryImages.length >= MAX_GALLERY_IMAGES ||
+        !isFileDrag(event)
+      ) {
+        return
+      }
+      event.preventDefault()
+      setGalleryDragActive(true)
+    },
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (imageUploading || !isFileDrag(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = "copy"
+    },
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      if (isOutsideTarget(event)) setGalleryDragActive(false)
+    },
+    onDrop: handleGalleryDropZoneDrop,
+  }
+
+  function handleGalleryCardDrop(targetIndex: number) {
+    const sourceIndex = draggedGalleryIndex
+    setDraggedGalleryIndex(null)
+    setDragOverGalleryIndex(null)
+    if (
+      sourceIndex === null ||
+      sourceIndex === targetIndex ||
+      sourceIndex < 0 ||
+      sourceIndex >= galleryImages.length ||
+      targetIndex < 0 ||
+      targetIndex >= galleryImages.length
+    ) {
+      return
+    }
+    const nextGallery = [...galleryImages]
+    const [moved] = nextGallery.splice(sourceIndex, 1)
+    nextGallery.splice(targetIndex, 0, moved)
+    setImages(primaryImage ? [primaryImage, ...nextGallery] : nextGallery)
+  }
+
+  function makeGalleryCardDragHandlers(index: number) {
+    return {
+      draggable: !imageUploading,
+      onDragStart: (event: DragEvent<HTMLElement>) => {
+        if (imageUploading || isFileDrag(event)) {
+          event.preventDefault()
+          return
+        }
+        setDraggedGalleryIndex(index)
+        event.dataTransfer.effectAllowed = "move"
+        event.dataTransfer.setData("text/plain", String(index))
+      },
+      onDragEnd: () => {
+        setDraggedGalleryIndex(null)
+        setDragOverGalleryIndex(null)
+      },
+      onDragEnter: (event: DragEvent<HTMLElement>) => {
+        if (draggedGalleryIndex === null || isFileDrag(event)) return
+        event.preventDefault()
+        if (draggedGalleryIndex !== index) setDragOverGalleryIndex(index)
+      },
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (draggedGalleryIndex === null || isFileDrag(event)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "move"
+        if (draggedGalleryIndex !== index) setDragOverGalleryIndex(index)
+      },
+      onDragLeave: (event: DragEvent<HTMLElement>) => {
+        if (isOutsideTarget(event)) {
+          setDragOverGalleryIndex((current) =>
+            current === index ? null : current
+          )
+        }
+      },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        if (isFileDrag(event)) return
+        event.preventDefault()
+        handleGalleryCardDrop(index)
+      },
+    }
   }
 
   // Guard: super admin variant cannot submit without a shop selected.
@@ -487,6 +650,13 @@ export function ProductForm({
     return onSubmit(values)
   }
 
+  const saveDraft = handleSubmit((values) => {
+    if (variant === "super" && !values.shopId) return
+    return onSubmit({ ...values, isPublic: false })
+  })
+
+  const backTo = variant === "super" ? "/admin/products" : "/shop/products"
+
   return (
     <div className="flex min-h-screen flex-col bg-(--bg-app)">
       {/* Top Header */}
@@ -494,11 +664,11 @@ export function ProductForm({
         <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <Link
-              to="/admin/shops"
-              className="inline-flex items-center gap-2 text-sm! font-medium text-(--text-muted) transition-colors hover:text-primary"
+              to={backTo}
+              className="inline-flex items-center gap-2 text-sm! font-medium text-(--text-muted) transition-colors hover:text-(--primary)"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
-              Back to shops
+              Back to products
             </Link>
             <h1 className="text-xl font-bold text-(--text-primary)">
               {mode === "create" ? "Add Product" : "Edit Product"}
@@ -518,9 +688,11 @@ export function ProductForm({
             </button>
             <button
               type="button"
-              className="h-9 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover)"
+              onClick={() => void saveDraft()}
+              disabled={isSubmitting || shopLocked}
+              className="h-9 rounded-md border border-(--border-light) bg-(--bg-surface) px-4 text-sm font-medium text-(--text-primary) hover:bg-(--bg-surface-hover) disabled:opacity-50"
             >
-              Save draft
+              {isSubmitting ? "Saving..." : "Save as Hidden Draft"}
             </button>
             <button
               onClick={handleSubmit(guardedSubmit)}
@@ -586,9 +758,19 @@ export function ProductForm({
                   />
                   {/* Brand */}
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-(--text-primary)">
-                      Brand
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-(--text-primary)">
+                        Brand
+                      </label>
+                      {variant === "shop" ? (
+                        <Link
+                          to="/shop/brands"
+                          className="text-xs font-medium text-(--primary) hover:underline"
+                        >
+                          Manage brands
+                        </Link>
+                      ) : null}
+                    </div>
                     <select
                       className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
                       {...register("brand")}
@@ -612,9 +794,21 @@ export function ProductForm({
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {/* Category */}
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-(--text-primary)">
-                      Category
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-(--text-primary)">
+                        Category <span className="text-red-500">*</span>
+                      </label>
+                      <div className="flex items-center gap-2">
+                        {variant === "shop" ? (
+                          <Link
+                            to="/shop/categories"
+                            className="text-xs font-medium text-(--primary) hover:underline"
+                          >
+                            View categories
+                          </Link>
+                        ) : null}
+                      </div>
+                    </div>
                     <select
                       className="h-9 w-full rounded-md border border-(--border-light) bg-(--bg-app) px-3 text-sm outline-none focus:border-(--primary)"
                       {...register("category")}
@@ -724,21 +918,17 @@ export function ProductForm({
                 </div>
                 <div className="md:col-span-2">
                   <label className="mb-1.5 block text-xs font-semibold text-(--text-primary)">
-                    Description <span className="text-red-500">*</span>
+                    Description
                   </label>
-                  <div className="rounded-md border border-(--border-light) bg-(--bg-surface)">
-                    <RichTextToolbar
-                      onCommand={() => {
-                        /* Mock */
-                      }}
-                    />
-                    <textarea
-                      rows={6}
-                      className="w-full resize-y p-3 text-sm outline-none"
-                      placeholder="পণ্যের বিবরণ লিখুন..."
-                      {...register("description")}
-                    />
-                  </div>
+                  <textarea
+                    rows={6}
+                    className="block w-full resize-y rounded-md border border-(--border-light) bg-(--bg-app) p-3 text-sm text-(--text-primary) outline-none focus:border-(--primary)"
+                    placeholder="পণ্যের বিবরণ লিখুন..."
+                    {...register("description")}
+                  />
+                  {errors.description && (
+                    <FieldError>{errors.description.message}</FieldError>
+                  )}
                 </div>
               </div>
             </SettingsCard>
@@ -857,6 +1047,8 @@ export function ProductForm({
                   </button>
                   {errors.variants?.root?.message ? (
                     <FieldError>{errors.variants.root.message}</FieldError>
+                  ) : typeof errors.variants?.message === "string" ? (
+                    <FieldError>{errors.variants.message}</FieldError>
                   ) : null}
                   {variantFields.length > 0 && (
                     <div className="mt-4 overflow-hidden rounded border border-(--border-light)">
@@ -883,7 +1075,7 @@ export function ProductForm({
                                   type="number"
                                   className="w-16 rounded border border-(--border-light) p-1"
                                   {...register(`variants.${i}.price`, {
-                                    valueAsNumber: true,
+                                    setValueAs: numberOrZero,
                                   })}
                                 />
                               </td>
@@ -899,7 +1091,7 @@ export function ProductForm({
                                   type="number"
                                   className="w-12 rounded border border-(--border-light) p-1"
                                   {...register(`variants.${i}.stock`, {
-                                    valueAsNumber: true,
+                                    setValueAs: numberOrZero,
                                   })}
                                 />
                               </td>
@@ -981,30 +1173,37 @@ export function ProductForm({
                   label="Selling Price"
                   required
                   type="number"
+                  min={1}
                   error={errors.sellingPrice?.message}
-                  {...register("sellingPrice", { valueAsNumber: true })}
+                  {...register("sellingPrice", { setValueAs: numberOrZero })}
                 />
                 <FormField
                   label="Regular Price"
                   type="number"
-                  {...register("regularPrice", { valueAsNumber: true })}
+                  min={1}
+                  error={errors.regularPrice?.message}
+                  {...register("regularPrice", { setValueAs: numberOrUndefined })}
                 />
                 <FormField
                   label="Buying Price"
                   type="number"
-                  {...register("buyingPrice", { valueAsNumber: true })}
+                  min={0}
+                  error={errors.buyingPrice?.message}
+                  {...register("buyingPrice", { setValueAs: numberOrUndefined })}
                 />
                 <FormField
                   label="Stock"
                   type="number"
-                  {...register("stock", { valueAsNumber: true })}
+                  min={0}
+                  error={errors.stock?.message}
+                  {...register("stock", { setValueAs: numberOrUndefined })}
                 />
               </div>
             </SettingsCard>
 
             {/* Visibility & Shipping */}
             <SettingsCard title="Visibility & Shipping">
-              <div className="mb-4 grid grid-cols-2 gap-3">
+              <div className="mb-2 grid grid-cols-2 gap-3">
                 <label className="flex cursor-pointer items-center gap-2 text-xs">
                   <input type="checkbox" {...register("inStock")} /> In Stock
                 </label>
@@ -1019,6 +1218,10 @@ export function ProductForm({
                   Shipping
                 </label>
               </div>
+              <p className="text-xs text-(--text-muted)">
+                Note: Stock availability is automatically synced from Stock
+                quantity on save.
+              </p>
               <hr className="my-3 border-(--border-light)" />
               <label className="flex cursor-pointer items-center justify-between text-xs font-semibold">
                 Enable Stock Alert & Constraints
@@ -1038,114 +1241,202 @@ export function ProductForm({
                   <FormField
                     label="Alert Qty"
                     type="number"
-                    {...register("stockAlertQty", { valueAsNumber: true })}
+                    min={0}
+                    error={errors.stockAlertQty?.message}
+                    {...register("stockAlertQty", {
+                      setValueAs: numberOrUndefined,
+                    })}
                   />
                   <FormField
                     label="Max Order"
                     type="number"
-                    {...register("maxOrderQty", { valueAsNumber: true })}
+                    min={0}
+                    error={errors.maxOrderQty?.message}
+                    {...register("maxOrderQty", {
+                      setValueAs: numberOrUndefined,
+                    })}
                   />
                   <FormField
                     label="Rank"
                     type="number"
-                    {...register("rank", { valueAsNumber: true })}
+                    min={0}
+                    error={errors.rank?.message}
+                    {...register("rank", { setValueAs: numberOrUndefined })}
                   />
                 </div>
               )}
             </SettingsCard>
 
-            {/* Product Images — local uploads only */}
+            {/* Product Images — primary + gallery stored as [primary, ...gallery] */}
             <SettingsCard
               title="Product Images"
-              description={`${imageValues.length} / ${MAX_PRODUCT_IMAGES} uploaded`}
+              description={`${imageValues.length} / ${MAX_PRODUCT_IMAGES} uploaded (1 primary + up to ${MAX_GALLERY_IMAGES} gallery)`}
             >
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept={IMAGE_ACCEPT_ATTRIBUTE}
-                multiple
-                className="sr-only"
-                disabled={
-                  imageUploading || imageValues.length >= MAX_PRODUCT_IMAGES
-                }
-                onChange={(event) => void handleImageUpload(event.target.files)}
-                aria-label="Upload product images"
-              />
-              {imageValues.length > 0 && (
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-                  {imageValues.map((url, index) => (
-                    <div
-                      key={`${url}-${index}`}
-                      className="relative aspect-square overflow-hidden rounded-md border border-(--border-light) bg-(--bg-app)"
-                    >
-                      <img
-                        src={url}
-                        alt={`Product image ${index + 1}`}
-                        className="size-full object-cover"
-                      />
-                      {index === 0 && (
-                        <span className="absolute top-1 left-1 rounded bg-(--primary) px-1.5 py-0.5 text-xs font-semibold text-white">
-                          Primary
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Remove product image ${index + 1}`}
-                        onClick={() =>
-                          setValue(
-                            "images",
-                            imageValues.filter(
-                              (_, imageIndex) => imageIndex !== index
-                            ),
-                            { shouldDirty: true, shouldValidate: true }
-                          )
-                        }
-                        className="absolute top-1 right-1 rounded bg-(--bg-surface) p-1 text-(--text-primary) transition-colors hover:text-(--status-cancelled-text)"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
-                  ))}
+              {/* Primary / Main Image */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-(--text-primary)">
+                    Primary / Main Image{" "}
+                    <span className="font-normal text-(--text-muted)">
+                      (Required — 1 image)
+                    </span>
+                  </h3>
                 </div>
-              )}
-              <button
-                type="button"
-                disabled={
-                  imageUploading || imageValues.length >= MAX_PRODUCT_IMAGES
-                }
-                onClick={() => imageInputRef.current?.click()}
-                className="mt-3 flex h-24 w-full flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-(--border-light) transition-colors hover:border-(--primary) hover:bg-(--bg-app) disabled:opacity-50"
-              >
-                {imageUploading ? (
-                  <Loader2 className="size-5 animate-spin text-(--text-muted)" />
-                ) : (
-                  <ImageIcon className="size-5 text-(--text-muted)" />
-                )}
-                <span className="text-xs text-(--text-muted)">
-                  {imageUploading
-                    ? "Uploading..."
-                    : imageValues.length >= MAX_PRODUCT_IMAGES
-                      ? `Maximum ${MAX_PRODUCT_IMAGES} images reached`
-                      : "Click to upload images (max 6)"}
-                </span>
-              </button>
-              {errors.images && (
-                <FieldError>
-                  {typeof errors.images.message === "string"
-                    ? errors.images.message
-                    : "Add at least one product image."}
-                </FieldError>
-              )}
-              {imageUploadError && (
-                <InlineNotice
-                  message={imageUploadError}
-                  variant="error"
-                  ariaLive="assertive"
-                  dismissLabel="Dismiss image upload error"
-                  onDismiss={() => setImageUploadError(null)}
-                  className="mt-3 flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+                <ImageUploadField
+                  folder="products"
+                  aspect="square"
+                  value={primaryImage}
+                  onChange={handlePrimaryImageChange}
+                  hint="Shown as the main product image on catalog, storefront, landing pages & orders."
+                  error={errors.images?.message}
                 />
-              )}
+              </div>
+
+              <hr className="border-(--border-light)" />
+
+              {/* Gallery Images */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-(--text-primary)">
+                    Gallery Images{" "}
+                    <span className="font-normal text-(--text-muted)">
+                      (Optional — up to {MAX_GALLERY_IMAGES} extra images)
+                    </span>
+                  </h3>
+                  <span className="text-xs text-(--text-muted)">
+                    {galleryImages.length} / {MAX_GALLERY_IMAGES}
+                  </span>
+                </div>
+
+                <input
+                  ref={galleryInputRef}
+                  id={galleryInputId}
+                  type="file"
+                  accept={IMAGE_ACCEPT_ATTRIBUTE}
+                  multiple
+                  className="sr-only"
+                  disabled={
+                    imageUploading || galleryImages.length >= MAX_GALLERY_IMAGES
+                  }
+                  onChange={(event) =>
+                    void handleGalleryUpload(event.target.files)
+                  }
+                  aria-label="Upload gallery images"
+                />
+
+                {galleryImages.length > 0 && (
+                  <div className="grid grid-cols-2 gap-3">
+                    {galleryImages.map((url, index) => (
+                      <div
+                        key={`${url}-${index}`}
+                        {...makeGalleryCardDragHandlers(index)}
+                        className={`overflow-hidden rounded-lg border bg-(--bg-surface) transition-colors ${
+                          dragOverGalleryIndex === index
+                            ? "border-(--primary) ring-2 ring-(--primary)/25"
+                            : draggedGalleryIndex === index
+                              ? "border-(--primary) opacity-60"
+                              : "border-(--border-light)"
+                        } ${imageUploading ? "" : "cursor-grab active:cursor-grabbing"}`}
+                      >
+                        <div className="relative aspect-4/3 bg-(--bg-app)">
+                          <img
+                            src={url}
+                            alt={`Gallery image ${index + 1}`}
+                            draggable={false}
+                            className="size-full object-cover"
+                          />
+                          <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-(--bg-surface)/90 px-1.5 py-0.5 text-xs font-medium text-(--text-primary)">
+                            <GripVertical className="size-3" />
+                            #{index + 2}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Remove gallery image ${index + 1}`}
+                            onClick={() => removeGalleryImage(index)}
+                            className="absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded bg-(--bg-surface)/90 text-(--text-primary) transition-colors hover:text-(--status-cancelled-text)"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 border-t border-(--border-light) px-2 py-1.5">
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              aria-label={`Move gallery image ${index + 1} left`}
+                              disabled={index === 0}
+                              onClick={() => moveGalleryImage(index, -1)}
+                              className="inline-flex size-7 shrink-0 items-center justify-center rounded text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:opacity-30"
+                            >
+                              <ChevronLeft className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move gallery image ${index + 1} right`}
+                              disabled={index === galleryImages.length - 1}
+                              onClick={() => moveGalleryImage(index, 1)}
+                              className="inline-flex size-7 shrink-0 items-center justify-center rounded text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover) disabled:opacity-30"
+                            >
+                              <ChevronRight className="size-3.5" />
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => makePrimaryFromGallery(index)}
+                            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded px-2 text-xs font-medium text-(--primary) transition-colors hover:bg-(--primary-soft)"
+                          >
+                            <Star className="size-3 fill-current" />
+                            Main
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <label
+                  htmlFor={galleryInputId}
+                  {...galleryDropZoneHandlers}
+                  className={`group flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed bg-(--bg-app) px-4 py-5 text-center transition-colors ${
+                    galleryDragActive
+                      ? "border-(--primary) bg-(--primary-soft)/30"
+                      : "border-(--border-light) hover:border-(--primary) hover:bg-(--primary-soft)/30"
+                  } ${
+                    imageUploading ||
+                    galleryImages.length >= MAX_GALLERY_IMAGES
+                      ? "cursor-not-allowed opacity-50"
+                      : ""
+                  }`}
+                >
+                  <span className="flex size-10 items-center justify-center rounded-full bg-(--primary-soft) text-(--primary) transition-transform group-hover:scale-105">
+                    {imageUploading ? (
+                      <Loader2 className="size-5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="size-5" />
+                    )}
+                  </span>
+                  <span className="text-sm font-medium text-(--text-primary)">
+                    {imageUploading
+                      ? "Uploading..."
+                      : galleryImages.length >= MAX_GALLERY_IMAGES
+                        ? `Maximum ${MAX_GALLERY_IMAGES} gallery images reached`
+                        : "Click or drag & drop gallery images"}
+                  </span>
+                  <span className="text-xs text-(--text-muted)">
+                    PNG, JPG, WebP · max 5 MB each · up to 9 extra
+                  </span>
+                </label>
+
+                {imageUploadError && (
+                  <InlineNotice
+                    message={imageUploadError}
+                    variant="error"
+                    ariaLive="assertive"
+                    dismissLabel="Dismiss image upload error"
+                    onDismiss={() => setImageUploadError(null)}
+                    className="mt-3 flex items-center justify-between gap-3 rounded-md border border-(--status-cancelled-bg) bg-(--status-cancelled-bg)/50 px-3 py-2 text-xs text-(--status-cancelled-text)"
+                  />
+                )}
+              </div>
             </SettingsCard>
 
             {/* Specifications */}
@@ -1185,24 +1476,21 @@ export function ProductForm({
                     </button>
                   </div>
                 ))}
+                {errors.specifications && (
+                  <FieldError>
+                    {typeof errors.specifications.message === "string"
+                      ? errors.specifications.message
+                      : "Check specification key and value for each row."}
+                  </FieldError>
+                )}
               </div>
             </SettingsCard>
 
-            {/* Related Products (UI Only) */}
+            {/* Related Products (Coming Soon) */}
             <SettingsCard title="Related Products" description="Upsell links">
-              <div className="relative mb-3">
-                <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-(--text-muted)" />
-                <input
-                  type="text"
-                  placeholder="Search products..."
-                  className="h-9 w-full rounded-md border border-(--border-light) pr-3 pl-9 text-sm outline-none focus:border-(--primary)"
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <span className="rounded border border-dashed border-(--border-light) px-2 py-1 text-xs text-(--text-muted)">
-                  No related products linked
-                </span>
-              </div>
+              <p className="text-xs text-(--text-muted)">
+                Related products linking is coming soon.
+              </p>
             </SettingsCard>
           </div>
           {/* end grid */}

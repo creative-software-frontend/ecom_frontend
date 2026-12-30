@@ -1,11 +1,15 @@
 import {
+  FolderTree,
   Inbox,
+  Layers,
   LayoutGridCircles,
+  LayoutList,
   LifeBuoy,
   Megaphone,
   ScrollText,
   Settings,
   Store,
+  Tags,
   User,
   UserRoundGroup,
   Wallet,
@@ -20,8 +24,32 @@ export const superAdminMenu: MenuItem[] = [
     icon: LayoutGridCircles,
   },
   { type: "link", label: "Users", href: "/admin/users", icon: UserRoundGroup },
-
   { type: "link", label: "Shops", href: "/admin/shops", icon: Store },
+  {
+    type: "group",
+    label: "Catalog",
+    icon: Tags,
+    items: [
+      {
+        type: "link",
+        label: "Categories",
+        href: "/admin/categories",
+        icon: FolderTree,
+      },
+      {
+        type: "link",
+        label: "Brands",
+        href: "/admin/brands",
+        icon: Layers,
+      },
+      {
+        type: "link",
+        label: "Sections",
+        href: "/admin/sections",
+        icon: LayoutList,
+      },
+    ],
+  },
   {
     type: "link",
     label: "Demo Request",
@@ -35,7 +63,6 @@ export const superAdminMenu: MenuItem[] = [
     icon: Wallet,
   },
   { type: "link", label: "News", href: "/admin/news", icon: Megaphone },
-
   { type: "link", label: "Support", href: "/admin/support", icon: LifeBuoy },
   { type: "link", label: "Audit Logs", href: "/admin/audit", icon: ScrollText },
   {

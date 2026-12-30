@@ -3,8 +3,9 @@ import { parseId } from "../lib/parseId.js";
 import { prisma } from "../lib/prisma.js";
 
 /**
- * Read-only catalog options for a specific shop. Used by the super-admin
- * product form, which cannot call the shop-scoped catalog endpoints.
+ * Catalog options for the super-admin product form.
+ * Brands, categories, and sections are global platform records;
+ * variant options (size/color) remain shop-scoped.
  */
 export async function getShopCatalogOptions(req: Request, res: Response) {
   const id = parseId(req.params.id);
@@ -25,18 +26,18 @@ export async function getShopCatalogOptions(req: Request, res: Response) {
 
     const [brands, categories, sections, sizeOptions, colorOptions] =
       await Promise.all([
-        prisma.brand.findMany({
-          where: { shopId: id, isActive: true },
+        prisma.globalBrand.findMany({
+          where: { isActive: true },
           select: { id: true, name: true, slug: true },
           orderBy: { name: "asc" },
         }),
-        prisma.category.findMany({
-          where: { shopId: id, isActive: true },
+        prisma.globalCategory.findMany({
+          where: { isActive: true },
           select: { id: true, name: true, slug: true, parentId: true },
           orderBy: [{ parentId: "asc" }, { name: "asc" }],
         }),
-        prisma.productSection.findMany({
-          where: { shopId: id, isActive: true },
+        prisma.globalProductSection.findMany({
+          where: { isActive: true },
           select: { id: true, name: true, slug: true },
           orderBy: { name: "asc" },
         }),

@@ -1,15 +1,9 @@
 import type { Request, Response } from "express";
-import { Prisma } from "../../generated/prisma/client.js";
-import { logAudit } from "../lib/auditLog.js";
-import { buildCatalogSlug } from "../lib/catalogSlug.js";
-import { parseId } from "../lib/parseId.js";
-import { sendPrismaError } from "../lib/prismaError.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import {
   formatCatalogValidationErrors,
-  sectionInputSchema,
   sectionListQuerySchema,
-  sectionUpdateInputSchema,
 } from "../schemas/catalog.schema.js";
 
 function getShopIdOrForbid(req: Request, res: Response): number | null {
@@ -18,34 +12,19 @@ function getShopIdOrForbid(req: Request, res: Response): number | null {
     res.status(403).json({
       success: false,
       message:
-        "Shop-scoped endpoint. Super admins cannot manage shop sections here.",
+        "Shop-scoped endpoint. Super admins manage global sections under /api/admin/super/sections.",
     });
     return null;
   }
   return shopId;
 }
 
-function handleSectionPrismaError(
-  error: unknown,
-  res: Response,
-): Response | null {
-  if (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2002"
-  ) {
-    return res.status(409).json({
-      success: false,
-      message: "A section with a similar name already exists.",
-      errors: { name: "This name is already taken in your shop." },
-    });
-  }
-  return sendPrismaError(error, res);
-}
-
-function notFound(res: Response) {
-  return res
-    .status(404)
-    .json({ success: false, message: "Section not found" });
+function managedByPlatformAdmin(res: Response) {
+  return res.status(403).json({
+    success: false,
+    message:
+      "Sections are managed by the platform administrator. Shops can only view and select them.",
+  });
 }
 
 export async function listSections(req: Request, res: Response) {
@@ -62,8 +41,7 @@ export async function listSections(req: Request, res: Response) {
   }
 
   const { q, status } = parsed.data;
-  const where: Prisma.ProductSectionWhereInput = {
-    shopId,
+  const where: Prisma.GlobalProductSectionWhereInput = {
     ...(status !== "all" ? { isActive: status === "active" } : {}),
     ...(q
       ? {
@@ -74,11 +52,10 @@ export async function listSections(req: Request, res: Response) {
 
   try {
     const [sections, filtered, productGroups] = await Promise.all([
-      prisma.productSection.findMany({
-        where: { shopId },
+      prisma.globalProductSection.findMany({
         select: { id: true, name: true, isActive: true },
       }),
-      prisma.productSection.findMany({ where, orderBy: { name: "asc" } }),
+      prisma.globalProductSection.findMany({ where, orderBy: { name: "asc" } }),
       prisma.product.groupBy({
         by: ["section"],
         where: { shopId, section: { not: null } },
@@ -120,153 +97,14 @@ export async function listSections(req: Request, res: Response) {
   }
 }
 
-export async function createSection(req: Request, res: Response) {
-  const shopId = getShopIdOrForbid(req, res);
-  if (shopId === null) return;
-
-  const parsed = sectionInputSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(422).json({
-      success: false,
-      message: "Validation failed",
-      errors: formatCatalogValidationErrors(parsed.error),
-    });
-  }
-
-  try {
-    const slug = buildCatalogSlug(parsed.data.name, "section");
-    const existing = await prisma.productSection.findFirst({
-      where: { shopId, slug },
-      select: { id: true },
-    });
-    if (existing) {
-      return res.status(409).json({
-        success: false,
-        message: "A section with a similar name already exists.",
-        errors: { name: "This name is already taken in your shop." },
-      });
-    }
-
-    const input = parsed.data;
-    const section = await prisma.productSection.create({
-      data: {
-        shopId,
-        name: input.name,
-        slug,
-        description: input.description ?? null,
-        isActive: input.isActive,
-      },
-    });
-
-    void logAudit({
-      req,
-      action: "section.create",
-      entityType: "product_section",
-      entityId: section.id,
-      targetShopId: shopId,
-      metadata: { name: section.name, slug: section.slug },
-    });
-
-    return res.status(201).json({ success: true, data: section });
-  } catch (error) {
-    const handled = handleSectionPrismaError(error, res);
-    if (handled) return handled;
-    console.error("Error creating section:", error);
-    return res
-      .status(500)
-      .json({ success: false, message: "Internal server error" });
-  }
+export function createSection(_req: Request, res: Response) {
+  return managedByPlatformAdmin(res);
 }
 
-export async function updateSection(req: Request, res: Response) {
-  const shopId = getShopIdOrForbid(req, res);
-  if (shopId === null) return;
-
-  const id = parseId(req.params.id);
-  if (id === null) return notFound(res);
-
-  const parsed = sectionUpdateInputSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(422).json({
-      success: false,
-      message: "Validation failed",
-      errors: formatCatalogValidationErrors(parsed.error),
-    });
-  }
-
-  try {
-    const existing = await prisma.productSection.findFirst({
-      where: { id, shopId },
-      select: { id: true },
-    });
-    if (!existing) return notFound(res);
-
-    const input = parsed.data;
-    const data: Prisma.ProductSectionUpdateInput = {
-      ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(input.description !== undefined
-        ? { description: input.description }
-        : {}),
-      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-    };
-    if (Object.keys(data).length === 0) {
-      const section = await prisma.productSection.findUnique({ where: { id } });
-      return res.status(200).json({ success: true, data: section });
-    }
-    const section = await prisma.productSection.update({ where: { id }, data });
-
-    void logAudit({
-      req,
-      action: "section.update",
-      entityType: "product_section",
-      entityId: section.id,
-      targetShopId: shopId,
-      metadata: { name: section.name, slug: section.slug },
-    });
-
-    return res.status(200).json({ success: true, data: section });
-  } catch (error) {
-    const handled = handleSectionPrismaError(error, res);
-    if (handled) return handled;
-    console.error("Error updating section:", error);
-    return res
-      .status(500)
-      .json({ success: false, message: "Internal server error" });
-  }
+export function updateSection(_req: Request, res: Response) {
+  return managedByPlatformAdmin(res);
 }
 
-export async function deleteSection(req: Request, res: Response) {
-  const shopId = getShopIdOrForbid(req, res);
-  if (shopId === null) return;
-
-  const id = parseId(req.params.id);
-  if (id === null) return notFound(res);
-
-  try {
-    const existing = await prisma.productSection.findFirst({
-      where: { id, shopId },
-      select: { id: true, name: true, slug: true },
-    });
-    if (!existing) return notFound(res);
-
-    await prisma.productSection.delete({ where: { id } });
-
-    void logAudit({
-      req,
-      action: "section.delete",
-      entityType: "product_section",
-      entityId: existing.id,
-      targetShopId: shopId,
-      metadata: { name: existing.name, slug: existing.slug },
-    });
-
-    return res.status(200).json({ success: true, message: "Section deleted" });
-  } catch (error) {
-    const handled = handleSectionPrismaError(error, res);
-    if (handled) return handled;
-    console.error("Error deleting section:", error);
-    return res
-      .status(500)
-      .json({ success: false, message: "Internal server error" });
-  }
+export function deleteSection(_req: Request, res: Response) {
+  return managedByPlatformAdmin(res);
 }
