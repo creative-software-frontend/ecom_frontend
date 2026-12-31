@@ -1,6 +1,16 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus, Download, Ban, Trash2, Unlock, ArrowLeft } from "lucide-react"
+import {
+  Plus,
+  Download,
+  Ban,
+  Trash2,
+  Unlock,
+  ArrowLeft,
+  FolderTree,
+  Layers,
+  LayoutList,
+} from "lucide-react"
 import { Link, useNavigate } from "react-router"
 import { SuperAdminProductsMetrics } from "../../components/super-admin/SuperAdminProductsMetrics"
 import { SuperAdminProductsToolbar } from "../../components/super-admin/SuperAdminProductsToolbar"
@@ -247,6 +257,30 @@ export default function SuperAdminProductsPage() {
           >
             <Download className="size-4" />
             Export
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/categories")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+          >
+            <FolderTree className="size-4" />
+            Categories
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/brands")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+          >
+            <Layers className="size-4" />
+            Brands
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/sections")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-(--border-light) bg-(--bg-surface) px-3 text-xs font-medium text-(--text-primary) transition-colors hover:bg-(--bg-surface-hover)"
+          >
+            <LayoutList className="size-4" />
+            Sections
           </button>
           <button
             type="button"

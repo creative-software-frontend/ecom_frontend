@@ -26,9 +26,9 @@ export function CatalogPageHeader({
     <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <Link
-          to="/shop/products"
+          to="/admin/products"
           // onClick={onCancel}
-          className="mb-1 flex items-center gap-1 text-xs text-(--text-muted) hover:text-(--primary)"
+          className="inline-flex items-center gap-2 text-sm font-medium text-(--text-muted) transition-colors hover:text-primary"
         >
           <ArrowLeft className="size-3" /> Back to products
         </Link>
