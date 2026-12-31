@@ -8,6 +8,7 @@ import {
   type LandingSectionItem,
 } from "../schemas/landingPage.schema.js";
 import { prisma } from "./prisma.js";
+import { normalizeProductImages } from "./productImages.js";
 
 export type LandingSeo = {
   metaTitle: string;
@@ -41,6 +42,8 @@ export const publicProductSelect = defineProductSelect({
   isFreeShipping: true,
   maxOrderQty: true,
   images: true,
+  mainImage: true,
+  galleryImages: true,
   orderFormConfig: true,
   seo: true,
   specifications: true,
@@ -218,9 +221,16 @@ export function toHeadlessLandingPage(
   };
 }
 
-export type PublicLandingProduct = Prisma.ProductGetPayload<{
-  select: typeof publicLandingProductSelect;
-}>;
+export type PublicLandingProduct = Omit<
+  Prisma.ProductGetPayload<{
+    select: typeof publicLandingProductSelect;
+  }>,
+  "images" | "mainImage" | "galleryImages"
+> & {
+  images: string[];
+  mainImage: string | null;
+  galleryImages: string[];
+};
 
 function isPublicLandingProduct(value: unknown): value is PublicLandingProduct {
   return (
@@ -255,10 +265,10 @@ export async function loadLandingProducts(
   const ordered: PublicLandingProduct[] = [];
   for (const id of productIds) {
     const product = byId.get(id);
-    if (product) ordered.push(product);
+    if (product) ordered.push(normalizeProductImages(product));
   }
   if (ordered.length === 0 && isPublicLandingProduct(legacyProduct)) {
-    ordered.push(legacyProduct);
+    ordered.push(normalizeProductImages(legacyProduct));
   }
   return ordered;
 }
@@ -268,19 +278,13 @@ export async function loadLandingProducts(
  * API-key authenticated external consumers. Returns null when no active,
  * non-blocked product is linked to the published page.
  */
-export async function buildHeadlessLandingPayload<
-  TShell extends object,
->(
+export async function buildHeadlessLandingPayload<TShell extends object>(
   shop: { id: number; name: string; slug: string },
   shell: TShell,
   page: HeadlessLandingPageRow & { product?: unknown },
 ) {
   const productIds = parseLandingProductIds(page);
-  const products = await loadLandingProducts(
-    shop.id,
-    productIds,
-    page.product,
-  );
+  const products = await loadLandingProducts(shop.id, productIds, page.product);
   if (products.length === 0) return null;
 
   return {

@@ -7,6 +7,7 @@ import {
 } from "../lib/landingPagePayload.js";
 import { parseId } from "../lib/parseId.js";
 import { prisma } from "../lib/prisma.js";
+import { normalizeProductImages } from "../lib/productImages.js";
 
 const MAX_SLUG_LENGTH = 120;
 const DEFAULT_PRIMARY_COLOR = "#0D9488";
@@ -109,7 +110,8 @@ type OrderSettingsRow = NonNullable<
 function normalizeSlug(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase();
-  if (normalized.length === 0 || normalized.length > MAX_SLUG_LENGTH) return null;
+  if (normalized.length === 0 || normalized.length > MAX_SLUG_LENGTH)
+    return null;
   return normalized;
 }
 
@@ -141,7 +143,10 @@ async function resolveActiveShop(shopSlug: string): Promise<ActiveShop | null> {
    Shell mapping — public, shop-scoped, no private settings
    ================================================================ */
 
-function toPublicStore(row: StoreSettingsRow | null, shop: ActiveShop): PublicStore {
+function toPublicStore(
+  row: StoreSettingsRow | null,
+  shop: ActiveShop,
+): PublicStore {
   if (!row) {
     const phone = shop.mobile ?? "";
     return {
@@ -282,7 +287,8 @@ export async function loadShopShell(shop: ActiveShop): Promise<ShopShell> {
   ]);
 
   const fbPixelId =
-    marketingSettings?.facebookEnabled && marketingSettings.facebookPixelId?.trim()
+    marketingSettings?.facebookEnabled &&
+    marketingSettings.facebookPixelId?.trim()
       ? marketingSettings.facebookPixelId.trim()
       : null;
   const ttPixelId =
@@ -334,7 +340,7 @@ export async function getPublicStorefront(req: Request, res: Response) {
       data: {
         shop: { id: shop.id, name: shop.name, slug: shop.slug },
         ...shell,
-        products,
+        products: products.map(normalizeProductImages),
       },
     });
   } catch (error) {
@@ -378,7 +384,7 @@ export async function getPublicStorefrontProduct(req: Request, res: Response) {
       data: {
         shop: { id: shop.id, name: shop.name, slug: shop.slug },
         ...shell,
-        product,
+        product: normalizeProductImages(product),
       },
     });
   } catch (error) {
@@ -482,7 +488,10 @@ export async function getPublicStorefrontLandingById(
 
   const numericId = parseId(req.params.landingId);
   const slug = numericId === null ? normalizeSlug(req.params.landingId) : null;
-  if (numericId === null && (slug === null || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))) {
+  if (
+    numericId === null &&
+    (slug === null || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
+  ) {
     return notFound(res, "Landing page not found");
   }
 

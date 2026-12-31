@@ -23,6 +23,8 @@ model Product {
   isActive        Boolean @default(true) @map("is_active")
   stockQuantity   Int     @default(0) @map("stock_quantity")
   images          Json
+  mainImage       String? @map("main_image") @db.VarChar(500)
+  galleryImages   Json?   @map("gallery_images")
   orderFormConfig Json?   @map("order_form_config")
   shopId          Int     @map("shop_id") // NOT NULL after backfill
   shop            Shop    @relation(fields: [shopId], references: [id])

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { parseId } from "../lib/parseId.js";
 import { prisma } from "../lib/prisma.js";
+import { normalizeProductImages } from "../lib/productImages.js";
 
 interface ShopFilter {
   shopId?: number;
@@ -51,6 +52,8 @@ const publicProductSelect = {
   stockQuantity: true,
   maxOrderQty: true,
   images: true,
+  mainImage: true,
+  galleryImages: true,
   productType: true,
   sizeOptions: true,
   colorOptions: true,
@@ -137,7 +140,10 @@ export async function getProducts(req: Request, res: Response) {
       orderBy: { createdAt: "desc" },
       select: publicProductSelect,
     });
-    return res.json({ success: true, data: products });
+    return res.json({
+      success: true,
+      data: products.map(normalizeProductImages),
+    });
   } catch (error) {
     console.error("Error fetching products:", error);
     return res
@@ -165,7 +171,7 @@ export async function getProductBySlug(req: Request, res: Response) {
         .json({ success: false, message: "Product not found" });
     }
 
-    return res.json({ success: true, data: product });
+    return res.json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     console.error("Error fetching product:", error);
     return res

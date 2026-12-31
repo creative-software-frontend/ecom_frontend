@@ -11,6 +11,7 @@ import {
   productInputSchema,
   type ProductInput,
 } from "../schemas/product.schema.js";
+import { normalizeProductImages } from "../lib/productImages.js";
 
 const updateProductStockSchema = z.object({
   stockQuantity: z.coerce
@@ -110,6 +111,8 @@ function buildProductData(
     rank: input.rank ?? null,
 
     images: input.images,
+    mainImage: input.mainImage,
+    galleryImages: input.galleryImages,
     seo: input.seo ?? {},
     specifications: input.specifications ?? [],
   };
@@ -155,7 +158,10 @@ export async function listProducts(req: Request, res: Response) {
       orderBy: [{ salesCount: "desc" }, { createdAt: "desc" }],
       include: { variants: true },
     });
-    return res.json({ success: true, data: products });
+    return res.json({
+      success: true,
+      data: products.map(normalizeProductImages),
+    });
   } catch (error) {
     console.error("Error fetching admin products:", error);
     return res
@@ -185,7 +191,7 @@ export async function getProductById(req: Request, res: Response) {
         .status(404)
         .json({ success: false, message: "Product not found" });
     }
-    return res.json({ success: true, data: product });
+    return res.json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     console.error("Error fetching admin product:", error);
     return res
@@ -208,7 +214,10 @@ export async function createProduct(req: Request, res: Response) {
   }
 
   try {
-    const { slug, conflict } = await generateProductSlug(parsed.data.name, shopId);
+    const { slug, conflict } = await generateProductSlug(
+      parsed.data.name,
+      shopId,
+    );
     if (conflict) {
       return res.status(409).json({
         success: false,
@@ -238,7 +247,9 @@ export async function createProduct(req: Request, res: Response) {
       targetShopId: shopId,
     });
 
-    return res.status(201).json({ success: true, data: product });
+    return res
+      .status(201)
+      .json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -324,7 +335,7 @@ export async function updateProduct(req: Request, res: Response) {
       targetShopId: shopId,
     });
 
-    return res.json({ success: true, data: product });
+    return res.json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     const handled = sendPrismaError(error, res);
     if (handled) return handled;
@@ -382,7 +393,9 @@ export async function updateProductStock(req: Request, res: Response) {
       targetShopId: shopId,
     });
 
-    return res.status(200).json({ success: true, data: updated });
+    return res
+      .status(200)
+      .json({ success: true, data: normalizeProductImages(updated) });
   } catch (error) {
     const handled = sendPrismaError(error, res);
     if (handled) return handled;

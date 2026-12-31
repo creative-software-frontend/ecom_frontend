@@ -2,6 +2,19 @@ import { z } from "zod";
 
 const MAX_PRICE = 10_000_000;
 const MAX_STOCK_QUANTITY = 1_000_000;
+const MAX_GALLERY_IMAGES = 9;
+const MAX_TOTAL_IMAGES = 10;
+
+const imageUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine(
+    (v) =>
+      (v.startsWith("/") && !v.startsWith("//")) || v.startsWith("https://"),
+    "Image URL or path must start with / or https://.",
+  );
 
 const variantSchema = z.object({
   size: z.string().trim().max(50).optional(),
@@ -13,7 +26,12 @@ const variantSchema = z.object({
 
 /**
  * Base shape before transformation. `.refine` runs BEFORE `.transform`
- * so it sees the original field names (sellingPrice, regularPrice).
+ * so it sees the original field names (sellingPrice, regularPrice, mainImage,
+ * galleryImages, images).
+ *
+ * Accepts BOTH:
+ *   - New format:    { mainImage: "/...", galleryImages: ["/..."] }
+ *   - Legacy format: { images: ["/...", "/..."] }
  */
 const baseProductSchema = z
   .object({
@@ -61,22 +79,18 @@ const baseProductSchema = z
     maxOrderQty: z.number().int().min(0).optional(),
     rank: z.number().int().min(0).optional(),
 
-    images: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .max(500)
-          .refine(
-            (v) =>
-              (v.startsWith("/") && !v.startsWith("//")) ||
-              v.startsWith("https://"),
-            "Image URL or path must start with / or https://.",
-          ),
+    mainImage: imageUrlSchema.optional(),
+    galleryImages: z
+      .array(imageUrlSchema)
+      .max(
+        MAX_GALLERY_IMAGES,
+        `Maximum ${MAX_GALLERY_IMAGES} gallery images (${MAX_TOTAL_IMAGES} total including main image).`,
       )
-      .min(1, "Add at least one product image.")
-      .max(10, "Maximum 10 images."),
+      .optional(),
+    images: z
+      .array(imageUrlSchema)
+      .max(MAX_TOTAL_IMAGES, `Maximum ${MAX_TOTAL_IMAGES} images.`)
+      .optional(),
 
     specifications: z
       .array(
@@ -102,6 +116,29 @@ const baseProductSchema = z
 
     shopId: z.number().int().positive().optional(),
   })
+  // Require at least a main image (via `mainImage` or legacy `images[0]`)
+  .refine(
+    (data) =>
+      Boolean(data.mainImage) ||
+      (Array.isArray(data.images) && data.images.length > 0),
+    {
+      message: "Add a main product image.",
+      path: ["images"],
+    },
+  )
+  // Enforce max 9 gallery images when resolved with legacy `images`
+  .refine(
+    (data) => {
+      const gallery =
+        data.galleryImages ??
+        (data.images && !data.mainImage ? data.images.slice(1) : []);
+      return gallery.length <= MAX_GALLERY_IMAGES;
+    },
+    {
+      message: `Maximum ${MAX_GALLERY_IMAGES} gallery images (${MAX_TOTAL_IMAGES} total including main image).`,
+      path: ["galleryImages"],
+    },
+  )
   // Price ordering check — runs on ORIGINAL field names (before transform)
   .refine((data) => data.regularPrice >= data.sellingPrice, {
     message: "Regular price must be ≥ selling price.",
@@ -129,20 +166,43 @@ const baseProductSchema = z
   );
 
 /**
- * Final schema — transforms input names to DB names.
+ * Final schema — transforms input names to DB names and keeps all 3 image
+ * fields in sync so legacy readers (`images[0]`) and new readers
+ * (`mainImage` / `galleryImages`) always agree:
  *   brand → brandName
  *   sellingPrice → currentPrice
  *   stock → stockQuantity
  *   isPublic → isActive
  */
 export const productInputSchema = baseProductSchema.transform(
-  ({ brand, sellingPrice, stock, isPublic, ...rest }) => ({
-    ...rest,
-    ...(brand !== undefined && { brandName: brand }),
-    currentPrice: sellingPrice,
-    ...(stock !== undefined && { stockQuantity: stock }),
-    isActive: isPublic,
-  }),
+  ({
+    brand,
+    sellingPrice,
+    stock,
+    isPublic,
+    mainImage,
+    galleryImages,
+    images,
+    ...rest
+  }) => {
+    const resolvedMain = mainImage ?? images?.[0] ?? "";
+    const resolvedGallery =
+      galleryImages ?? (mainImage ? [] : (images?.slice(1) ?? []));
+    const resolvedImages = resolvedMain
+      ? [resolvedMain, ...resolvedGallery]
+      : resolvedGallery;
+
+    return {
+      ...rest,
+      ...(brand !== undefined && { brandName: brand }),
+      currentPrice: sellingPrice,
+      ...(stock !== undefined && { stockQuantity: stock }),
+      isActive: isPublic,
+      mainImage: resolvedMain,
+      galleryImages: resolvedGallery,
+      images: resolvedImages,
+    };
+  },
 );
 
 /** Backward-compat alias — other files import `productSchema`. */

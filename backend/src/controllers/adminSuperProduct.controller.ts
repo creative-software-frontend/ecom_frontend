@@ -4,6 +4,7 @@ import { parseId } from "../lib/parseId.js";
 import { sendPrismaError } from "../lib/prismaError.js";
 import { prisma } from "../lib/prisma.js";
 import { logAudit } from "../lib/auditLog.js";
+import { normalizeProductImages } from "../lib/productImages.js";
 import {
   formatProductValidationErrors,
   productInputSchema,
@@ -80,6 +81,8 @@ function buildProductData(
     maxOrderQty: input.maxOrderQty ?? null,
     rank: input.rank ?? null,
     images: input.images,
+    mainImage: input.mainImage,
+    galleryImages: input.galleryImages,
     seo: input.seo ?? {},
     specifications: input.specifications ?? [],
   };
@@ -115,7 +118,10 @@ export async function superListProducts(req: Request, res: Response) {
       : typeof shopIdRaw === "string" && /^\d+$/.test(shopIdRaw)
         ? Number(shopIdRaw)
         : null;
-  if (parsedShopId === null || (parsedShopId !== undefined && parsedShopId <= 0)) {
+  if (
+    parsedShopId === null ||
+    (parsedShopId !== undefined && parsedShopId <= 0)
+  ) {
     return res.status(422).json({
       success: false,
       message: "Validation failed",
@@ -158,7 +164,10 @@ export async function superListProducts(req: Request, res: Response) {
       orderBy: [{ salesCount: "desc" }, { createdAt: "desc" }],
       include: shopInclude,
     });
-    return res.json({ success: true, data: products });
+    return res.json({
+      success: true,
+      data: products.map(normalizeProductImages),
+    });
   } catch (error) {
     console.error("Error fetching super admin products:", error);
     return res
@@ -184,7 +193,7 @@ export async function superGetProductById(req: Request, res: Response) {
         .status(404)
         .json({ success: false, message: "Product not found" });
     }
-    return res.json({ success: true, data: product });
+    return res.json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     console.error("Error fetching product:", error);
     return res
@@ -260,7 +269,9 @@ export async function superCreateProduct(req: Request, res: Response) {
       targetShopId: product.shopId,
     });
 
-    return res.status(201).json({ success: true, data: product });
+    return res
+      .status(201)
+      .json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -340,7 +351,7 @@ export async function superUpdateProduct(req: Request, res: Response) {
       targetShopId: product.shopId,
     });
 
-    return res.json({ success: true, data: product });
+    return res.json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     const handled = sendPrismaError(error, res);
     if (handled) return handled;
@@ -431,7 +442,7 @@ export async function blockProduct(req: Request, res: Response) {
       targetShopId: product.shopId,
     });
 
-    return res.json({ success: true, data: product });
+    return res.json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     console.error("Error blocking product:", error);
     return res
@@ -476,7 +487,7 @@ export async function unblockProduct(req: Request, res: Response) {
       targetShopId: product.shopId,
     });
 
-    return res.json({ success: true, data: product });
+    return res.json({ success: true, data: normalizeProductImages(product) });
   } catch (error) {
     console.error("Error unblocking product:", error);
     return res

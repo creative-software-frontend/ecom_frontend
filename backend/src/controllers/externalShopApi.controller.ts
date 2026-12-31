@@ -9,6 +9,8 @@ import {
 import { generateShopOrderNumber } from "../lib/orderNumber.js";
 import { dispatchOrderStatusSms } from "../lib/orderSms.js";
 import { prisma } from "../lib/prisma.js";
+import { normalizeProductImages } from "../lib/productImages.js";
+
 import {
   calculateDeliveryCharge,
   CheckoutError,
@@ -66,6 +68,8 @@ const externalProductSelect = {
   maxOrderQty: true,
   rank: true,
   images: true,
+  mainImage: true,
+  galleryImages: true,
   specifications: true,
   seo: true,
   variants: {
@@ -144,7 +148,7 @@ export async function listExternalProducts(req: Request, res: Response) {
 
     return res.status(200).json({
       success: true,
-      data: { items, page, limit, total },
+      data: { items: items.map(normalizeProductImages), page, limit, total },
     });
   } catch (error) {
     console.error("Error fetching external products:", error);
