@@ -6,5 +6,5 @@ dotenv.config();
 const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
-  console.log(`Backend is running`);
+  console.log(`Backend is running on nodejs`);
 });

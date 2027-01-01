@@ -144,5 +144,5 @@ app.use(
 
 // health check route
 app.get("/", (_req, res) => {
-  res.send("Backend is running");
+  res.send("Backend is running on nodejs");
 });
